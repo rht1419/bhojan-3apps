@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   ConflictException,
   NotFoundException,
   UnauthorizedException,
@@ -17,6 +18,7 @@ import { RegisterDto } from '../dto/register.dto.js';
 import { LoginDto } from '../dto/login.dto.js';
 import { OtpVerifyDto } from '../dto/otp-verify.dto.js';
 import { AuditAction, AuditModule, Role, SSOProvider } from '@prisma/client';
+import { normalizeIndianPhone } from '../../common/utils/phone.helper.js';
 
 const LOGIN_ATTEMPTS_TTL = 900; // 15 min
 const MAX_LOGIN_ATTEMPTS = 5;
@@ -30,6 +32,7 @@ interface GoogleSsoInput {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   constructor(
     private prisma: PrismaService,
     private redis: RedisService,
@@ -41,8 +44,13 @@ export class AuthService {
   // ── EP-01: Register ────────────────────────────────────────────────────────
 
   async register(dto: RegisterDto, ip?: string) {
+    const phone = normalizeIndianPhone(dto.phone);
+    this.logger.log(`[DBG-H1] register rawPhone=${dto.phone} normalizedPhone=${phone} userType=${dto.user_type}`);
+    // #region agent log
+    fetch('http://127.0.0.1:7572/ingest/0165e44f-c140-425a-bb49-5e5c88d4f3e3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2e5b8f'},body:JSON.stringify({sessionId:'2e5b8f',runId:'run1',hypothesisId:'H1',location:'auth.service.ts:register',message:'register normalized phone',data:{rawPhoneLen:(dto.phone??'').length,normalizedPrefix:phone.slice(0,3),normalizedLen:phone.length,userType:dto.user_type},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
     const existing = await this.prisma.user.findFirst({
-      where: { OR: [{ phone: dto.phone }, ...(dto.email ? [{ email: dto.email }] : [])] },
+      where: { OR: [{ phone }, ...(dto.email ? [{ email: dto.email }] : [])] },
     });
     if (existing) {
       throw new ConflictException({ code: 'USER_ALREADY_EXISTS', message: 'Phone or email already registered.' });
@@ -64,24 +72,42 @@ export class AuthService {
       ...(dto.email && { email: dto.email }), ...(dto.employee_id && { employee_id: dto.employee_id }),
       ...(tenantId && { tenant_id: tenantId }) };
 
-    await this.redis.set(`reg_pending:${dto.phone}`, JSON.stringify(pending), 600);
-    await this.otp.sendOtp(dto.phone, 'REGISTRATION');
+    await this.redis.set(`reg_pending:${phone}`, JSON.stringify(pending), 600);
+    await this.otp.sendOtp(phone, 'REGISTRATION');
 
     await this.audit.log({ action: AuditAction.OTP_REQUESTED, module: AuditModule.AUTH, ipAddress: ip,
-      metadata: { phone: dto.phone, user_type: dto.user_type } });
+      metadata: { phone, user_type: dto.user_type } });
 
-    return { otp_reference: `ref-${dto.phone}-${Date.now()}`, expires_in: 300 };
+    return { otp_reference: `ref-${phone}-${Date.now()}`, expires_in: 300 };
   }
 
   // ── EP-02: OTP Verify (Registration + Login) ──────────────────────────────
 
   async verifyOtp(dto: OtpVerifyDto, ip?: string, device?: string) {
-    const pendingRaw = await this.redis.get(`reg_pending:${dto.phone}`);
+    const phone = normalizeIndianPhone(dto.phone);
+    const pendingRaw = await this.redis.get(`reg_pending:${phone}`);
+    this.logger.log(`[DBG-H2] verifyOtp phone=${phone} hasPending=${!!pendingRaw}`);
+    // #region agent log
+    fetch('http://127.0.0.1:7572/ingest/0165e44f-c140-425a-bb49-5e5c88d4f3e3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2e5b8f'},body:JSON.stringify({sessionId:'2e5b8f',runId:'run1',hypothesisId:'H2',location:'auth.service.ts:verifyOtp',message:'verifyOtp route selection',data:{normalizedPrefix:phone.slice(0,3),normalizedLen:phone.length,hasPending:!!pendingRaw},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
 
     if (pendingRaw) {
-      return this.completeRegistration(dto.phone, dto.otp, JSON.parse(pendingRaw), ip, device);
+      const existingUser = await this.prisma.user.findFirst({
+        where: { phone },
+        select: { id: true },
+      });
+      this.logger.log(`[DBG-H2] pendingBranch phone=${phone} hasExistingUser=${!!existingUser}`);
+      // #region agent log
+      fetch('http://127.0.0.1:7572/ingest/0165e44f-c140-425a-bb49-5e5c88d4f3e3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2e5b8f'},body:JSON.stringify({sessionId:'2e5b8f',runId:'run1',hypothesisId:'H2',location:'auth.service.ts:verifyOtp',message:'verifyOtp pending+user check',data:{hasExistingUser:!!existingUser,branch:existingUser?'force_login':'complete_registration'},timestamp:Date.now()})}).catch(()=>{});
+      // #endregion
+      if (existingUser) {
+        // Stale registration cache should not block login OTP flow.
+        await this.redis.del(`reg_pending:${phone}`);
+      } else {
+      return this.completeRegistration(phone, dto.otp, JSON.parse(pendingRaw), ip, device);
+      }
     }
-    return this.otpLogin(dto.phone, dto.otp, ip, device);
+    return this.otpLogin(phone, dto.otp, ip, device);
   }
 
   private async completeRegistration(
@@ -130,12 +156,34 @@ export class AuthService {
     return { access_token: accessToken, refresh_token: refreshToken, user: this.userShape(user) };
   }
 
-  // ── EP-03: Password Login ──────────────────────────────────────────────────
+  // ── EP-03: Login OTP Request ───────────────────────────────────────────────
+
+  async requestLoginOtp(phone: string, ip?: string) {
+    phone = normalizeIndianPhone(phone);
+    this.logger.log(`[DBG-H3] requestLoginOtp phone=${phone}`);
+    // #region agent log
+    fetch('http://127.0.0.1:7572/ingest/0165e44f-c140-425a-bb49-5e5c88d4f3e3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2e5b8f'},body:JSON.stringify({sessionId:'2e5b8f',runId:'run1',hypothesisId:'H3',location:'auth.service.ts:requestLoginOtp',message:'requestLoginOtp normalized',data:{normalizedPrefix:phone.slice(0,3),normalizedLen:phone.length},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
+    const user = await this.findActiveUser({ phone });
+    await this.otp.sendOtp(phone, 'LOGIN');
+    await this.audit.log({
+      userId: user.id,
+      tenantId: user.tenant_id ?? undefined,
+      action: AuditAction.OTP_REQUESTED,
+      module: AuditModule.AUTH,
+      ipAddress: ip,
+      metadata: { phone, context: 'LOGIN' },
+    });
+    return { otp_reference: '', message: 'OTP sent successfully.' };
+  }
+
+  // ── EP-04: Password Login ──────────────────────────────────────────────────
 
   async loginPassword(dto: LoginDto, ip?: string, device?: string) {
-    const user = await this.findActiveUser({ phone: dto.phone });
+    const normalizedPhone = normalizeIndianPhone(dto.phone);
+    const user = await this.findActiveUser({ phone: normalizedPhone });
 
-    const attemptsKey = `login_attempts:${dto.phone}`;
+    const attemptsKey = `login_attempts:${normalizedPhone}`;
     const attempts = parseInt((await this.redis.get(attemptsKey)) ?? '0', 10);
     if (attempts >= MAX_LOGIN_ATTEMPTS) {
       throw new HttpException({ code: 'ACCOUNT_LOCKED', message: 'Account locked — too many failed attempts. Try again in 15 minutes.' }, HttpStatus.TOO_MANY_REQUESTS);

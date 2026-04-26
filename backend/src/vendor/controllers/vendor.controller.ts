@@ -4,6 +4,9 @@ import { VendorService } from '../services/vendor.service.js';
 import { VendorActivateDto } from '../dto/vendor-activate.dto.js';
 import { VendorLoginDto } from '../dto/vendor-login.dto.js';
 import { VendorProfileUpdateDto } from '../dto/vendor-profile-update.dto.js';
+import { VendorSelfRegisterDto } from '../dto/vendor-self-register.dto.js';
+import { VendorRequestOtpDto } from '../dto/vendor-request-otp.dto.js';
+import { VendorVerifyOtpDto } from '../dto/vendor-verify-otp.dto.js';
 import { JwtAuthGuard } from '../../auth/guards/jwt.guard.js';
 import { RolesGuard } from '../../auth/guards/roles.guard.js';
 import { Roles } from '../../auth/decorators/roles.decorator.js';
@@ -14,6 +17,25 @@ import { Role } from '@prisma/client';
 @Controller('vendor/auth')
 export class VendorController {
   constructor(private vendor: VendorService) {}
+
+  // Self-registration — public
+  @Post('register')
+  @HttpCode(HttpStatus.OK)
+  selfRegister(@Body() dto: VendorSelfRegisterDto) {
+    return this.vendor.selfRegister(dto);
+  }
+
+  @Post('request-otp')
+  @HttpCode(HttpStatus.OK)
+  requestOtp(@Body() dto: VendorRequestOtpDto) {
+    return this.vendor.requestRegistrationOtp(dto);
+  }
+
+  @Post('verify-otp')
+  @HttpCode(HttpStatus.OK)
+  verifyOtp(@Body() dto: VendorVerifyOtpDto, @Req() req: Request) {
+    return this.vendor.verifyRegistrationOtp(dto, req.ip, req.headers['user-agent']);
+  }
 
   // EP-17
   @Post('activate')

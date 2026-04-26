@@ -12,6 +12,7 @@ import { PasswordService } from '../services/password.service.js';
 import { ContactService } from '../services/contact.service.js';
 import { UpgradeService } from '../services/upgrade.service.js';
 import { DeletionService } from '../services/deletion.service.js';
+import { LoginOtpRequestV2Dto } from '../dto/login-otp-request-v2.dto.js';
 import { RegisterDto } from '../dto/register.dto.js';
 import { OtpVerifyDto } from '../dto/otp-verify.dto.js';
 import { LoginDto } from '../dto/login.dto.js';
@@ -44,16 +45,32 @@ export class AuthController {
   @Post('register')
   @HttpCode(HttpStatus.OK)
   register(@Body() dto: RegisterDto, @Req() req: Request) {
+    // #region agent log
+    fetch('http://127.0.0.1:7572/ingest/0165e44f-c140-425a-bb49-5e5c88d4f3e3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2e5b8f'},body:JSON.stringify({sessionId:'2e5b8f',runId:'run1',hypothesisId:'H1',location:'auth.controller.ts:register',message:'register endpoint hit',data:{hasPhone:!!dto.phone,phoneLen:(dto.phone??'').length,userType:dto.user_type,hasEmail:!!dto.email,hasEmployeeId:!!dto.employee_id},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
     return this.auth.register(dto, req.ip);
   }
 
   // EP-02
   @Post('otp/verify')
   otpVerify(@Body() dto: OtpVerifyDto, @Req() req: Request) {
+    // #region agent log
+    fetch('http://127.0.0.1:7572/ingest/0165e44f-c140-425a-bb49-5e5c88d4f3e3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2e5b8f'},body:JSON.stringify({sessionId:'2e5b8f',runId:'run1',hypothesisId:'H2',location:'auth.controller.ts:otpVerify',message:'otp verify endpoint hit',data:{phoneLen:(dto.phone??'').length,otpLen:(dto.otp??'').length},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
     return this.auth.verifyOtp(dto, req.ip, req.headers['user-agent']);
   }
 
   // EP-03
+  @Post('login/otp-request')
+  @HttpCode(HttpStatus.OK)
+  loginOtpRequest(@Body() dto: LoginOtpRequestV2Dto, @Req() req: Request) {
+    // #region agent log
+    fetch('http://127.0.0.1:7572/ingest/0165e44f-c140-425a-bb49-5e5c88d4f3e3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2e5b8f'},body:JSON.stringify({sessionId:'2e5b8f',runId:'run1',hypothesisId:'H3',location:'auth.controller.ts:loginOtpRequest',message:'login otp-request endpoint hit',data:{phoneLen:(dto.phone??'').length},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
+    return this.auth.requestLoginOtp(dto.phone, req.ip);
+  }
+
+  // EP-04
   @Post('login/password')
   @HttpCode(HttpStatus.OK)
   loginPassword(@Body() dto: LoginDto, @Req() req: Request) {

@@ -262,12 +262,13 @@ model VendorProfile {
   id               String   @id @default(uuid())
   user_id          String   @unique
   business_name    String
+  category         String?
   gstin            String?  @unique
   fssai_number     String?
-  business_address String
-  city             String
-  state            String
-  pincode          String
+  business_address String?
+  city             String?
+  state            String?
+  pincode          String?
   bank_name        String?
   account_number   String?
   ifsc_code        String?

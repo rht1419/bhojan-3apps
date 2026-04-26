@@ -35,6 +35,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
         code    = this.statusToCode(status);
         message = typeof body === 'string' ? body : exception.message;
       }
+
+      this.logger.warn(
+        `[DBG-H6] http-exception method=${request.method} url=${request.url} status=${status} code=${code} messageType=${Array.isArray(message) ? 'array' : typeof message} detailsCount=${details?.length ?? 0}`,
+      );
     } else {
       this.logger.error(`Unhandled exception on ${request.method} ${request.url}`, exception);
     }

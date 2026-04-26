@@ -13,7 +13,8 @@ describe('VendorService (EP-19)', () => {
     const tokens = { issueAccessToken: jest.fn(), issueRefreshToken: jest.fn() };
     const audit = { log: jest.fn() };
 
-    const service = new VendorService(prisma as never, redis as never, tokens as never, audit as never);
+    const otp = { sendOtp: jest.fn(), verifyOtp: jest.fn() };
+    const service = new VendorService(prisma as never, redis as never, tokens as never, otp as never, audit as never);
     return { service, prisma, audit };
   };
 

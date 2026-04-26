@@ -3,6 +3,7 @@ import {
   UnauthorizedException,
   NotFoundException,
   ForbiddenException,
+  ConflictException,
   HttpException,
   HttpStatus,
   Logger,
@@ -10,11 +11,15 @@ import {
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
 import { TokenService } from '../../auth/services/jwt.service.js';
+import { OtpService } from '../../otp/services/otp.service.js';
 import { AuditService } from '../../audit/services/audit.service.js';
 import { hashPassword, comparePassword } from '../../common/utils/bcrypt.helper.js';
 import { VendorActivateDto } from '../dto/vendor-activate.dto.js';
 import { VendorLoginDto } from '../dto/vendor-login.dto.js';
 import { VendorProfileUpdateDto } from '../dto/vendor-profile-update.dto.js';
+import { VendorSelfRegisterDto } from '../dto/vendor-self-register.dto.js';
+import { VendorRequestOtpDto } from '../dto/vendor-request-otp.dto.js';
+import { VendorVerifyOtpDto } from '../dto/vendor-verify-otp.dto.js';
 import { AuditAction, AuditModule, Role } from '@prisma/client';
 
 const LOGIN_ATTEMPTS_TTL = 900;
@@ -29,8 +34,84 @@ export class VendorService {
     private prisma: PrismaService,
     private redis: RedisService,
     private tokens: TokenService,
+    private otp: OtpService,
     private audit: AuditService,
   ) {}
+
+  // ── Self-Registration: POST /vendor/auth/register ─────────────────────────
+
+  async selfRegister(dto: VendorSelfRegisterDto) {
+    const existing = await this.prisma.user.findFirst({
+      where: { OR: [{ phone: dto.phone }, { email: dto.email }] },
+    });
+    if (existing) {
+      throw new ConflictException({ code: 'USER_ALREADY_EXISTS', message: 'Phone or email already registered.' });
+    }
+
+    const user = await this.prisma.user.create({
+      data: {
+        phone: dto.phone,
+        email: dto.email,
+        full_name: dto.business_name,
+        role: Role.VENDOR,
+        is_active: false,
+        is_verified: false,
+        is_employee: false,
+        vendor_profile: {
+          create: {
+            business_name: dto.business_name,
+            category: dto.category,
+          },
+        },
+      },
+    });
+
+    await this.otp.sendOtp(dto.phone, 'VENDOR_REGISTER');
+
+    await this.audit.log({ userId: user.id, action: AuditAction.VENDOR_REGISTER, module: AuditModule.AUTH });
+
+    return { message: 'OTP sent to your phone.' };
+  }
+
+  // ── Self-Registration: POST /vendor/auth/request-otp ──────────────────────
+
+  async requestRegistrationOtp(dto: VendorRequestOtpDto) {
+    const user = await this.prisma.user.findFirst({
+      where: { phone: dto.phone, role: Role.VENDOR, is_active: false },
+    });
+    if (!user) {
+      throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'No pending registration found for this phone.' });
+    }
+
+    await this.otp.sendOtp(dto.phone, 'VENDOR_REGISTER');
+
+    return { message: 'OTP resent.' };
+  }
+
+  // ── Self-Registration: POST /vendor/auth/verify-otp ───────────────────────
+
+  async verifyRegistrationOtp(dto: VendorVerifyOtpDto, ip?: string, device?: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { phone: dto.phone, role: Role.VENDOR, is_active: false },
+    });
+    if (!user) {
+      throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'No pending registration found for this phone.' });
+    }
+
+    await this.otp.verifyOtp(dto.phone, dto.otp, 'VENDOR_REGISTER');
+
+    const { accessToken, refreshToken } = await this.createSession(
+      user.id, user.role, user.tenant_id, user.is_employee, ip, device,
+    );
+
+    await this.audit.log({ userId: user.id, action: AuditAction.VENDOR_LOGIN, module: AuditModule.AUTH, ipAddress: ip });
+
+    return {
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      user: { id: user.id, phone: user.phone, role: user.role, tenant_id: user.tenant_id, is_verified: false },
+    };
+  }
 
   // ── EP-17: Vendor Activate ─────────────────────────────────────────────────
 

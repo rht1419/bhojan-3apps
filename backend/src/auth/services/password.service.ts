@@ -8,6 +8,7 @@ import { hashPassword } from '../../common/utils/bcrypt.helper.js';
 import type { PasswordResetRequestDto } from '../dto/password-reset-request.dto.js';
 import type { PasswordResetVerifyDto } from '../dto/password-reset-verify.dto.js';
 import { AuditAction, AuditModule } from '@prisma/client';
+import { normalizeIndianPhone } from '../../common/utils/phone.helper.js';
 
 const REFRESH_TTL_SECONDS = 7 * 24 * 60 * 60;
 
@@ -26,33 +27,35 @@ export class PasswordService {
   // ── EP-09: Password Reset Request ─────────────────────────────────────────
 
   async resetRequest(dto: PasswordResetRequestDto) {
-    const user = await this.prisma.user.findUnique({ where: { phone: dto.phone } });
+    const phone = normalizeIndianPhone(dto.phone);
+    const user = await this.prisma.user.findUnique({ where: { phone } });
 
     // Always 200 — never reveal whether account exists
     if (!user || user.is_deleted) {
-      return { message: 'If an account exists, an OTP has been sent' };
+      return { otp_reference: '', message: 'If an account exists, an OTP has been sent' };
     }
 
     // Rate limit check happens inside sendOtp — let it throw 429 if needed
-    await this.otp.sendOtp(dto.phone, 'PASSWORD_RESET');
+    await this.otp.sendOtp(phone, 'PASSWORD_RESET');
 
     await this.audit.log({
       userId: user.id, action: AuditAction.PASSWORD_RESET_REQUESTED,
-      module: AuditModule.AUTH, metadata: { phone: dto.phone },
+      module: AuditModule.AUTH, metadata: { phone },
     });
 
-    return { message: 'If an account exists, an OTP has been sent' };
+    return { otp_reference: '', message: 'If an account exists, an OTP has been sent' };
   }
 
   // ── EP-10: Password Reset Verify ──────────────────────────────────────────
 
   async resetVerify(dto: PasswordResetVerifyDto) {
-    const user = await this.prisma.user.findUnique({ where: { phone: dto.phone } });
+    const phone = normalizeIndianPhone(dto.phone);
+    const user = await this.prisma.user.findUnique({ where: { phone } });
     if (!user) {
       throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Phone number not registered.' });
     }
 
-    await this.otp.verifyOtp(dto.phone, dto.otp, 'PASSWORD_RESET');
+    await this.otp.verifyOtp(phone, dto.otp, 'PASSWORD_RESET');
 
     const passwordHash = await hashPassword(dto.new_password);
     await this.prisma.user.update({ where: { id: user.id }, data: { password_hash: passwordHash } });

@@ -1,6 +1,7 @@
-import { Controller, Post, Body, UseGuards, HttpCode, HttpStatus, Param, ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Post, Get, Body, Query, UseGuards, HttpCode, HttpStatus, Param, ParseUUIDPipe } from '@nestjs/common';
 import { AdminVendorService } from '../services/admin-vendor.service.js';
 import { CreateVendorDto } from '../dto/create-vendor.dto.js';
+import { CompleteVendorDto } from '../dto/complete-vendor.dto.js';
 import { VendorStatusDto } from '../dto/vendor-status.dto.js';
 import { JwtAuthGuard } from '../../auth/guards/jwt.guard.js';
 import { RolesGuard } from '../../auth/guards/roles.guard.js';
@@ -14,12 +15,32 @@ import { Role } from '@prisma/client';
 export class AdminVendorController {
   constructor(private adminVendor: AdminVendorService) {}
 
+  // GET /admin/vendors?status=all|active|pending
+  @Get('vendors')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  listVendors(@Query('status') status?: string) {
+    return this.adminVendor.listVendors(status);
+  }
+
   // EP-27
   @Post('vendors')
   @HttpCode(HttpStatus.CREATED)
   @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
   createVendor(@Body() dto: CreateVendorDto, @CurrentUser() user: JwtPayload) {
     return this.adminVendor.createVendor(dto, user.sub);
+  }
+
+  // POST /admin/vendors/:id/complete — complete a self-registered vendor
+  @Post('vendors/:id/complete')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  completeVendor(
+    @Param('id', ParseUUIDPipe) vendorId: string,
+    @Body() dto: CompleteVendorDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.adminVendor.completeVendorRegistration(vendorId, dto, user.sub);
   }
 
   // EP-28

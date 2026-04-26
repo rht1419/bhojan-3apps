@@ -10,7 +10,8 @@ describe('AdminVendorService (EP-28/EP-29)', () => {
     };
     const redis = { set: jest.fn(), del: jest.fn() };
     const audit = { log: jest.fn() };
-    const service = new AdminVendorService(prisma as never, redis as never, audit as never);
+    const otp = { sendActivationEmail: jest.fn() };
+    const service = new AdminVendorService(prisma as never, redis as never, audit as never, otp as never);
     return { service, prisma, redis, audit };
   };
 

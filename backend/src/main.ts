@@ -7,6 +7,13 @@ import { ResponseInterceptor } from './common/interceptors/response.interceptor.
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
+  // #region agent log H10 request ingress
+  app.use((req, _res, next) => {
+    console.log(`[DBG-H10] ingress method=${req.method} url=${req.url} origin=${req.headers.origin ?? 'NA'}`);
+    next();
+  });
+  // #endregion
+
   app.useGlobalPipes(globalValidationPipe);
   app.useGlobalFilters(new HttpExceptionFilter());
   app.useGlobalInterceptors(new ResponseInterceptor());
