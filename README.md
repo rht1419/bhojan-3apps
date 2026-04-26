@@ -1,0 +1,215 @@
+# Bhojan - First Time Setup Guide
+
+This guide is for teammates who cloned or downloaded the project for the first time.
+
+---
+
+## 1) Prerequisites
+
+Install these first:
+
+- Node.js 20+ (recommended LTS)
+- npm 10+
+- PostgreSQL/Supabase database access
+- Redis (local or remote)
+- Flutter SDK 3.x (for frontend)
+- Chrome (for Flutter web testing)
+
+Check versions:
+
+```bash
+node -v
+npm -v
+flutter --version
+```
+
+---
+
+## 2) Get the Code
+
+Use one of these:
+
+```bash
+# Option A: clone
+git clone https://github.com/valueworkers/Bhojan-app.git
+cd Bhojan-app
+
+# Option B: existing clone
+git fetch origin
+git checkout karthikkashyap-manager-patch-1
+git pull
+```
+
+If you downloaded ZIP, extract and open the `Bhojan-app` folder as workspace root.
+
+---
+
+## 3) Backend First-Time Setup
+
+### 3.1 Install dependencies
+
+```bash
+cd backend
+npm install
+```
+
+### 3.2 Create `.env` (required)
+
+`.env` is not committed to git.
+
+```bash
+# Windows PowerShell
+Copy-Item .env.example .env
+
+# macOS/Linux
+cp .env.example .env
+```
+
+Now open `backend/.env` and fill at least:
+
+- `DATABASE_URL`
+- `REDIS_URL` (or `REDIS_HOST`/`REDIS_PORT` if used by your setup)
+- `JWT_SECRET`
+- `JWT_REFRESH_SECRET`
+
+Optional but used in OTP/email flows:
+
+- `FAST2SMS_API_KEY`
+- `SENDGRID_API_KEY`
+- `SENDGRID_FROM_EMAIL`
+- `FRONTEND_URL`
+
+### 3.3 Prisma setup
+
+```bash
+npx prisma generate
+npx prisma db push
+```
+
+If you need sample data:
+
+```bash
+npm run seed
+```
+
+### 3.4 Start backend
+
+```bash
+npm run start:dev
+```
+
+Expected:
+
+- `Nest application successfully started`
+- `Bhojan backend running on http://localhost:3000`
+
+---
+
+## 4) Frontend First-Time Setup
+
+### 4.1 Install dependencies
+
+```bash
+cd ../frontend
+flutter pub get
+```
+
+### 4.2 Verify API mode
+
+Open:
+
+- `frontend/lib/core/config/app_config.dart`
+
+Set:
+
+- `useMockServices = false`
+- `apiBaseUrl = 'http://localhost:3000'` (or your backend URL)
+
+### 4.3 Run frontend
+
+```bash
+flutter run -d chrome
+```
+
+---
+
+## 5) Smoke Test Checklist
+
+After both services start:
+
+1. Open app in browser.
+2. Test OTP login.
+3. Test guest signup.
+4. Test employee signup using valid `employee_id` from DB roster.
+5. Confirm home header shows user tenant (not hardcoded).
+
+---
+
+## 6) Common Errors and Fixes
+
+### Error: `PrismaClientConstructorValidationError ... datasource "db" undefined`
+
+Cause:
+
+- `DATABASE_URL` missing in `backend/.env`.
+
+Fix:
+
+1. Copy `.env.example` to `.env`.
+2. Fill `DATABASE_URL`.
+3. Restart backend.
+
+### Error: `EMPLOYEE_ID_NOT_FOUND`
+
+Cause:
+
+- Employee ID not present in active `employeeRoster`.
+
+Fix:
+
+- Use valid roster data (seeded/admin-uploaded), or seed DB first.
+
+### OTP verify gives `VALIDATION_ERROR`
+
+Fix:
+
+- Ensure OTP is 6 digits.
+- Ensure phone format is valid Indian number.
+- Restart backend if recent DTO changes were pulled.
+
+### Profile update gives `VALIDATION_ERROR`
+
+Fix:
+
+- Frontend must send custom settings under `preferences` object.
+
+---
+
+## 7) Useful Commands
+
+Backend:
+
+```bash
+cd backend
+npm run build
+npm run test
+npx prisma studio
+```
+
+Frontend:
+
+```bash
+cd frontend
+flutter analyze
+flutter test
+```
+
+---
+
+## 8) Team Onboarding Rules
+
+- Never commit `.env`.
+- Always run `npm install` / `flutter pub get` after pulling.
+- Run backend and frontend from separate terminals.
+- If startup fails, verify env vars first before code changes.
+
