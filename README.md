@@ -53,6 +53,11 @@ cd backend
 npm install
 ```
 
+Important:
+
+- Do **not** run `npx prisma ...` before `npm install`.
+- Running `npx prisma` without local deps can auto-download Prisma 7 and break this Prisma 5 schema.
+
 ### 3.2 Create `.env` (required)
 
 `.env` is not committed to git.
@@ -82,8 +87,8 @@ Optional but used in OTP/email flows:
 ### 3.3 Prisma setup
 
 ```bash
-npx prisma generate
-npx prisma db push
+npm run prisma:generate
+npm run prisma:push
 ```
 
 If you need sample data:
@@ -158,6 +163,19 @@ Fix:
 1. Copy `.env.example` to `.env`.
 2. Fill `DATABASE_URL`.
 3. Restart backend.
+
+### Error: `P1012 ... datasource property url/directUrl is no longer supported`
+
+Cause:
+
+- Prisma 7 CLI was used on a Prisma 5 project (usually from running `npx prisma` before `npm install`).
+
+Fix:
+
+1. Install dependencies first: `npm install`.
+2. Use project scripts instead of global `npx`:
+   - `npm run prisma:generate`
+   - `npm run prisma:push`
 
 ### Error: `EMPLOYEE_ID_NOT_FOUND`
 
