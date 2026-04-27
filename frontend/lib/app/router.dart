@@ -31,6 +31,7 @@ import '../vendor_app/auth/screens/vendor_pending_screen.dart';
 import '../vendor_app/auth/screens/vendor_loading_screen.dart';
 import '../vendor_app/auth/screens/vendor_session_expired_screen.dart';
 import '../vendor_app/profile/screens/vendor_profile_screen.dart';
+import '../vendor_app/profile/screens/vendor_edit_profile_screen.dart';
 import '../vendor_app/dashboard/screens/vendor_dashboard_screen.dart';
 import '../vendor_app/dashboard/screens/vendor_access_denied_screen.dart';
 import '../vendor_app/dashboard/screens/vendor_search_screen.dart';
@@ -63,8 +64,8 @@ const _publicPrefixes = [
   '/welcome', '/carousel', '/login', '/register', '/tenant-select',
   '/sign-up-type', '/verify-otp', '/forgot-password',
   // Vendor public routes
-  '/vendor/welcome', '/vendor/register', '/vendor/verify-phone', 
-  '/vendor/registration-status', '/vendor/activate', '/vendor/login', 
+  '/vendor/welcome', '/vendor/register', '/vendor/verify-phone',
+  '/vendor/registration-status', '/vendor/activate', '/vendor/login',
   '/vendor/pending', '/vendor/session-expired', '/vendor/access-denied',
   // Admin public routes
   '/admin/login', '/admin/verify-otp', '/admin/sso-loading', '/admin/sso-error', '/admin/session-expired',
@@ -93,11 +94,9 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final authState = ref.read(authNotifierProvider);
 
-      // Don't redirect vendor/admin routes through user auth guard
       if (state.matchedLocation.startsWith('/vendor/')) return null;
       if (state.matchedLocation.startsWith('/admin/')) return null;
 
-      // During startup token check, stay on current route (no flash to login)
       if (authState.status == AuthStatus.initial) return null;
 
       final isAuth = authState.status == AuthStatus.authenticated;
@@ -139,7 +138,6 @@ final routerProvider = Provider<GoRouter>((ref) {
               otpContext: extra['context'] as String? ?? 'registration',
             );
           }
-          // Fallback for legacy string-only extra
           return OtpScreen(phone: extra as String? ?? '');
         },
       ),
@@ -151,7 +149,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       // ── Password Reset ────────────────────────────────────────
       GoRoute(path: '/forgot-password', builder: (_, __) => const ForgotPasswordScreen()),
 
-      // ── Home (placeholder) ────────────────────────────────────
+      // ── Home ──────────────────────────────────────────────────
       GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
 
       // ── Profile ───────────────────────────────────────────────
@@ -197,15 +195,17 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/vendor/loading', builder: (_, __) => const VendorLoadingScreen()),
       GoRoute(path: '/vendor/session-expired', builder: (_, __) => const VendorSessionExpiredScreen()),
       GoRoute(path: '/vendor/access-denied', builder: (_, __) => const VendorAccessDeniedScreen()),
-      
+
       ShellRoute(
         builder: (context, state, child) => VendorShellScreen(child: child),
         routes: [
           GoRoute(path: '/vendor/dashboard', builder: (_, __) => const VendorDashboardScreen()),
           GoRoute(path: '/vendor/search', builder: (_, __) => const VendorSearchScreen()),
           GoRoute(path: '/vendor/profile', builder: (_, __) => const VendorProfileScreen()),
+          GoRoute(path: '/vendor/profile/edit', builder: (_, __) => const VendorEditProfileScreen()),
         ],
       ),
+
       // ── Admin App Routes ───────────────────────────────────────
       GoRoute(path: '/admin/login', builder: (_, __) => const AdminLoginScreen()),
       GoRoute(path: '/admin/verify-otp', builder: (_, __) => const AdminVerifyOtpScreen()),
@@ -213,7 +213,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/admin/sso-loading', builder: (_, __) => const AdminSsoLoadingScreen()),
       GoRoute(path: '/admin/sso-error', builder: (_, __) => const AdminSsoErrorScreen()),
       GoRoute(path: '/admin/session-expired', builder: (_, __) => const AdminSessionExpiredScreen()),
-      
+
       ShellRoute(
         builder: (context, state, child) => AdminShellScreen(child: child),
         routes: [
@@ -223,7 +223,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/admin/profile', builder: (_, __) => const AdminProfileScreen()),
         ],
       ),
-      
+
       // Admin inner routes (no bottom nav)
       GoRoute(path: '/admin/switch-tenant', builder: (_, __) => const AdminTenantSwitchScreen()),
       GoRoute(path: '/admin/analytics', builder: (_, __) => const AdminAnalyticsScreen()),

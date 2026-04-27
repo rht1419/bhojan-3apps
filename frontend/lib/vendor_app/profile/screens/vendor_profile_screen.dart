@@ -12,7 +12,7 @@ class VendorProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(vendorAuthNotifierProvider);
     final profile = state.profile;
-    
+
     final businessName = (profile?.businessName?.trim().isNotEmpty ?? false)
         ? profile!.businessName!.trim()
         : 'Vendor Outlet';
@@ -45,13 +45,7 @@ class VendorProfileScreen extends ConsumerWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Profile editing is not enabled in this module.'),
-                ),
-              );
-            },
+            onPressed: () => context.go('/vendor/profile/edit'),
             child: Text('Edit', style: AppTextStyles.labelMedium.copyWith(color: Colors.white)),
           ),
         ],
@@ -60,7 +54,6 @@ class VendorProfileScreen extends ConsumerWidget {
         padding: const EdgeInsets.all(20.0),
         child: Column(
           children: [
-            // Header Card
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
@@ -111,7 +104,6 @@ class VendorProfileScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 20),
 
-            // Business Details
             _buildSection(
               title: 'Business Details',
               children: [
@@ -124,7 +116,6 @@ class VendorProfileScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 20),
 
-            // Outlet Info
             _buildSection(
               title: 'Outlet Info',
               children: [
@@ -149,7 +140,6 @@ class VendorProfileScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 20),
 
-            // Operating Hours
             _buildSection(
               title: 'Operating Hours',
               children: [
@@ -164,7 +154,6 @@ class VendorProfileScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 32),
 
-            // Logout Button
             TextButton.icon(
               onPressed: () async {
                 await ref.read(vendorAuthNotifierProvider.notifier).logout();
