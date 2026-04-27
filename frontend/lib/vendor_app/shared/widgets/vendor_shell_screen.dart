@@ -28,7 +28,7 @@ class VendorShellScreen extends StatelessWidget {
           currentIndex: currentIndex,
           onTap: (index) {
             if (index == 0) context.go('/vendor/dashboard');
-            if (index == 1) context.go('/vendor/search'); // Placeholder for search
+            if (index == 1) context.go('/vendor/search');
             if (index == 2) context.go('/vendor/profile');
           },
           type: BottomNavigationBarType.fixed,

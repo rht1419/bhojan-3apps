@@ -84,7 +84,9 @@ export class AdminVendorService {
       status === 'pending'
         ? { ...whereBase, is_active: false, is_verified: false }
         : status === 'active'
-        ? { ...whereBase, is_active: true, is_verified: true }
+        ? { ...whereBase, is_active: true, is_verified: true, is_suspended: false }
+        : status === 'suspended'
+        ? { ...whereBase, is_suspended: true }
         : whereBase;
 
     const users = await this.prisma.user.findMany({
@@ -103,8 +105,11 @@ export class AdminVendorService {
           select: {
             business_name: true,
             category: true,
+            business_address: true,
             city: true,
             state: true,
+            pincode: true,
+            gstin: true,
           },
         },
       },

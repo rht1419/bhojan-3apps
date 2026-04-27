@@ -100,7 +100,7 @@ class AdminEmployeeService {
   Future<List<AdminEmployee>> listEmployees({String? search, String? tenantId}) async {
     try {
       final response = await _api.get(
-        '/admin/employees',
+        ApiEndpoints.employees,
         queryParameters: {
           if (search != null && search.isNotEmpty) 'search': search,
           if (tenantId != null) 'tenant_id': tenantId,

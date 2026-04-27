@@ -95,7 +95,10 @@ class _AdminVendorListScreenState extends ConsumerState<AdminVendorListScreen>
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => context.push('/admin/vendors/create'),
+        onPressed: () async {
+          await context.push('/admin/vendors/create');
+          _refresh();
+        },
         backgroundColor: AppColors.primary,
         child: const Icon(Icons.add, color: Colors.white),
       ),

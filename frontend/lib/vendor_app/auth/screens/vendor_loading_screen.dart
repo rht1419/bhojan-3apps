@@ -26,9 +26,10 @@ class _VendorLoadingScreenState extends ConsumerState<VendorLoadingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Attempt to grab tenant ID or use a placeholder if not loaded yet
     final state = ref.watch(vendorAuthNotifierProvider);
-    final tenantId = state.profile?.tenantId ?? 'INFOSYS CAFETERIA';
+    final tenantId = (state.profile?.tenantId?.trim().isNotEmpty ?? false)
+        ? state.profile!.tenantId!.trim()
+        : 'UNASSIGNED TENANT';
 
     return Scaffold(
       backgroundColor: AppColors.neutral,

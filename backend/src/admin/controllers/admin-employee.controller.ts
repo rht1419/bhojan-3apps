@@ -84,6 +84,20 @@ export class AdminEmployeeController {
   }
 
   // ── EP-26 — POST /admin/employees/:id/offboard ────────────────────────────
+  @Get('employees')
+  @Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN, Role.TECH_ADMIN)
+  listEmployees(
+    @CurrentUser() user: JwtPayload,
+    @Query('search') search?: string,
+    @Query('tenant_id') tenantId?: string,
+  ) {
+    return this.adminEmployee.listEmployees(user.role as Role, user.tenant_id, {
+      search,
+      tenant_id: tenantId,
+    });
+  }
+
+  // ── EP-26 — POST /admin/employees/:id/offboard ────────────────────────────
   @Post('employees/:id/offboard')
   @HttpCode(HttpStatus.OK)
   @Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN)

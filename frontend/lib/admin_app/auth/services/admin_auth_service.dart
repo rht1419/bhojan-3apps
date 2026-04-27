@@ -38,7 +38,6 @@ class MockAdminAuthService implements AdminAuthServiceInterface {
     String role = 'OPS_ADMIN';
     if (email.contains('super')) role = 'SUPER_ADMIN';
     if (email.contains('tech')) role = 'TECH_ADMIN';
-    if (email.contains('sub')) role = 'SUB_ADMIN';
 
     return AdminLoginResponse(
       accessToken: 'mock-admin-token-123',
@@ -108,10 +107,6 @@ class MockAdminAuthService implements AdminAuthServiceInterface {
         'logs_view', 'logs_edit', 
         'config_db_view', 'config_db_edit'
       ];
-    } else if (role == 'SUB_ADMIN') {
-      return [
-        'orders_view', 'vendors_view' // Limited view-only access
-      ];
     }
     return [];
   }
@@ -157,15 +152,31 @@ class RealAdminAuthService implements AdminAuthServiceInterface {
   @override
   Future<AdminProfile> getProfile() async {
     try {
-      // EP-21 returns permissions. Let's use it for the profile
       final response = await _api.get(ApiEndpoints.adminPermissions);
       final data = response.data['data'];
+      final storedRole = await _storage.getUserRole();
+      final storedTenantId = await _storage.getTenantId();
+      final storedUserId = await _storage.getUserId();
+
+      final rawPermissions = (data['permissions'] as List?) ?? const [];
+      final permissions = rawPermissions
+          .map((p) {
+            if (p is String) return p;
+            if (p is Map<String, dynamic>) {
+              final module = (p['module'] ?? '').toString().trim();
+              if (module.isNotEmpty) return module;
+            }
+            return null;
+          })
+          .whereType<String>()
+          .toList();
+
       return AdminProfile(
-        id: data['id'] ?? 'unknown',
-        name: data['name'] ?? 'Admin',
-        role: data['role'] ?? 'ADMIN',
-        tenantId: data['tenant_id'],
-        permissions: List<String>.from(data['permissions'] ?? []),
+        id: (storedUserId ?? data['id'] ?? 'unknown').toString(),
+        name: data['name']?.toString() ?? 'Admin',
+        role: (data['role'] ?? storedRole ?? 'ADMIN').toString(),
+        tenantId: (data['tenant_id'] ?? storedTenantId)?.toString(),
+        permissions: permissions,
       );
     } on DioException catch (e) {
       throw _parseException(e);

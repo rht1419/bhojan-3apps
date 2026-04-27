@@ -7,10 +7,20 @@ import '../../auth/providers/vendor_auth_provider.dart';
 class VendorDashboardScreen extends ConsumerWidget {
   const VendorDashboardScreen({super.key});
 
+  String _initialsFromName(String value) {
+    final parts = value.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return 'V';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(vendorAuthNotifierProvider);
-    final businessName = state.profile?.businessName ?? 'MK Foods';
+    final businessName = state.profile?.businessName?.trim().isNotEmpty == true
+        ? state.profile!.businessName!.trim()
+        : 'Vendor Outlet';
+    final initials = _initialsFromName(businessName);
 
     return Scaffold(
       backgroundColor: AppColors.neutral,
@@ -29,8 +39,14 @@ class VendorDashboardScreen extends ConsumerWidget {
             padding: const EdgeInsets.only(right: 16.0),
             child: CircleAvatar(
               radius: 16,
-              backgroundColor: Colors.blueGrey.shade800,
-              backgroundImage: const NetworkImage('https://i.pravatar.cc/100?img=11'), // Placeholder avatar
+              backgroundColor: AppColors.primary.withValues(alpha: 0.2),
+              child: Text(
+                initials,
+                style: AppTextStyles.labelMedium.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ),
         ],
@@ -88,11 +104,11 @@ class VendorDashboardScreen extends ConsumerWidget {
             const SizedBox(height: 16),
             
             // Order Cards
-            _buildOrderCard('#1042', '2x Masala Dosa, 1x Filter Coffee', '₹295', 'NEW', AppColors.primary, true),
+            _buildOrderCard(context, '#1042', '2x Masala Dosa, 1x Filter Coffee', '₹295', 'NEW', AppColors.primary, true),
             const SizedBox(height: 12),
-            _buildOrderCard('#1041', '1x Paneer Butter Masala, 3x Roti', '₹380', 'PREPARING', Colors.orange.shade400, false),
+            _buildOrderCard(context, '#1041', '1x Paneer Butter Masala, 3x Roti', '₹380', 'PREPARING', Colors.orange.shade400, false),
             const SizedBox(height: 12),
-            _buildOrderCard('#1040', '4x Samosa', '₹120', 'READY', AppColors.secondary, false),
+            _buildOrderCard(context, '#1040', '4x Samosa', '₹120', 'READY', AppColors.secondary, false),
             
             const SizedBox(height: 32),
 
@@ -171,7 +187,7 @@ class VendorDashboardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildOrderCard(String id, String items, String price, String status, Color statusColor, bool hasActions) {
+  Widget _buildOrderCard(BuildContext context, String id, String items, String price, String status, Color statusColor, bool hasActions) {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -214,7 +230,13 @@ class VendorDashboardScreen extends ConsumerWidget {
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () {},
+                    onPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Order action will be enabled in next module.'),
+                        ),
+                      );
+                    },
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.error,
                       side: const BorderSide(color: AppColors.error),
@@ -226,7 +248,13 @@ class VendorDashboardScreen extends ConsumerWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () {},
+                    onPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Order action will be enabled in next module.'),
+                        ),
+                      );
+                    },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
