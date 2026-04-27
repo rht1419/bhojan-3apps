@@ -77,7 +77,6 @@ class RealVendorAuthService implements VendorAuthServiceInterface {
       final data = response.data['data'];
       final result = VendorLoginResponse.fromJson(data);
 
-      // Save tokens and vendor metadata to secure storage
       await _storage.saveTokens(result.accessToken, result.refreshToken);
       await _storage.saveUserMeta(
         userId: result.user['id'] ?? '',
@@ -89,7 +88,7 @@ class RealVendorAuthService implements VendorAuthServiceInterface {
       return result;
     } on DioException catch (e) {
       _handleDioError(e);
-      rethrow; // unreachable but satisfies compiler
+      rethrow;
     }
   }
 
@@ -98,9 +97,8 @@ class RealVendorAuthService implements VendorAuthServiceInterface {
   @override
   Future<VendorProfileModel> getProfile() async {
     try {
-      final response = await _api.dio.get(ApiEndpoints.getProfile);
+      final response = await _api.dio.get(ApiEndpoints.vendorProfile);
       final data = response.data['data'];
-      // Merge user and profile objects
       final Map<String, dynamic> merged = {};
       if (data['user'] != null) merged.addAll(Map<String, dynamic>.from(data['user']));
       if (data['vendor_profile'] != null) merged.addAll(Map<String, dynamic>.from(data['vendor_profile']));
@@ -137,9 +135,7 @@ class RealVendorAuthService implements VendorAuthServiceInterface {
       );
       final data = response.data['data'];
       final result = VendorLoginResponse.fromJson(data);
-
       await _storage.saveTokens(result.accessToken, result.refreshToken);
-
       return result;
     } on DioException catch (e) {
       _handleDioError(e);

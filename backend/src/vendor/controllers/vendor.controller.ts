@@ -1,4 +1,4 @@
-import { Controller, Post, Put, Body, Req, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
+import { Controller, Post, Put, Get, Body, Req, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { VendorService } from '../services/vendor.service.js';
 import { VendorActivateDto } from '../dto/vendor-activate.dto.js';
@@ -49,6 +49,15 @@ export class VendorController {
   @HttpCode(HttpStatus.OK)
   login(@Body() dto: VendorLoginDto, @Req() req: Request) {
     return this.vendor.login(dto, req.ip, req.headers['user-agent']);
+  }
+
+  // EP-19b
+  @Get('profile')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.VENDOR)
+  getProfile(@CurrentUser() user: JwtPayload) {
+    return this.vendor.getProfile(user.sub);
   }
 
   // EP-19

@@ -155,6 +155,7 @@ class VendorAuthNotifier extends StateNotifier<VendorAuthState> {
       );
 
       state = state.copyWith(status: VendorAuthStatus.authenticated);
+      await loadProfile(); // ← load profile after OTP verify
       return true;
     } on VendorAuthException catch (e) {
       state = state.copyWith(
@@ -203,7 +204,6 @@ class VendorAuthNotifier extends StateNotifier<VendorAuthState> {
     try {
       final response = await _service.login(request);
 
-      // Save tokens to storage
       await _storage.saveTokens(response.accessToken, response.refreshToken);
       await _storage.saveUserMeta(
         userId: response.user['id'] ?? '',
@@ -213,6 +213,7 @@ class VendorAuthNotifier extends StateNotifier<VendorAuthState> {
       );
 
       state = state.copyWith(status: VendorAuthStatus.authenticated);
+      await loadProfile(); // ← load profile after login
       return true;
     } on VendorAuthException catch (e) {
       state = state.copyWith(

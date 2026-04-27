@@ -67,9 +67,7 @@ export class VendorService {
     });
 
     await this.otp.sendOtp(dto.phone, 'VENDOR_REGISTER');
-
     await this.audit.log({ userId: user.id, action: AuditAction.VENDOR_REGISTER, module: AuditModule.AUTH });
-
     return { message: 'OTP sent to your phone.' };
   }
 
@@ -82,9 +80,7 @@ export class VendorService {
     if (!user) {
       throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'No pending registration found for this phone.' });
     }
-
     await this.otp.sendOtp(dto.phone, 'VENDOR_REGISTER');
-
     return { message: 'OTP resent.' };
   }
 
@@ -134,10 +130,8 @@ export class VendorService {
     });
 
     await this.redis.del(`activation:${dto.activation_token}`);
-
     await this.audit.log({ userId, action: AuditAction.VENDOR_ACTIVATED, module: AuditModule.AUTH });
     await this.audit.log({ userId, action: AuditAction.EMAIL_VERIFIED, module: AuditModule.AUTH });
-
     return { message: 'Account activated. Please log in.' };
   }
 
@@ -198,6 +192,22 @@ export class VendorService {
       access_token: accessToken,
       refresh_token: refreshToken,
       user: { id: user.id, phone: user.phone, role: user.role, tenant_id: user.tenant_id, is_verified: user.is_verified },
+    };
+  }
+
+  // ── EP-19b: Vendor Get Profile ─────────────────────────────────────────────
+
+  async getProfile(userId: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, role: Role.VENDOR },
+      include: { vendor_profile: true },
+    });
+    if (!user) {
+      throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Vendor not found.' });
+    }
+    return {
+      user,
+      vendor_profile: user.vendor_profile,
     };
   }
 
