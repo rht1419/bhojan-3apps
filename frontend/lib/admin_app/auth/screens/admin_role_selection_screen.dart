@@ -38,13 +38,6 @@ class _AdminRoleSelectionScreenState extends ConsumerState<AdminRoleSelectionScr
       'icon': Icons.settings,
       'color': Colors.deepPurple.shade700,
     },
-    {
-      'id': 'SUB_ADMIN',
-      'title': 'Sub Admin',
-      'desc': 'Limited module access only',
-      'icon': Icons.lock,
-      'color': Colors.brown.shade700,
-    },
   ];
 
   Future<void> _handleProceed() async {

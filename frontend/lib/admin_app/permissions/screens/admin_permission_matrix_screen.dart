@@ -8,15 +8,15 @@ class AdminPermissionMatrixScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final List<Map<String, dynamic>> modules = [
-      {'name': 'Dashboard', 'sa': true, 'oa': true, 'ta': true, 'su': true},
-      {'name': 'Vendors (View)', 'sa': true, 'oa': true, 'ta': true, 'su': false},
-      {'name': 'Vendors (Edit)', 'sa': true, 'oa': true, 'ta': false, 'su': false},
-      {'name': 'Orders', 'sa': true, 'oa': true, 'ta': false, 'su': true},
-      {'name': 'System Logs', 'sa': true, 'oa': false, 'ta': true, 'su': false},
-      {'name': 'DB Config', 'sa': true, 'oa': false, 'ta': true, 'su': false},
-      {'name': 'Audit Trails', 'sa': true, 'oa': true, 'ta': true, 'su': false},
-      {'name': 'Role Assign', 'sa': true, 'oa': false, 'ta': false, 'su': false},
-      {'name': 'Tenant Config', 'sa': true, 'oa': false, 'ta': true, 'su': false},
+      {'name': 'Dashboard', 'sa': true, 'oa': true, 'ta': true},
+      {'name': 'Vendors (View)', 'sa': true, 'oa': true, 'ta': true},
+      {'name': 'Vendors (Edit)', 'sa': true, 'oa': true, 'ta': false},
+      {'name': 'Orders', 'sa': true, 'oa': true, 'ta': false},
+      {'name': 'System Logs', 'sa': true, 'oa': false, 'ta': true},
+      {'name': 'DB Config', 'sa': true, 'oa': false, 'ta': true},
+      {'name': 'Audit Trails', 'sa': true, 'oa': true, 'ta': true},
+      {'name': 'Role Assign', 'sa': true, 'oa': false, 'ta': false},
+      {'name': 'Tenant Config', 'sa': true, 'oa': false, 'ta': true},
     ];
 
     return Scaffold(
@@ -35,7 +35,7 @@ class AdminPermissionMatrixScreen extends StatelessWidget {
             children: [
               Text('Role Access Map', style: AppTextStyles.headlineMedium.copyWith(fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
-              Text('Detailed view of module permissions across all 4 admin personas.', style: TextStyle(color: Colors.grey.shade600)),
+              Text('Detailed view of module permissions across 3 admin personas.', style: TextStyle(color: Colors.grey.shade600)),
               const SizedBox(height: 24),
 
               // Legend
@@ -45,7 +45,6 @@ class AdminPermissionMatrixScreen extends StatelessWidget {
                   _buildLegendItem('SA', 'Super'),
                   _buildLegendItem('OA', 'Ops'),
                   _buildLegendItem('TA', 'Tech'),
-                  _buildLegendItem('SU', 'Sub'),
                 ],
               ),
               const SizedBox(height: 24),
@@ -65,7 +64,6 @@ class AdminPermissionMatrixScreen extends StatelessWidget {
                     1: FlexColumnWidth(1),
                     2: FlexColumnWidth(1),
                     3: FlexColumnWidth(1),
-                    4: FlexColumnWidth(1),
                   },
                   children: [
                     // Header Row
@@ -76,7 +74,6 @@ class AdminPermissionMatrixScreen extends StatelessWidget {
                         _buildTableHeader('SA'),
                         _buildTableHeader('OA'),
                         _buildTableHeader('TA'),
-                        _buildTableHeader('SU'),
                       ],
                     ),
                     // Data Rows
@@ -87,7 +84,6 @@ class AdminPermissionMatrixScreen extends StatelessWidget {
                           _buildTableData(m['sa']),
                           _buildTableData(m['oa']),
                           _buildTableData(m['ta']),
-                          _buildTableData(m['su']),
                         ],
                       );
                     }),

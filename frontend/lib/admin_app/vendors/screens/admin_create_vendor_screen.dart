@@ -4,11 +4,18 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/api/api_client.dart';
+import '../../../../core/api/interceptors/auth_interceptor.dart';
+import '../../../../core/api/interceptors/error_interceptor.dart';
+import '../../../../core/utils/storage_service.dart';
 import '../models/admin_vendor_models.dart';
 import '../services/admin_vendor_service.dart';
 
 final _adminVendorServiceProvider = Provider<AdminVendorService>((ref) {
-  return AdminVendorService(ApiClient());
+  final storage = StorageService.instance;
+  final api = ApiClient();
+  api.dio.interceptors.add(AuthInterceptor(storage, api.dio));
+  api.dio.interceptors.add(ErrorInterceptor());
+  return AdminVendorService(api);
 });
 
 class AdminCreateVendorScreen extends ConsumerStatefulWidget {

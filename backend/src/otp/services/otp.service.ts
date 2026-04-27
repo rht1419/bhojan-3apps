@@ -31,6 +31,12 @@ export class OtpService {
     // Always log for dev debugging — useful even when SMS is enabled
     this.logger.log(`[OTP] phone=${phone} otp=${otp} type=${type}`);
 
+    const smsEnabled = this.config.get<string>('FAST2SMS_ENABLED') === 'true';
+    if (!smsEnabled) {
+      this.logger.warn('[OTP] Fast2SMS disabled (FAST2SMS_ENABLED != true) — SMS not sent');
+      return;
+    }
+
     await this.sendSmsFast2Sms(phone, otp);
   }
 

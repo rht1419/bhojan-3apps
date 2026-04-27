@@ -257,7 +257,13 @@ class _VendorVerifyPhoneScreenState extends ConsumerState<VendorVerifyPhoneScree
               if (widget.nextRoute.contains('loading'))
                 Center(
                   child: TextButton(
-                    onPressed: () {},
+                    onPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Contact support at support@bhojan.app'),
+                        ),
+                      );
+                    },
                     child: Text(
                       'Having trouble? Contact Support',
                       style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary),

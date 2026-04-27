@@ -13,10 +13,24 @@ class VendorProfileScreen extends ConsumerWidget {
     final state = ref.watch(vendorAuthNotifierProvider);
     final profile = state.profile;
     
-    final businessName = profile?.businessName ?? 'MK Foods';
-    final tenantId = profile?.tenantId ?? 'Infosys Cafeteria';
-    final phone = profile?.phone ?? '+91 98765 43210';
-    final email = 'contact@mkfoods.com'; // Mock email
+    final businessName = (profile?.businessName?.trim().isNotEmpty ?? false)
+        ? profile!.businessName!.trim()
+        : 'Vendor Outlet';
+    final tenantId = (profile?.tenantId?.trim().isNotEmpty ?? false)
+        ? profile!.tenantId!.trim()
+        : 'Unassigned Tenant';
+    final phone = (profile?.phone.trim().isNotEmpty ?? false)
+        ? profile!.phone.trim()
+        : 'Not available';
+    final email = (profile?.email?.trim().isNotEmpty ?? false)
+        ? profile!.email!.trim()
+        : 'Not available';
+    final initials = businessName
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .take(2)
+        .map((p) => p[0].toUpperCase())
+        .join();
 
     return Scaffold(
       backgroundColor: AppColors.neutral,
@@ -31,7 +45,13 @@ class VendorProfileScreen extends ConsumerWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () {},
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Profile editing is not enabled in this module.'),
+                ),
+              );
+            },
             child: Text('Edit', style: AppTextStyles.labelMedium.copyWith(color: Colors.white)),
           ),
         ],
@@ -55,9 +75,16 @@ class VendorProfileScreen extends ConsumerWidget {
                       shape: BoxShape.circle,
                       border: Border.all(color: AppColors.primary.withValues(alpha: 0.2), width: 4),
                     ),
-                    child: const CircleAvatar(
+                    child: CircleAvatar(
                       radius: 40,
-                      backgroundImage: NetworkImage('https://i.pravatar.cc/200?img=11'),
+                      backgroundColor: AppColors.primary.withValues(alpha: 0.15),
+                      child: Text(
+                        initials.isEmpty ? 'V' : initials,
+                        style: AppTextStyles.headlineMedium.copyWith(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -88,7 +115,7 @@ class VendorProfileScreen extends ConsumerWidget {
             _buildSection(
               title: 'Business Details',
               children: [
-                _buildInfoRow('Business Name', '$businessName Enterprise'),
+                _buildInfoRow('Business Name', businessName),
                 _buildDivider(),
                 _buildInfoRow('Phone', phone),
                 _buildDivider(),
@@ -101,7 +128,7 @@ class VendorProfileScreen extends ConsumerWidget {
             _buildSection(
               title: 'Outlet Info',
               children: [
-                _buildInfoRow('Outlet Name', 'Main Kitchen - Blr'),
+                _buildInfoRow('Outlet Name', businessName),
                 _buildDivider(),
                 _buildInfoRow('Tenant', tenantId),
                 _buildDivider(),
@@ -115,7 +142,7 @@ class VendorProfileScreen extends ConsumerWidget {
                         Text('Vendor ID', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600)),
                       ],
                     ),
-                    Text('VND - 84920', style: AppTextStyles.bodyLarge),
+                    Text(profile?.id.isNotEmpty == true ? profile!.id : 'Not available', style: AppTextStyles.bodyLarge),
                   ],
                 )
               ],
@@ -126,9 +153,13 @@ class VendorProfileScreen extends ConsumerWidget {
             _buildSection(
               title: 'Operating Hours',
               children: [
-                _buildInfoRow('Mon - Fri', '08:00 AM - 08:00 PM'),
-                _buildDivider(),
-                _buildInfoRow('Sat - Sun', 'Closed', valueColor: Colors.grey),
+                _buildInfoRow(
+                  'Hours',
+                  (profile?.operatingHours?.trim().isNotEmpty ?? false)
+                      ? profile!.operatingHours!.trim()
+                      : 'Not configured',
+                  valueColor: (profile?.operatingHours?.trim().isNotEmpty ?? false) ? null : Colors.grey,
+                ),
               ],
             ),
             const SizedBox(height: 32),

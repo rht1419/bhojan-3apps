@@ -97,6 +97,60 @@ export class AdminEmployeeService {
 
   // ── EP-26: Employee Offboarding ────────────────────────────────────────────
 
+  async listEmployees(
+    callerRole: Role,
+    callerTenantId: string | null,
+    query?: { search?: string; tenant_id?: string },
+  ) {
+    const where: Prisma.UserWhereInput = {
+      role: Role.USER,
+      is_deleted: false,
+    };
+
+    const requestedTenantId = query?.tenant_id?.trim();
+    if (callerRole === Role.OPS_ADMIN) {
+      where.tenant_id = callerTenantId ?? undefined;
+    } else if (requestedTenantId) {
+      where.tenant_id = requestedTenantId;
+    }
+
+    const search = query?.search?.trim();
+    if (search) {
+      where.OR = [
+        { full_name: { contains: search, mode: 'insensitive' } },
+        { employee_id: { contains: search, mode: 'insensitive' } },
+        { email: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+
+    const users = await this.prisma.user.findMany({
+      where,
+      orderBy: { created_at: 'desc' },
+      take: 100,
+      select: {
+        id: true,
+        full_name: true,
+        employee_id: true,
+        email: true,
+        tenant_id: true,
+        is_active: true,
+        profile: {
+          select: { department: true },
+        },
+      },
+    });
+
+    return users.map((u) => ({
+      id: u.id,
+      full_name: u.full_name,
+      employee_id: u.employee_id,
+      email: u.email,
+      department: u.profile?.department ?? null,
+      tenant_id: u.tenant_id,
+      is_active: u.is_active,
+    }));
+  }
+
   async offboardEmployee(
     targetUserId: string,
     dto: OffboardEmployeeDto,

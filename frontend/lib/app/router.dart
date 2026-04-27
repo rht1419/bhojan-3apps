@@ -33,6 +33,7 @@ import '../vendor_app/auth/screens/vendor_session_expired_screen.dart';
 import '../vendor_app/profile/screens/vendor_profile_screen.dart';
 import '../vendor_app/dashboard/screens/vendor_dashboard_screen.dart';
 import '../vendor_app/dashboard/screens/vendor_access_denied_screen.dart';
+import '../vendor_app/dashboard/screens/vendor_search_screen.dart';
 import '../vendor_app/shared/widgets/vendor_shell_screen.dart';
 
 // ── Admin App Imports ───────────────────────────────────────────────
@@ -201,7 +202,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state, child) => VendorShellScreen(child: child),
         routes: [
           GoRoute(path: '/vendor/dashboard', builder: (_, __) => const VendorDashboardScreen()),
-          GoRoute(path: '/vendor/search', builder: (_, __) => const Scaffold(body: Center(child: Text('Search coming soon')))), // Placeholder
+          GoRoute(path: '/vendor/search', builder: (_, __) => const VendorSearchScreen()),
           GoRoute(path: '/vendor/profile', builder: (_, __) => const VendorProfileScreen()),
         ],
       ),

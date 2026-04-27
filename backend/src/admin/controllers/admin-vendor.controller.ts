@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, Query, UseGuards, HttpCode, HttpStatus, Param, ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Post, Get, Body, Query, UseGuards, HttpCode, HttpStatus, Param, ParseUUIDPipe, ParseEnumPipe } from '@nestjs/common';
 import { AdminVendorService } from '../services/admin-vendor.service.js';
 import { CreateVendorDto } from '../dto/create-vendor.dto.js';
 import { CompleteVendorDto } from '../dto/complete-vendor.dto.js';
@@ -15,11 +15,19 @@ import { Role } from '@prisma/client';
 export class AdminVendorController {
   constructor(private adminVendor: AdminVendorService) {}
 
-  // GET /admin/vendors?status=all|active|pending
+  private static readonly vendorStatusPipe = new ParseEnumPipe(
+    { all: 'all', active: 'active', pending: 'pending', suspended: 'suspended' } as const,
+    { optional: true },
+  );
+
+  // GET /admin/vendors?status=all|active|pending|suspended
   @Get('vendors')
   @HttpCode(HttpStatus.OK)
   @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
-  listVendors(@Query('status') status?: string) {
+  listVendors(
+    @Query('status', AdminVendorController.vendorStatusPipe)
+    status?: 'all' | 'active' | 'pending' | 'suspended',
+  ) {
     return this.adminVendor.listVendors(status);
   }
 

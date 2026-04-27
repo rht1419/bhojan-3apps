@@ -65,12 +65,25 @@ class AdminProfile {
   });
 
   factory AdminProfile.fromJson(Map<String, dynamic> json) {
+    final rawPermissions = (json['permissions'] as List?) ?? const [];
+    final permissions = rawPermissions
+        .map((p) {
+          if (p is String) return p;
+          if (p is Map<String, dynamic>) {
+            final module = (p['module'] ?? '').toString().trim();
+            if (module.isNotEmpty) return module;
+          }
+          return null;
+        })
+        .whereType<String>()
+        .toList();
+
     return AdminProfile(
-      id: json['id'],
+      id: (json['id'] ?? '').toString(),
       name: json['name'] ?? 'Admin User',
       role: json['role'] ?? 'SUPPORT_ADMIN',
       tenantId: json['tenant_id'],
-      permissions: List<String>.from(json['permissions'] ?? []),
+      permissions: permissions,
     );
   }
 }

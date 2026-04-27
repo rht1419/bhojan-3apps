@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -18,19 +19,70 @@ class _AdminVerifyOtpScreenState extends ConsumerState<AdminVerifyOtpScreen> {
   late List<FocusNode> _focusNodes;
   late List<TextEditingController> _controllers;
   bool _isLoading = false;
+  int _secondsLeft = 60;
+  bool _resendLoading = false;
+  late final Ticker _ticker;
 
   @override
   void initState() {
     super.initState();
     _focusNodes = List.generate(_otpLength, (index) => FocusNode());
     _controllers = List.generate(_otpLength, (index) => TextEditingController());
+    _ticker = Ticker(_onTick)..start();
   }
 
   @override
   void dispose() {
+    _ticker.dispose();
     for (var node in _focusNodes) { node.dispose(); }
     for (var controller in _controllers) { controller.dispose(); }
     super.dispose();
+  }
+
+  void _onTick(Duration elapsed) {
+    if (!mounted || _secondsLeft <= 0) return;
+    // Update once per second.
+    final next = 60 - elapsed.inSeconds;
+    if (next != _secondsLeft && next >= 0) {
+      setState(() => _secondsLeft = next);
+    }
+    if (_secondsLeft == 0) {
+      _ticker.stop();
+    }
+  }
+
+  void _restartTimer() {
+    _ticker.stop();
+    setState(() => _secondsLeft = 60);
+    _ticker.start();
+  }
+
+  Future<void> _resendOtp() async {
+    final email = ref.read(adminAuthNotifierProvider).emailOrPhone;
+    if (email == null || _secondsLeft > 0 || _resendLoading) return;
+
+    setState(() => _resendLoading = true);
+    final ok = await ref.read(adminAuthNotifierProvider.notifier).requestOtp(email);
+    if (!mounted) return;
+
+    setState(() => _resendLoading = false);
+    if (ok) {
+      for (final c in _controllers) {
+        c.clear();
+      }
+      _focusNodes.first.requestFocus();
+      _restartTimer();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('OTP resent successfully.')),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ref.read(adminAuthNotifierProvider).errorMessage ?? 'Failed to resend OTP'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
   }
 
   void _onOtpChanged(String value, int index) {
@@ -151,8 +203,29 @@ class _AdminVerifyOtpScreenState extends ConsumerState<AdminVerifyOtpScreen> {
               ),
               const SizedBox(height: 24),
 
-              // Resend timer
-              Text('Resend OTP in 0:42', style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade600), textAlign: TextAlign.center),
+              // Resend timer + action
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    _secondsLeft > 0
+                        ? 'Resend OTP in 0:${_secondsLeft.toString().padLeft(2, '0')}'
+                        : 'Didn\'t get OTP?',
+                    style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade600),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: (_secondsLeft == 0 && !_resendLoading) ? _resendOtp : null,
+                    child: _resendLoading
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Resend'),
+                  ),
+                ],
+              ),
 
               const Spacer(),
 

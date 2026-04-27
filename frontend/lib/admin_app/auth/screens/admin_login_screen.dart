@@ -166,7 +166,7 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                     // SSO Buttons
                     OutlinedButton.icon(
                       onPressed: _isLoading ? null : () => _handleSso('google'),
-                      icon: Image.network('https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg', height: 18), // Placeholder for Google icon
+                      icon: const Icon(Icons.g_mobiledata, color: Colors.red, size: 22),
                       label: const Text('Continue with Google', style: TextStyle(color: AppColors.textPrimary)),
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(double.infinity, 50),

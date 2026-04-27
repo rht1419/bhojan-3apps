@@ -34,6 +34,7 @@ class ApiEndpoints {
   static const String adminPermissions    = '/admin/auth/permissions';  // EP-21
   static const String auditLogs           = '/admin/audit-logs';        // EP-22
   static const String auditLogsExport     = '/admin/audit-logs/export'; // EP-23
+  static const String employees           = '/admin/employees';
   static const String bulkUpload          = '/admin/employees/bulk-upload'; // EP-24
   static String employeeOffboard(String id) => '/admin/employees/$id/offboard'; // EP-26
   static const String vendors             = '/admin/vendors';           // EP-27

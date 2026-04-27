@@ -24,12 +24,28 @@ class AdminDelegation {
   });
 
   factory AdminDelegation.fromJson(Map<String, dynamic> json) {
+    final delegateeFromNested = Map<String, dynamic>.from(json['delegatee'] ?? {});
+    final delegatee = delegateeFromNested.isNotEmpty
+        ? delegateeFromNested
+        : {
+            'id': json['delegatee_id'],
+            'name': json['delegatee_name'],
+            'email': json['delegatee_email'],
+          };
+
+    final delegatorFromNested = Map<String, dynamic>.from(json['delegator'] ?? {});
+    final delegator = delegatorFromNested.isNotEmpty
+        ? delegatorFromNested
+        : {
+            'id': json['delegator_id'],
+          };
+
     return AdminDelegation(
       id: json['id'],
-      delegator: Map<String, dynamic>.from(json['delegator'] ?? {}),
-      delegatee: Map<String, dynamic>.from(json['delegatee'] ?? {}),
+      delegator: delegator,
+      delegatee: delegatee,
       module: json['module'] ?? '',
-      isActive: json['is_active'] ?? false,
+      isActive: json['is_active'] ?? true,
       startsAt: json['starts_at'] != null ? DateTime.tryParse(json['starts_at']) : null,
       expiresAt: json['expires_at'] != null ? DateTime.tryParse(json['expires_at']) : null,
       reason: json['reason'],
