@@ -1,28 +1,24 @@
-import { IsOptional, IsString, IsUrl, MaxLength } from 'class-validator';
+import { IsOptional, IsString, IsArray, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
+
+class OperatingHoursDto {
+  @IsOptional()
+  @IsString()
+  open?: string;
+
+  @IsOptional()
+  @IsString()
+  close?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  days?: string[];
+}
 
 export class VendorProfileUpdateDto {
   @IsOptional()
-  @IsString()
-  @MaxLength(120)
-  business_name?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(250)
-  business_address?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  city?: string;
-
-  @IsOptional()
-  @IsUrl({}, { message: 'logo_url must be a valid URL' })
-  logo_url?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(40)
-  fssai_number?: string;
+  @ValidateNested()
+  @Type(() => OperatingHoursDto)
+  operating_hours?: OperatingHoursDto;
 }
-

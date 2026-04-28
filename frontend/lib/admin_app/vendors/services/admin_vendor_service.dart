@@ -75,6 +75,30 @@ class AdminVendorService {
     }
   }
 
+  /// GET /admin/vendors/:id/documents
+  Future<List<Map<String, dynamic>>> getVendorDocuments(String vendorId) async {
+    try {
+      final response = await _api.get(ApiEndpoints.adminVendorDocuments(vendorId));
+      final raw = response.data;
+      final list = raw is List ? raw : (raw['data'] as List? ?? []);
+      return list.cast<Map<String, dynamic>>();
+    } on DioException catch (e) {
+      throw _parseException(e);
+    }
+  }
+
+  /// POST /admin/vendors/:id/documents/:docId/verify
+  Future<void> verifyDocument(String vendorId, String docId, String action) async {
+    try {
+      await _api.post(
+        ApiEndpoints.adminVendorDocumentVerify(vendorId, docId),
+        data: {'action': action},
+      );
+    } on DioException catch (e) {
+      throw _parseException(e);
+    }
+  }
+
   Exception _parseException(DioException e) {
     final data = e.response?.data;
     String code = 'NETWORK_ERROR';

@@ -259,6 +259,20 @@ class VendorAuthNotifier extends StateNotifier<VendorAuthState> {
     }
   }
 
+  /// Upload a vendor document (requires active JWT).
+  Future<bool> uploadDocument(String docType, List<int> bytes, String fileName) async {
+    try {
+      await _service.uploadDocument(docType, bytes, fileName);
+      return true;
+    } on VendorAuthException catch (e) {
+      state = state.copyWith(errorMessage: e.message, errorCode: e.code);
+      return false;
+    } catch (_) {
+      state = state.copyWith(errorMessage: 'Failed to upload document.');
+      return false;
+    }
+  }
+
   /// EP-05 — Logout.
   Future<void> logout() async {
     try {

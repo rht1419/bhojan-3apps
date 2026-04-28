@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/error_codes.dart';
 import '../models/auth_response_models.dart';
 import '../providers/auth_provider.dart';
 
@@ -36,6 +37,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
   int _resendSeconds = AppConstants.otpResendSeconds;
   Timer? _timer;
   bool _isVerifying = false;
+  bool _isLocked = false;
   String? _errorMessage;
 
   @override
@@ -99,13 +101,14 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
       context.go('/home');
     } else {
       final authState = ref.read(authNotifierProvider);
+      final locked = authState.errorCode == ErrorCodes.otpMaxAttempts;
       setState(() {
         _isVerifying = false;
+        _isLocked = locked;
         _errorMessage = authState.errorMessage;
       });
-      // Clear OTP fields on error
       for (var c in _controllers) { c.clear(); }
-      _focusNodes[0].requestFocus();
+      if (!locked) _focusNodes[0].requestFocus();
     }
   }
 
@@ -179,14 +182,27 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
 
               if (_errorMessage != null) ...[
                 const SizedBox(height: 16),
-                Text(_errorMessage!, style: AppTextStyles.bodyMedium.copyWith(color: AppColors.error), textAlign: TextAlign.center),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.error.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(_isLocked ? Icons.lock : Icons.warning_amber_rounded, color: AppColors.error, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(_errorMessage!, style: AppTextStyles.bodyMedium.copyWith(color: AppColors.error))),
+                    ],
+                  ),
+                ),
               ],
 
               const SizedBox(height: 32),
 
               // Verify button
               ElevatedButton(
-                onPressed: _isVerifying
+                onPressed: (_isVerifying || _isLocked)
                     ? null
                     : () {
                         final otp = _controllers.map((c) => c.text).join();

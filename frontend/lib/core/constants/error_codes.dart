@@ -57,6 +57,6 @@ class ErrorCodes {
     'DELEGATION_EXPIRED':      'Your temporary access has expired.',
     'INTERNAL_ERROR':          'Something went wrong. Please try again.',
     'UNAUTHORIZED':            'Please log in to continue.',
-    'AUTH_LOGIN_FAILED':       'Incorrect password. Please try again.',
+    'AUTH_LOGIN_FAILED':       'Wrong credentials, try again.',
   };
 }

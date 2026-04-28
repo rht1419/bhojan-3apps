@@ -84,6 +84,7 @@ model User {
   vendor_profile          VendorProfile?
   actioned_suspensions    VendorSuspensionLog[]   @relation("ActionedSuspensions")
   vendor_suspensions      VendorSuspensionLog[]   @relation("VendorSuspensions")
+  vendor_documents        VendorDocument[]
 
   @@index([phone, is_active, is_deleted])
   @@index([tenant_id, role])
@@ -122,6 +123,7 @@ model VendorProfile {
   account_number   String?
   ifsc_code        String?
   logo_url         String?
+  operating_hours  Json?
   is_verified      Boolean  @default(false)
   created_at       DateTime @default(now())
   updated_at       DateTime @updatedAt
@@ -129,6 +131,23 @@ model VendorProfile {
   user             User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@map("vendor_profiles")
+}
+
+model VendorDocument {
+  id          String          @id @default(uuid())
+  vendor_id   String
+  doc_type    VendorDocType
+  file_url    String
+  file_size   Int
+  status      VendorDocStatus @default(PENDING)
+  verified_by String?
+  verified_at DateTime?
+  created_at  DateTime        @default(now())
+  vendor      User            @relation(fields: [vendor_id], references: [id], onDelete: Cascade)
+
+  @@index([vendor_id])
+  @@index([vendor_id, status])
+  @@map("vendor_documents")
 }
 
 model Session {
@@ -382,6 +401,21 @@ enum AuditModule {
   SESSION
   PROFILE
   ACCOUNT
+}
+
+enum VendorDocType {
+  FSSAI_LICENSE
+  GST_CERTIFICATE
+  SHOP_ESTABLISHMENT
+  PAN_CARD
+  BANK_PROOF
+  OWNER_ID_PROOF
+}
+
+enum VendorDocStatus {
+  PENDING
+  VERIFIED
+  REJECTED
 }
 
 enum AuditAction {

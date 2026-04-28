@@ -134,6 +134,33 @@ class VendorDashboardScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 32),
 
+            // Analytics placeholder
+            Text('Analytics', style: AppTextStyles.headlineSmall),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.grey.shade200),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.bar_chart, color: Colors.grey.shade400, size: 32),
+                  const SizedBox(width: 16),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Analytics', style: AppTextStyles.labelLarge.copyWith(color: Colors.grey.shade500)),
+                      const SizedBox(height: 4),
+                      Text('Coming soon — detailed performance insights', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade400)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 32),
+
             // Top Sellers
             Text('TOP SELLERS THIS WEEK', style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade600)),
             const SizedBox(height: 16),

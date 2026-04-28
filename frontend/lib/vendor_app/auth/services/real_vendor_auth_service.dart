@@ -155,6 +155,21 @@ class RealVendorAuthService implements VendorAuthServiceInterface {
     await _storage.clearAll();
   }
 
+  // ── Document Upload ────────────────────────────────────────────────
+
+  @override
+  Future<void> uploadDocument(String docType, List<int> bytes, String fileName) async {
+    try {
+      final formData = FormData.fromMap({
+        'doc_type': docType,
+        'file': MultipartFile.fromBytes(bytes, filename: fileName),
+      });
+      await _api.dio.post(ApiEndpoints.vendorDocuments, data: formData);
+    } on DioException catch (e) {
+      _handleDioError(e);
+    }
+  }
+
   // ── Error handler ─────────────────────────────────────────────────
 
   void _handleDioError(DioException e) {

@@ -6,6 +6,7 @@ import '../../../../core/utils/storage_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/api/api_client.dart';
+import '../../../../core/utils/web_file_tools.dart';
 import '../models/admin_vendor_models.dart';
 import '../services/admin_vendor_service.dart';
 
@@ -33,10 +34,15 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
   String? _error;
   bool _actionLoading = false;
 
+  List<Map<String, dynamic>> _documents = [];
+  bool _docsLoading = true;
+  final Map<String, bool> _docActionLoading = {};
+
   @override
   void initState() {
     super.initState();
     _loadVendor();
+    _loadDocuments();
   }
 
   Future<void> _loadVendor() async {
@@ -46,6 +52,41 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
       if (mounted) setState(() { _vendor = vendor; _loading = false; });
     } catch (e) {
       if (mounted) setState(() { _error = 'Failed to load vendor details.'; _loading = false; });
+    }
+  }
+
+  Future<void> _loadDocuments() async {
+    try {
+      final service = ref.read(_vendorServiceProvider);
+      final docs = await service.getVendorDocuments(widget.vendorId);
+      if (mounted) setState(() { _documents = docs; _docsLoading = false; });
+    } catch (_) {
+      if (mounted) setState(() { _docsLoading = false; });
+    }
+  }
+
+  Future<void> _verifyDoc(String docId, String action) async {
+    setState(() => _docActionLoading[docId] = true);
+    try {
+      final service = ref.read(_vendorServiceProvider);
+      await service.verifyDocument(widget.vendorId, docId, action);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(action == 'VERIFY' ? 'Document verified.' : 'Document rejected.'),
+            backgroundColor: action == 'VERIFY' ? AppColors.success : AppColors.error,
+          ),
+        );
+        _loadDocuments();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Action failed. Please try again.'), backgroundColor: AppColors.error),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _docActionLoading.remove(docId));
     }
   }
 
@@ -127,7 +168,7 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
                           ),
                         );
                         setState(() { _actionLoading = false; });
-                        _loadVendor(); // refresh
+                        _loadVendor();
                       } on AdminVendorException catch (e) {
                         Navigator.of(ctx).pop();
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -243,6 +284,10 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
           ),
           const SizedBox(height: 24),
 
+          // Documents section
+          _buildDocumentsSection(),
+          const SizedBox(height: 24),
+
           // Action buttons
           if (isActive)
             _actionButton(
@@ -261,6 +306,180 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
         ],
       ),
     );
+  }
+
+  Widget _buildDocumentsSection() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 10, offset: const Offset(0, 4))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Documents', style: AppTextStyles.headlineSmall),
+              if (!_docsLoading)
+                IconButton(
+                  icon: const Icon(Icons.refresh, size: 20, color: AppColors.primary),
+                  onPressed: _loadDocuments,
+                  tooltip: 'Refresh',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_docsLoading)
+            const Center(child: Padding(
+              padding: EdgeInsets.all(16),
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ))
+          else if (_documents.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.grey.shade200),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.folder_open, color: Colors.grey.shade400),
+                  const SizedBox(width: 12),
+                  Text('No documents uploaded yet.', style: TextStyle(color: Colors.grey.shade500)),
+                ],
+              ),
+            )
+          else
+            ...List.generate(_documents.length, (i) {
+              final doc = _documents[i];
+              return Padding(
+                padding: EdgeInsets.only(bottom: i < _documents.length - 1 ? 10 : 0),
+                child: _buildDocRow(doc),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDocRow(Map<String, dynamic> doc) {
+    final docId = doc['id']?.toString() ?? '';
+    final docType = doc['doc_type']?.toString() ?? '';
+    final status = doc['status']?.toString() ?? 'PENDING';
+    final fileUrl = doc['file_url']?.toString();
+    final isLoading = _docActionLoading[docId] == true;
+
+    final label = _docTypeLabel(docType);
+    final (statusColor, statusBg, statusIcon) = _statusStyle(status);
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(statusIcon, size: 16, color: statusColor),
+              const SizedBox(width: 6),
+              Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(color: statusBg, borderRadius: BorderRadius.circular(10)),
+                child: Text(status, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: statusColor)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if (fileUrl != null && fileUrl.isNotEmpty)
+                _smallButton(
+                  label: 'View',
+                  icon: Icons.open_in_new,
+                  color: AppColors.primary,
+                  onTap: () => openInBrowser(fileUrl),
+                ),
+              if (fileUrl != null) const SizedBox(width: 8),
+              if (status == 'PENDING') ...[
+                if (isLoading)
+                  const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                else ...[
+                  _smallButton(
+                    label: 'Verify',
+                    icon: Icons.check,
+                    color: AppColors.success,
+                    onTap: () => _verifyDoc(docId, 'VERIFY'),
+                  ),
+                  const SizedBox(width: 8),
+                  _smallButton(
+                    label: 'Reject',
+                    icon: Icons.close,
+                    color: AppColors.error,
+                    onTap: () => _verifyDoc(docId, 'REJECT'),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _smallButton({required String label, required IconData icon, required Color color, required VoidCallback onTap}) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          border: Border.all(color: color.withValues(alpha: 0.4)),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13, color: color),
+            const SizedBox(width: 4),
+            Text(label, style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _docTypeLabel(String type) {
+    const labels = {
+      'FSSAI_LICENSE': 'FSSAI License',
+      'GST_CERTIFICATE': 'GST Certificate',
+      'SHOP_ESTABLISHMENT': 'Shop & Establishment License',
+      'PAN_CARD': 'PAN Card',
+      'BANK_PROOF': 'Bank Account Proof',
+      'OWNER_ID_PROOF': 'Owner ID Proof',
+    };
+    return labels[type] ?? type;
+  }
+
+  (Color, Color, IconData) _statusStyle(String status) {
+    switch (status) {
+      case 'VERIFIED':
+        return (Colors.green.shade700, Colors.green.shade50, Icons.check_circle);
+      case 'REJECTED':
+        return (Colors.red.shade700, Colors.red.shade50, Icons.cancel);
+      default:
+        return (Colors.orange.shade700, Colors.orange.shade50, Icons.access_time);
+    }
   }
 
   Widget _infoRow(IconData icon, String label, String value) {

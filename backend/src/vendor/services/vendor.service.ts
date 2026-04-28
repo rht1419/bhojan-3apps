@@ -7,7 +7,9 @@ import {
   HttpException,
   HttpStatus,
   Logger,
+  BadRequestException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
 import { TokenService } from '../../auth/services/jwt.service.js';
@@ -22,8 +24,17 @@ import { VendorRequestOtpDto } from '../dto/vendor-request-otp.dto.js';
 import { VendorVerifyOtpDto } from '../dto/vendor-verify-otp.dto.js';
 import { AuditAction, AuditModule, Role } from '@prisma/client';
 
+const MAX_DOC_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+interface UploadedFile {
+  buffer: Buffer;
+  size: number;
+  mimetype: string;
+  originalname: string;
+}
+
 const LOGIN_ATTEMPTS_TTL = 900;
-const MAX_LOGIN_ATTEMPTS = 5;
+const MAX_LOGIN_ATTEMPTS = 3;
 const REFRESH_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 @Injectable()
@@ -36,6 +47,7 @@ export class VendorService {
     private tokens: TokenService,
     private otp: OtpService,
     private audit: AuditService,
+    private config: ConfigService,
   ) {}
 
   // ── Self-Registration: POST /vendor/auth/register ─────────────────────────
@@ -173,7 +185,12 @@ export class VendorService {
         userId: user.id, action: AuditAction.AUTH_LOGIN_FAILED,
         module: AuditModule.AUTH, ipAddress: ip, metadata: { attempt_count: newCount },
       });
-      throw new UnauthorizedException({ code: 'AUTH_LOGIN_FAILED', message: 'Incorrect password.' });
+      const remaining = MAX_LOGIN_ATTEMPTS - newCount;
+      throw new UnauthorizedException({
+        code: 'AUTH_LOGIN_FAILED',
+        message: remaining > 0 ? `Wrong credentials, try again. ${remaining} attempt${remaining === 1 ? '' : 's'} left.` : 'Wrong credentials, try again.',
+        attemptsLeft: remaining > 0 ? remaining : 0,
+      });
     }
 
     await this.redis.del(attemptsKey);
@@ -233,28 +250,65 @@ export class VendorService {
       throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Vendor profile not found.' });
     }
 
-    const updateData = {
-      ...(dto.business_name !== undefined && { business_name: dto.business_name }),
-      ...(dto.business_address !== undefined && { business_address: dto.business_address }),
-      ...(dto.city !== undefined && { city: dto.city }),
-      ...(dto.logo_url !== undefined && { logo_url: dto.logo_url }),
-      ...(dto.fssai_number !== undefined && { fssai_number: dto.fssai_number }),
-    };
+    const vendor_profile = dto.operating_hours !== undefined
+      ? await this.prisma.vendorProfile.update({
+          where: { user_id: userId },
+          data: { operating_hours: dto.operating_hours } as any,
+        })
+      : existingProfile;
 
-    const vendor_profile = Object.keys(updateData).length === 0
-      ? existingProfile
-      : await this.prisma.vendorProfile.update({
-        where: { user_id: userId },
-        data: updateData,
-      });
-
-    await this.audit.log({
-      userId,
-      action: AuditAction.PROFILE_UPDATED,
-      module: AuditModule.VENDOR,
-    });
+    await this.audit.log({ userId, action: AuditAction.PROFILE_UPDATED, module: AuditModule.VENDOR });
 
     return { vendor_profile };
+  }
+
+  // ── Vendor Document Upload ─────────────────────────────────────────────────
+
+  async uploadDocument(vendorId: string, docType: string, file: UploadedFile) {
+    if (file.size > MAX_DOC_SIZE_BYTES) {
+      throw new BadRequestException({ code: 'FILE_TOO_LARGE', message: 'Document must be 5 MB or less.' });
+    }
+
+    const supabaseUrl = this.config.getOrThrow<string>('SUPABASE_URL');
+    const serviceKey = this.config.getOrThrow<string>('SUPABASE_SERVICE_ROLE_KEY');
+
+    const ext = file.originalname.split('.').pop() ?? 'pdf';
+    const path = `${vendorId}/${docType}_${Date.now()}.${ext}`;
+    const uploadUrl = `${supabaseUrl}/storage/v1/object/vendor-documents/${path}`;
+
+    const response = await fetch(uploadUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${serviceKey}`,
+        'Content-Type': file.mimetype,
+        'x-upsert': 'true',
+      },
+      body: new Uint8Array(file.buffer),
+    });
+
+    if (!response.ok) {
+      const body = await response.text();
+      this.logger.error(`Supabase vendor-doc upload failed: ${response.status} ${body}`);
+      throw new BadRequestException({ code: 'UPLOAD_FAILED', message: 'Document upload failed.' });
+    }
+
+    const fileUrl = `${supabaseUrl}/storage/v1/object/public/vendor-documents/${path}`;
+    const prismaAny = this.prisma as any;
+
+    const doc = await prismaAny.vendorDocument.create({
+      data: { vendor_id: vendorId, doc_type: docType, file_url: fileUrl, file_size: file.size },
+    });
+
+    return { document: doc };
+  }
+
+  async getDocuments(vendorId: string) {
+    const prismaAny = this.prisma as any;
+    const docs = await prismaAny.vendorDocument.findMany({
+      where: { vendor_id: vendorId },
+      orderBy: { created_at: 'asc' },
+    });
+    return { documents: docs };
   }
 
   // ── Private helpers ────────────────────────────────────────────────────────

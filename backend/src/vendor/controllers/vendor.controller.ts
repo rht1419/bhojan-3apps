@@ -1,4 +1,5 @@
-import { Controller, Post, Put, Get, Body, Req, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
+import { Controller, Post, Put, Get, Body, Req, HttpCode, HttpStatus, UseGuards, Query, UploadedFile, UseInterceptors, BadRequestException } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
 import { VendorService } from '../services/vendor.service.js';
 import { VendorActivateDto } from '../dto/vendor-activate.dto.js';
@@ -67,5 +68,30 @@ export class VendorController {
   @Roles(Role.VENDOR)
   updateProfile(@CurrentUser() user: JwtPayload, @Body() dto: VendorProfileUpdateDto) {
     return this.vendor.updateProfile(user.sub, dto);
+  }
+
+  // POST /vendor/auth/documents — upload a single document
+  @Post('documents')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.VENDOR)
+  @UseInterceptors(FileInterceptor('file'))
+  uploadDocument(
+    @CurrentUser() user: JwtPayload,
+    @Query('doc_type') docType: string,
+    @UploadedFile() file: any,
+  ) {
+    if (!file) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'No file uploaded.' });
+    if (!docType) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'doc_type query param is required.' });
+    return this.vendor.uploadDocument(user.sub, docType, file);
+  }
+
+  // GET /vendor/auth/documents — list own documents
+  @Get('documents')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.VENDOR)
+  getDocuments(@CurrentUser() user: JwtPayload) {
+    return this.vendor.getDocuments(user.sub);
   }
 }

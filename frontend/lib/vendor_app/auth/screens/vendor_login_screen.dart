@@ -21,6 +21,7 @@ class _VendorLoginScreenState extends ConsumerState<VendorLoginScreen> {
   
   bool _usePassword = false;
   bool _isLoading = false;
+  bool _isLocked = false;
   String? _errorMessage;
 
   @override
@@ -109,6 +110,7 @@ class _VendorLoginScreenState extends ConsumerState<VendorLoginScreen> {
 
       setState(() {
         _isLoading = false;
+        _isLocked = code == 'ACCOUNT_LOCKED';
         _errorMessage = vendorState.errorMessage;
       });
     }
@@ -184,10 +186,22 @@ class _VendorLoginScreenState extends ConsumerState<VendorLoginScreen> {
 
               // Error message
               if (_errorMessage != null) ...[
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Text(_errorMessage!, style: const TextStyle(color: AppColors.error, fontSize: 14)),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.error.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(_isLocked ? Icons.lock : Icons.warning_amber_rounded, color: AppColors.error, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(_errorMessage!, style: const TextStyle(color: AppColors.error, fontSize: 14))),
+                    ],
+                  ),
                 ),
+                const SizedBox(height: 16),
               ],
 
               // Actions
@@ -195,7 +209,7 @@ class _VendorLoginScreenState extends ConsumerState<VendorLoginScreen> {
                 VendorButton(
                   text: 'Login',
                   isLoading: _isLoading,
-                  onPressed: _handlePasswordLogin,
+                  onPressed: _isLocked ? null : _handlePasswordLogin,
                 ),
                 const SizedBox(height: 16),
                 TextButton(

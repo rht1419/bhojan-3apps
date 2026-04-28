@@ -110,7 +110,7 @@ class _AdminVerifyOtpScreenState extends ConsumerState<AdminVerifyOtpScreen> {
     if (!mounted) return;
 
     if (success) {
-      context.go('/admin/select-role');
+      context.go('/admin/dashboard');
     } else {
       final state = ref.read(adminAuthNotifierProvider);
       setState(() => _isLoading = false);

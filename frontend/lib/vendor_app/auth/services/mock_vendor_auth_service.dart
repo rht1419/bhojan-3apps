@@ -221,6 +221,14 @@ class MockVendorAuthService implements VendorAuthServiceInterface {
     await _delay();
     // Mock: nothing to do server-side.
   }
+
+  // ── Document Upload ────────────────────────────────────────────────
+
+  @override
+  Future<void> uploadDocument(String docType, List<int> bytes, String fileName) async {
+    await _delay();
+    // Mock success — no actual upload.
+  }
 }
 
 /// Custom exception for vendor auth errors (used in mock to simulate API errors).

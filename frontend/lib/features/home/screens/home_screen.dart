@@ -180,10 +180,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       currentIndex: _selectedIndex,
       onTap: (index) {
         setState(() => _selectedIndex = index);
-        // Navigate to profile if "More" (index 4) is tapped
-        if (index == 4) {
-          context.push('/profile');
-        }
+        if (index == 3) context.push('/profile');
       },
       type: BottomNavigationBarType.fixed,
       selectedItemColor: AppColors.primary,
@@ -198,10 +195,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         const BottomNavigationBarItem(
           icon: Padding(padding: EdgeInsets.only(bottom: 4), child: Icon(Icons.receipt_long)),
           label: 'History',
-        ),
-        BottomNavigationBarItem(
-          icon: Padding(padding: const EdgeInsets.only(bottom: 4), child: Icon(Icons.groups_outlined, color: Colors.grey.shade600)),
-          label: 'Social Distancing',
         ),
         const BottomNavigationBarItem(
           icon: Padding(padding: EdgeInsets.only(bottom: 4), child: Icon(Icons.shopping_basket_outlined)),

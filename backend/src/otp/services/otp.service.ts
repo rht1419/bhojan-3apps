@@ -81,9 +81,10 @@ export class OtpService {
     if (otp !== submittedOtp) {
       if (attempts >= OTP_MAX_ATTEMPTS) {
         await this.redis.del(`otp:${identifier}`, attemptsKey);
-        throw new HttpException({ code: 'OTP_MAX_ATTEMPTS', message: 'Too many wrong attempts. Try again in 15 minutes.' }, HttpStatus.BAD_REQUEST);
+        throw new HttpException({ code: 'OTP_MAX_ATTEMPTS', message: 'Too many wrong attempts. Try again in 15 minutes.', attemptsLeft: 0 }, HttpStatus.BAD_REQUEST);
       }
-      throw new HttpException({ code: 'OTP_INVALID', message: 'Incorrect OTP. Please try again.' }, HttpStatus.BAD_REQUEST);
+      const remaining = OTP_MAX_ATTEMPTS - attempts;
+      throw new HttpException({ code: 'OTP_INVALID', message: `Incorrect OTP. ${remaining} attempt${remaining === 1 ? '' : 's'} left.`, attemptsLeft: remaining }, HttpStatus.BAD_REQUEST);
     }
 
     await this.redis.del(`otp:${identifier}`, attemptsKey);

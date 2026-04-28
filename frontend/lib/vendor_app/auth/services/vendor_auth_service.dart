@@ -22,6 +22,9 @@ abstract class VendorAuthServiceInterface {
   // ── Get Vendor Profile (uses EP-06 /auth/me internally) ────────────
   Future<VendorProfileModel> getProfile();
 
+  // ── Vendor Document Upload ──────────────────────────────────────────
+  Future<void> uploadDocument(String docType, List<int> bytes, String fileName);
+
   // ── EP-04 Token Refresh (shared) ───────────────────────────────────
   Future<VendorLoginResponse> refreshToken(String refreshToken);
 

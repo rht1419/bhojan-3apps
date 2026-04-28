@@ -1,18 +1,68 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../shared/widgets/vendor_button.dart';
+import '../providers/vendor_auth_provider.dart';
+import '../providers/vendor_pending_uploads_provider.dart';
 
-class VendorRegistrationStatusScreen extends StatelessWidget {
+class VendorRegistrationStatusScreen extends ConsumerStatefulWidget {
   const VendorRegistrationStatusScreen({super.key});
+
+  @override
+  ConsumerState<VendorRegistrationStatusScreen> createState() => _VendorRegistrationStatusScreenState();
+}
+
+class _VendorRegistrationStatusScreenState extends ConsumerState<VendorRegistrationStatusScreen> {
+  bool _uploading = false;
+  int _uploadedCount = 0;
+  int _totalDocs = 0;
+  String? _uploadError;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _uploadPendingDocs());
+  }
+
+  Future<void> _uploadPendingDocs() async {
+    final pending = ref.read(vendorPendingUploadsProvider);
+    if (pending.isEmpty) return;
+
+    setState(() {
+      _uploading = true;
+      _totalDocs = pending.length;
+      _uploadedCount = 0;
+    });
+
+    for (final doc in pending) {
+      final ok = await ref.read(vendorAuthNotifierProvider.notifier).uploadDocument(
+        doc.docType,
+        doc.bytes,
+        doc.fileName,
+      );
+      if (ok) {
+        ref.read(vendorPendingUploadsProvider.notifier).removeUpload(doc.docType);
+        setState(() => _uploadedCount++);
+      } else {
+        setState(() => _uploadError = 'Some documents could not be uploaded. You can re-upload them from your profile.');
+        break;
+      }
+    }
+
+    setState(() => _uploading = false);
+    if (_uploadError == null) {
+      ref.read(vendorPendingUploadsProvider.notifier).clear();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.neutral,
       appBar: AppBar(
-        backgroundColor: AppColors.textPrimary, // Dark green/navy from design
+        backgroundColor: AppColors.textPrimary,
         elevation: 0,
         title: Text('Registration Submitted', style: AppTextStyles.headlineSmall.copyWith(color: Colors.white)),
         centerTitle: true,
@@ -28,7 +78,7 @@ class VendorRegistrationStatusScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Spacer(),
-              
+
               // Icon
               Center(
                 child: Container(
@@ -41,11 +91,11 @@ class VendorRegistrationStatusScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 32),
-              
+
               // Title
               Text('Verification Pending', style: AppTextStyles.headlineMedium, textAlign: TextAlign.center),
               const SizedBox(height: 12),
-              
+
               // Subtitle
               Text(
                 'Your registration has been submitted successfully. Our team is reviewing your details to ensure community standards.',
@@ -53,7 +103,7 @@ class VendorRegistrationStatusScreen extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 32),
-              
+
               // Status Checklist Card
               Container(
                 padding: const EdgeInsets.all(20),
@@ -75,20 +125,44 @@ class VendorRegistrationStatusScreen extends StatelessWidget {
                     _buildStatusItem(Icons.access_time_filled, 'Email verification pending', Colors.orange.shade400),
                     const Divider(height: 24),
                     _buildStatusItem(Icons.access_time_filled, 'Business review in progress', Colors.orange.shade400),
+                    if (_totalDocs > 0) ...[
+                      const Divider(height: 24),
+                      _buildDocUploadStatusItem(),
+                    ],
                   ],
                 ),
               ),
-              
+
+              if (_uploadError != null) ...[
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.orange.shade200),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.warning_amber_rounded, color: Colors.orange.shade700, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(_uploadError!, style: TextStyle(fontSize: 12, color: Colors.orange.shade800)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
               const Spacer(),
-              
-              // Actions
+
               VendorButton(
                 text: 'CHECK VERIFICATION STATUS',
                 isOutlined: true,
-                onPressed: () {}, // Refresh logic in future
+                onPressed: () {},
               ),
               const SizedBox(height: 16),
-              
+
               TextButton.icon(
                 onPressed: () {},
                 icon: const Icon(Icons.support_agent, color: AppColors.primary),
@@ -110,5 +184,30 @@ class VendorRegistrationStatusScreen extends StatelessWidget {
         Text(text, style: AppTextStyles.bodyLarge),
       ],
     );
+  }
+
+  Widget _buildDocUploadStatusItem() {
+    if (_uploading) {
+      return Row(
+        children: [
+          const SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.primary),
+          ),
+          const SizedBox(width: 16),
+          Text(
+            'Uploading documents ($_uploadedCount/$_totalDocs)...',
+            style: AppTextStyles.bodyLarge,
+          ),
+        ],
+      );
+    }
+
+    if (_uploadError != null) {
+      return _buildStatusItem(Icons.warning_amber_rounded, 'Some documents failed to upload', Colors.orange.shade400);
+    }
+
+    return _buildStatusItem(Icons.check_circle, 'Documents uploaded ($_totalDocs)', AppColors.secondary);
   }
 }

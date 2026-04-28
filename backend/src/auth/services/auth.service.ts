@@ -21,7 +21,7 @@ import { AuditAction, AuditModule, Role, SSOProvider } from '@prisma/client';
 import { normalizeIndianPhone } from '../../common/utils/phone.helper.js';
 
 const LOGIN_ATTEMPTS_TTL = 900; // 15 min
-const MAX_LOGIN_ATTEMPTS = 5;
+const MAX_LOGIN_ATTEMPTS = 3;
 const REFRESH_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
 
 interface GoogleSsoInput {
@@ -200,7 +200,8 @@ export class AuthService {
       const remaining = MAX_LOGIN_ATTEMPTS - newCount;
       throw new UnauthorizedException({
         code: 'AUTH_LOGIN_FAILED',
-        message: remaining > 0 ? `Incorrect password. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.` : 'Incorrect password.',
+        message: remaining > 0 ? `Wrong credentials, try again. ${remaining} attempt${remaining === 1 ? '' : 's'} left.` : 'Wrong credentials, try again.',
+        attemptsLeft: remaining > 0 ? remaining : 0,
       });
     }
 

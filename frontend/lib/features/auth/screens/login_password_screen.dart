@@ -154,14 +154,14 @@ class _LoginPasswordScreenState extends ConsumerState<LoginPasswordScreen> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: (_isLocked ? AppColors.error : Colors.orange).withOpacity(0.1),
+                    color: AppColors.error.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
                     children: [
-                      Icon(_isLocked ? Icons.lock : Icons.warning_amber, color: _isLocked ? AppColors.error : Colors.orange, size: 20),
+                      Icon(_isLocked ? Icons.lock : Icons.warning_amber_rounded, color: AppColors.error, size: 20),
                       const SizedBox(width: 8),
-                      Expanded(child: Text(_errorMessage!, style: AppTextStyles.bodyMedium.copyWith(color: _isLocked ? AppColors.error : Colors.orange.shade800))),
+                      Expanded(child: Text(_errorMessage!, style: AppTextStyles.bodyMedium.copyWith(color: AppColors.error))),
                     ],
                   ),
                 ),

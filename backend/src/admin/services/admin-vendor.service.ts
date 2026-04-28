@@ -220,6 +220,42 @@ export class AdminVendorService {
     return { message: 'Vendor suspended successfully.' };
   }
 
+  // ── Vendor Documents ───────────────────────────────────────────────────────
+
+  async getVendorDocuments(vendorId: string) {
+    const prismaAny = this.prisma as any;
+    const docs = await prismaAny.vendorDocument.findMany({
+      where: { vendor_id: vendorId },
+      orderBy: { created_at: 'asc' },
+    });
+    return { documents: docs };
+  }
+
+  async verifyDocument(documentId: string, adminId: string, action: 'VERIFY' | 'REJECT') {
+    const prismaAny = this.prisma as any;
+    const doc = await prismaAny.vendorDocument.findUnique({ where: { id: documentId } });
+    if (!doc) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
+
+    const updated = await prismaAny.vendorDocument.update({
+      where: { id: documentId },
+      data: {
+        status: action === 'VERIFY' ? 'VERIFIED' : 'REJECTED',
+        verified_by: adminId,
+        verified_at: new Date(),
+      },
+    });
+
+    await this.audit.log({
+      userId: adminId,
+      action: AuditAction.PROFILE_UPDATED,
+      module: AuditModule.VENDOR,
+      targetId: doc.vendor_id,
+      metadata: { document_id: documentId, action },
+    });
+
+    return { document: updated };
+  }
+
   // ── EP-29: Reactivate vendor ────────────────────────────────────────────────
   async reactivateVendor(vendorId: string, reason: string, adminId: string) {
     const vendor = await this.prisma.user.findFirst({

@@ -1,12 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../shared/widgets/vendor_button.dart';
 import '../../shared/widgets/vendor_text_field.dart';
 import '../models/vendor_auth_models.dart';
 import '../providers/vendor_auth_provider.dart';
+import '../providers/vendor_pending_uploads_provider.dart';
+
+const _maxDocSizeBytes = 5 * 1024 * 1024; // 5 MB
+
+const _docTypes = [
+  ('FSSAI_LICENSE',     'FSSAI License',                  Icons.verified_user_outlined),
+  ('GST_CERTIFICATE',   'GST Certificate',                Icons.receipt_long),
+  ('SHOP_ESTABLISHMENT','Shop & Establishment License',   Icons.store_outlined),
+  ('PAN_CARD',          'PAN Card',                       Icons.credit_card_outlined),
+  ('BANK_PROOF',        'Bank Account Proof',             Icons.account_balance_outlined),
+  ('OWNER_ID_PROOF',    'Owner ID Proof',                 Icons.badge_outlined),
+];
 
 class VendorRegisterScreen extends ConsumerStatefulWidget {
   const VendorRegisterScreen({super.key});
@@ -63,9 +76,45 @@ class _VendorRegisterScreenState extends ConsumerState<VendorRegisterScreen> {
     );
   }
 
+  Future<void> _pickDocument(String docType) async {
+    try {
+      final picker = ImagePicker();
+      final XFile? file = await picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 90,
+      );
+      if (file == null) return;
+
+      final bytes = await file.readAsBytes();
+      if (bytes.length > _maxDocSizeBytes) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('File too large. Maximum size is 5 MB.'),
+              backgroundColor: AppColors.error,
+            ),
+          );
+        }
+        return;
+      }
+
+      ref.read(vendorPendingUploadsProvider.notifier).setUpload(
+        docType,
+        bytes.toList(),
+        file.name,
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not pick file. Please try again.')),
+        );
+      }
+    }
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    
+
     final phone = _phoneController.text.trim();
     final formattedPhone = phone.startsWith('+91') ? phone : '+91$phone';
 
@@ -83,7 +132,6 @@ class _VendorRegisterScreenState extends ConsumerState<VendorRegisterScreen> {
     if (!mounted) return;
 
     if (success) {
-      // Navigate to verify phone screen, passing the phone and context
       context.push('/vendor/verify-phone', extra: {
         'phone': formattedPhone,
         'nextRoute': '/vendor/registration-status',
@@ -99,6 +147,8 @@ class _VendorRegisterScreenState extends ConsumerState<VendorRegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pendingUploads = ref.watch(vendorPendingUploadsProvider);
+
     return Scaffold(
       backgroundColor: AppColors.neutral,
       appBar: AppBar(
@@ -126,7 +176,7 @@ class _VendorRegisterScreenState extends ConsumerState<VendorRegisterScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                
+
                 Text('Register Your Business', style: AppTextStyles.headlineMedium, textAlign: TextAlign.center),
                 const SizedBox(height: 8),
                 Text(
@@ -136,7 +186,7 @@ class _VendorRegisterScreenState extends ConsumerState<VendorRegisterScreen> {
                 ),
                 const SizedBox(height: 40),
 
-                // Form Fields
+                // Business Info Fields
                 VendorTextField(
                   label: 'BUSINESS NAME',
                   controller: _businessNameController,
@@ -176,7 +226,41 @@ class _VendorRegisterScreenState extends ConsumerState<VendorRegisterScreen> {
                   validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
                 ),
 
-                const SizedBox(height: 40),
+                const SizedBox(height: 36),
+
+                // Shop Documents section
+                Row(
+                  children: [
+                    Text('Shop Documents', style: AppTextStyles.headlineSmall),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.orange.shade200),
+                      ),
+                      child: Text('Optional', style: TextStyle(fontSize: 11, color: Colors.orange.shade700)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Upload your business documents for faster verification (max 5 MB each)',
+                  style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600),
+                ),
+                const SizedBox(height: 16),
+
+                ...List.generate(_docTypes.length, (i) {
+                  final (type, label, icon) = _docTypes[i];
+                  final uploaded = pendingUploads.where((d) => d.docType == type).firstOrNull;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _buildDocTile(type, label, icon, uploaded?.fileName),
+                  );
+                }),
+
+                const SizedBox(height: 32),
 
                 // Submit
                 VendorButton(
@@ -197,6 +281,67 @@ class _VendorRegisterScreenState extends ConsumerState<VendorRegisterScreen> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDocTile(String docType, String label, IconData icon, String? uploadedFileName) {
+    final isUploaded = uploadedFileName != null;
+    return InkWell(
+      onTap: () => _pickDocument(docType),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: isUploaded ? AppColors.primary.withValues(alpha: 0.05) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isUploaded ? AppColors.primary.withValues(alpha: 0.4) : Colors.grey.shade200,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: isUploaded ? AppColors.primary.withValues(alpha: 0.1) : Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(
+                isUploaded ? Icons.check_circle : icon,
+                size: 20,
+                color: isUploaded ? AppColors.primary : Colors.grey.shade500,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: AppTextStyles.labelMedium.copyWith(
+                    color: isUploaded ? AppColors.textPrimary : Colors.grey.shade700,
+                  )),
+                  if (isUploaded) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      uploadedFileName,
+                      style: TextStyle(fontSize: 11, color: AppColors.primary),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 2),
+                    Text('Tap to upload', style: TextStyle(fontSize: 11, color: Colors.grey.shade400)),
+                  ],
+                ],
+              ),
+            ),
+            Icon(
+              isUploaded ? Icons.edit_outlined : Icons.upload_outlined,
+              size: 18,
+              color: isUploaded ? AppColors.primary : Colors.grey.shade400,
+            ),
+          ],
         ),
       ),
     );

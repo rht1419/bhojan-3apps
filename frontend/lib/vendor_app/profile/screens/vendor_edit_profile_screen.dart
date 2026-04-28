@@ -14,40 +14,50 @@ class VendorEditProfileScreen extends ConsumerStatefulWidget {
 
 class _VendorEditProfileScreenState extends ConsumerState<VendorEditProfileScreen> {
   final _formKey = GlobalKey<FormState>();
-  late TextEditingController _businessNameController;
-  late TextEditingController _businessAddressController;
-  late TextEditingController _cityController;
-  late TextEditingController _fssaiController;
   bool _isSaving = false;
 
-  @override
-  void initState() {
-    super.initState();
-    final profile = ref.read(vendorAuthNotifierProvider).profile;
-    _businessNameController = TextEditingController(text: profile?.businessName ?? '');
-    _businessAddressController = TextEditingController(text: profile?.businessAddress ?? '');
-    _cityController = TextEditingController(text: profile?.city ?? '');
-    _fssaiController = TextEditingController(text: profile?.fssaiNumber ?? '');
-  }
+  TimeOfDay _openTime = const TimeOfDay(hour: 9, minute: 0);
+  TimeOfDay _closeTime = const TimeOfDay(hour: 22, minute: 0);
 
-  @override
-  void dispose() {
-    _businessNameController.dispose();
-    _businessAddressController.dispose();
-    _cityController.dispose();
-    _fssaiController.dispose();
-    super.dispose();
+  static const _allDays = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+  static const _dayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  final Set<String> _selectedDays = {'MON', 'TUE', 'WED', 'THU', 'FRI'};
+
+  String _formatTime(TimeOfDay t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  Future<void> _pickTime(bool isOpen) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: isOpen ? _openTime : _closeTime,
+    );
+    if (picked != null) {
+      setState(() {
+        if (isOpen) {
+          _openTime = picked;
+        } else {
+          _closeTime = picked;
+        }
+      });
+    }
   }
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_selectedDays.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select at least one operating day.'), backgroundColor: Colors.red),
+      );
+      return;
+    }
     setState(() => _isSaving = true);
 
     final fields = {
-      'business_name': _businessNameController.text.trim(),
-      'business_address': _businessAddressController.text.trim(),
-      'city': _cityController.text.trim(),
-      'fssai_number': _fssaiController.text.trim(),
+      'operating_hours': {
+        'open': _formatTime(_openTime),
+        'close': _formatTime(_closeTime),
+        'days': _selectedDays.toList(),
+      },
     };
 
     final success = await ref.read(vendorAuthNotifierProvider.notifier).updateProfile(fields);
@@ -57,7 +67,7 @@ class _VendorEditProfileScreenState extends ConsumerState<VendorEditProfileScree
     if (!mounted) return;
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profile updated successfully!'), backgroundColor: Colors.green),
+        const SnackBar(content: Text('Operating hours updated!'), backgroundColor: Colors.green),
       );
       context.go('/vendor/profile');
     } else {
@@ -76,7 +86,7 @@ class _VendorEditProfileScreenState extends ConsumerState<VendorEditProfileScree
         backgroundColor: AppColors.textPrimary,
         elevation: 0,
         centerTitle: true,
-        title: Text('Edit Profile', style: AppTextStyles.headlineSmall.copyWith(color: Colors.white)),
+        title: Text('Operational Hours', style: AppTextStyles.headlineSmall.copyWith(color: Colors.white)),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
           onPressed: () => context.go('/vendor/profile'),
@@ -96,23 +106,63 @@ class _VendorEditProfileScreenState extends ConsumerState<VendorEditProfileScree
           padding: const EdgeInsets.all(20.0),
           child: Column(
             children: [
-              _buildSection(
-                title: 'Business Details',
-                children: [
-                  _buildField('Business Name', _businessNameController, validator: (v) {
-                    if (v == null || v.trim().isEmpty) return 'Business name is required';
-                    return null;
-                  }),
-                  const SizedBox(height: 16),
-                  _buildField('Business Address', _businessAddressController),
-                  const SizedBox(height: 16),
-                  _buildField('City', _cityController),
-                  const SizedBox(height: 16),
-                  _buildField('FSSAI Number', _fssaiController, hint: 'Enter 14-digit FSSAI number', validator: (v) {
-                    if (v != null && v.isNotEmpty && v.length != 14) return 'FSSAI number must be 14 digits';
-                    return null;
-                  }),
-                ],
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10)],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Operating Hours', style: AppTextStyles.headlineSmall),
+                    const SizedBox(height: 20),
+
+                    // Opening time
+                    _buildTimeTile('Opens At', _openTime, () => _pickTime(true)),
+                    const SizedBox(height: 16),
+                    // Closing time
+                    _buildTimeTile('Closes At', _closeTime, () => _pickTime(false)),
+                    const SizedBox(height: 24),
+
+                    Text('Operating Days', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600)),
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: List.generate(_allDays.length, (i) {
+                        final day = _allDays[i];
+                        final selected = _selectedDays.contains(day);
+                        return GestureDetector(
+                          onTap: () => setState(() {
+                            if (selected) {
+                              _selectedDays.remove(day);
+                            } else {
+                              _selectedDays.add(day);
+                            }
+                          }),
+                          child: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: selected ? AppColors.primary : Colors.grey.shade100,
+                              shape: BoxShape.circle,
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              _dayLabels[i],
+                              style: TextStyle(
+                                color: selected ? Colors.white : Colors.grey.shade600,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 32),
               SizedBox(
@@ -136,45 +186,29 @@ class _VendorEditProfileScreenState extends ConsumerState<VendorEditProfileScree
     );
   }
 
-  Widget _buildSection({required String title, required List<Widget> children}) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10)],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: AppTextStyles.headlineSmall),
-          const SizedBox(height: 20),
-          ...children,
-        ],
-      ),
-    );
-  }
-
-  Widget _buildField(String label, TextEditingController controller,
-      {String? hint, String? Function(String?)? validator}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600)),
-        const SizedBox(height: 8),
-        TextFormField(
-          controller: controller,
-          validator: validator,
-          decoration: InputDecoration(
-            hintText: hint,
-            filled: true,
-            fillColor: Colors.grey.shade50,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade200)),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade200)),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: AppColors.primary)),
-          ),
+  Widget _buildTimeTile(String label, TimeOfDay time, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: Colors.grey.shade50,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.grey.shade200),
         ),
-      ],
+        child: Row(
+          children: [
+            const Icon(Icons.access_time, color: AppColors.primary),
+            const SizedBox(width: 12),
+            Text(label, style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600)),
+            const Spacer(),
+            Text(_formatTime(time), style: AppTextStyles.labelLarge.copyWith(color: AppColors.textPrimary, fontSize: 16)),
+            const SizedBox(width: 8),
+            const Icon(Icons.chevron_right, color: Colors.grey),
+          ],
+        ),
+      ),
     );
   }
 }

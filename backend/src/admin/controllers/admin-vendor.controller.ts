@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, Query, UseGuards, HttpCode, HttpStatus, Param, ParseUUIDPipe, ParseEnumPipe } from '@nestjs/common';
+import { Controller, Post, Get, Body, Query, UseGuards, HttpCode, HttpStatus, Param, ParseUUIDPipe, ParseEnumPipe, BadRequestException } from '@nestjs/common';
 import { AdminVendorService } from '../services/admin-vendor.service.js';
 import { CreateVendorDto } from '../dto/create-vendor.dto.js';
 import { CompleteVendorDto } from '../dto/complete-vendor.dto.js';
@@ -61,6 +61,30 @@ export class AdminVendorController {
     @CurrentUser() user: JwtPayload,
   ) {
     return this.adminVendor.suspendVendor(vendorId, dto.reason, user.sub);
+  }
+
+  // GET /admin/vendors/:id/documents — SUPER_ADMIN only
+  @Get('vendors/:id/documents')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.SUPER_ADMIN)
+  getVendorDocuments(@Param('id', ParseUUIDPipe) vendorId: string) {
+    return this.adminVendor.getVendorDocuments(vendorId);
+  }
+
+  // POST /admin/vendors/:id/documents/:docId/verify
+  @Post('vendors/:id/documents/:docId/verify')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.SUPER_ADMIN)
+  verifyDocument(
+    @Param('id', ParseUUIDPipe) _vendorId: string,
+    @Param('docId', ParseUUIDPipe) docId: string,
+    @Body('action') action: string,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    if (action !== 'VERIFY' && action !== 'REJECT') {
+      throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'action must be VERIFY or REJECT.' });
+    }
+    return this.adminVendor.verifyDocument(docId, user.sub, action as 'VERIFY' | 'REJECT');
   }
 
   // EP-29

@@ -40,6 +40,10 @@ class ApiEndpoints {
   static const String vendors             = '/admin/vendors';           // EP-27
   static String vendorSuspend(String id)   => '/admin/vendors/$id/suspend';    // EP-28
   static String vendorReactivate(String id) => '/admin/vendors/$id/reactivate'; // EP-29
+  static const String vendorDocuments      = '/vendor/auth/documents';  // Doc upload/list
+  static String adminVendorDocuments(String id) => '/admin/vendors/$id/documents';
+  static String adminVendorDocumentVerify(String id, String docId) => '/admin/vendors/$id/documents/$docId/verify';
+
   static const String delegates           = '/admin/delegations';       // EP-30, EP-31
   static String delegateRevoke(String id)  => '/admin/delegations/$id'; // EP-32
   static const String sessions            = '/admin/sessions';          // EP-33
