@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../auth/providers/auth_provider.dart';
-import '../../auth/services/auth_service.dart';
 import '../models/profile_model.dart';
 
 /// Screen 7 — View Profile (EP-06).
@@ -53,7 +52,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.edit, color: AppColors.primary),
-            onPressed: () => context.push('/profile/edit'),
+            onPressed: () async {
+              await context.push('/profile/edit');
+              if (mounted) {
+                _loadProfile();
+              }
+            },
           ),
         ],
       ),
@@ -76,6 +80,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Widget _buildProfileContent() {
     final p = _profile!;
+    final fallbackEmail = ref.read(authNotifierProvider).user?.email?.trim();
+    final profileEmail = p.email?.trim();
+    final emailToShow = (profileEmail != null && profileEmail.isNotEmpty)
+        ? profileEmail
+        : ((fallbackEmail != null && fallbackEmail.isNotEmpty) ? fallbackEmail : null);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -111,7 +120,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
           // Info rows
           _InfoRow(icon: Icons.phone, label: 'Phone', value: p.phone),
-          if (p.email != null) _InfoRow(icon: Icons.email_outlined, label: 'Email', value: p.email!),
+          if (emailToShow != null) _InfoRow(icon: Icons.email_outlined, label: 'Email', value: emailToShow),
           if (p.employeeId != null) _InfoRow(icon: Icons.badge_outlined, label: 'Employee ID', value: p.employeeId!),
           if (p.department != null) _InfoRow(icon: Icons.business, label: 'Department', value: p.department!),
           if (p.floor != null) _InfoRow(icon: Icons.stairs, label: 'Floor', value: p.floor!),
@@ -137,7 +146,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           OutlinedButton.icon(
             onPressed: () => context.push('/change-contact'),
             icon: const Icon(Icons.swap_horiz, color: AppColors.primary),
-            label: const Text('Change Phone / Email'),
+            label: const Text('Change Phone Number'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(double.infinity, 50),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          OutlinedButton.icon(
+            onPressed: () => context.push('/forgot-password'),
+            icon: const Icon(Icons.lock_reset, color: AppColors.primary),
+            label: const Text('Reset Password'),
             style: OutlinedButton.styleFrom(
               minimumSize: const Size(double.infinity, 50),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),

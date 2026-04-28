@@ -1,4 +1,4 @@
-import { IsOptional, IsString, MinLength, MaxLength, IsObject } from 'class-validator';
+import { IsOptional, IsString, MinLength, MaxLength, IsObject, IsEmail } from 'class-validator';
 
 export class UpdateProfileDto {
   @IsOptional()
@@ -6,6 +6,11 @@ export class UpdateProfileDto {
   @MinLength(1)
   @MaxLength(100)
   full_name?: string;
+
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(255)
+  email?: string;
 
   @IsOptional()
   @IsString()

@@ -17,6 +17,23 @@ class _DeleteAccountState extends ConsumerState<DeleteAccountScreen> {
   final _reasonCtrl = TextEditingController();
   bool _isLoading = false;
   bool _confirmed = false;
+  bool _otpSent = false;
+
+  Future<void> _sendDeletionOtp() async {
+    setState(() => _isLoading = true);
+    final ok = await ref.read(authNotifierProvider.notifier).deleteAccount('', _reasonCtrl.text.trim().isEmpty ? null : _reasonCtrl.text.trim());
+    setState(() => _isLoading = false);
+    if (!mounted) return;
+    if (ok) {
+      setState(() => _otpSent = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('OTP sent to your registered mobile number.')),
+      );
+      return;
+    }
+    final err = ref.read(authNotifierProvider).errorMessage;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err ?? 'Failed to send OTP')));
+  }
 
   @override
   void dispose() { _otpCtrl.dispose(); _reasonCtrl.dispose(); super.dispose(); }
@@ -53,6 +70,20 @@ class _DeleteAccountState extends ConsumerState<DeleteAccountScreen> {
         CheckboxListTile(value: _confirmed, activeColor: AppColors.error, onChanged: (v) => setState(() => _confirmed = v ?? false), title: Text('I understand and want to proceed', style: AppTextStyles.bodyMedium), controlAffinity: ListTileControlAffinity.leading),
         if (_confirmed) ...[
           const SizedBox(height: 16),
+          if (!_otpSent) ...[
+            ElevatedButton(
+              onPressed: _isLoading ? null : _sendDeletionOtp,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                minimumSize: const Size(double.infinity, 50),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: _isLoading
+                  ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Text('Send OTP'),
+            ),
+            const SizedBox(height: 16),
+          ],
           TextField(controller: _otpCtrl, keyboardType: TextInputType.number, maxLength: 6, decoration: InputDecoration(hintText: 'Enter OTP sent to your phone', counterText: '', filled: true, fillColor: AppColors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none))),
           const SizedBox(height: 16),
           TextField(controller: _reasonCtrl, maxLines: 3, decoration: InputDecoration(hintText: 'Reason for leaving (optional)', filled: true, fillColor: AppColors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none))),

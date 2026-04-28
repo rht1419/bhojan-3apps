@@ -7,9 +7,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/constants/error_codes.dart';
 import '../../../core/utils/storage_service.dart';
 import '../models/auth_response_models.dart';
-import '../models/tenant_model.dart';
 import '../models/user_model.dart';
-import '../../profile/models/profile_model.dart';
 import '../services/auth_service.dart';
 import '../services/mock_auth_service.dart';
 import '../services/real_auth_service.dart';
@@ -221,10 +219,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
   // ── Password Reset (EP-09) ────────────────────────────────────────
 
   Future<OtpReferenceResponse?> requestPasswordReset(String phone) async {
+    final previousStatus = state.status;
     state = state.copyWith(status: AuthStatus.loading);
     try {
       final result = await _service.requestPasswordReset(PasswordResetRequest(phone: phone));
-      state = state.copyWith(status: AuthStatus.unauthenticated);
+      state = state.copyWith(status: previousStatus);
       return result;
     } catch (e) {
       _handleError(e);
@@ -273,9 +272,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<bool> deleteAccount(String otp, String? reason) async {
     state = state.copyWith(status: AuthStatus.loading);
     try {
-      await _service.deleteAccount(otp, reason);
-      await _storage.clearAll();
-      state = const AuthState(status: AuthStatus.unauthenticated);
+      final isCompleted = await _service.deleteAccount(otp, reason);
+      if (isCompleted) {
+        await _storage.clearAll();
+        state = const AuthState(status: AuthStatus.unauthenticated);
+        return true;
+      }
+      state = state.copyWith(status: AuthStatus.authenticated);
       return true;
     } catch (e) {
       _handleError(e);

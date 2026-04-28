@@ -1,0 +1,9 @@
+employee_id,email,full_name,department
+ZEN-EMP-001,emp001@zenmatrix.io,Arjun Malhotra,Engineering
+ZEN-EMP-002,emp002@zenmatrix.io,Saanvi Rao,Finance
+ZEN-EMP-003,emp003@zenmatrix.io,Reyansh Kulkarni,Operations
+ZEN-EMP-004,emp004@zenmatrix.io,Myra Desai,HR
+ZEN-EMP-005,emp005@zenmatrix.io,Aditya Menon,Product
+ZEN-EMP-006,emp006@zenmatrix.io,Kiara Joshi,Sales
+ZEN-EMP-007,emp007@zenmatrix.io,Ritvik Banerjee,Support
+ZEN-EMP-008,emp008@zenmatrix.io,Tara Kapoor,Compliance

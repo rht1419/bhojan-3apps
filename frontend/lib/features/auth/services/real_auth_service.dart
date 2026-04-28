@@ -1,10 +1,10 @@
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../../core/utils/storage_service.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../models/auth_response_models.dart';
 import '../models/tenant_model.dart';
-import '../models/user_model.dart';
 import '../../profile/models/profile_model.dart';
 import 'auth_service.dart';
 
@@ -114,6 +114,24 @@ class RealAuthService implements AuthServiceInterface {
     return ProfileModel.fromJson(response.data['data']['profile']);
   }
 
+  // ── EP-08 ─────────────────────────────────────────────────────────
+
+  @override
+  Future<String> uploadAvatar({
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+  }) async {
+    final form = FormData.fromMap({
+      'avatar': MultipartFile.fromBytes(
+        bytes,
+        filename: fileName,
+      ),
+    });
+    final response = await _api.post(ApiEndpoints.uploadAvatar, data: form);
+    return (response.data['data']['avatar_url'] ?? '') as String;
+  }
+
   // ── EP-09 ─────────────────────────────────────────────────────────
 
   @override
@@ -150,12 +168,18 @@ class RealAuthService implements AuthServiceInterface {
   // ── EP-13 ─────────────────────────────────────────────────────────
 
   @override
-  Future<void> deleteAccount(String otp, String? reason) async {
-    await _api.delete(ApiEndpoints.deleteAccount, data: {
-      'otp': otp,
+  Future<bool> deleteAccount(String otp, String? reason) async {
+    final payload = <String, dynamic>{
+      if (otp.trim().isNotEmpty) 'otp': otp.trim(),
       if (reason != null) 'reason': reason,
-    });
-    await _storage.clearAll();
+    };
+    final response = await _api.delete(ApiEndpoints.deleteAccount, data: payload);
+    final message = (response.data['data']?['message'] ?? response.data['message'] ?? '').toString().toLowerCase();
+    final isCompleted = !message.contains('otp sent');
+    if (isCompleted) {
+      await _storage.clearAll();
+    }
+    return isCompleted;
   }
 
   // ── EP-14 ─────────────────────────────────────────────────────────

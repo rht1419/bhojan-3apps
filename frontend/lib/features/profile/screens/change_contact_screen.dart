@@ -5,7 +5,6 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../auth/models/auth_response_models.dart';
 import '../../auth/providers/auth_provider.dart';
-import '../../auth/services/auth_service.dart';
 
 /// Screen 10 — Change Contact (EP-11, EP-12).
 class ChangeContactScreen extends ConsumerStatefulWidget {
@@ -16,7 +15,7 @@ class ChangeContactScreen extends ConsumerStatefulWidget {
 
 class _ChangeContactScreenState extends ConsumerState<ChangeContactScreen> {
   int _step = 1;
-  String _type = 'phone';
+  final String _type = 'phone';
   String? _requestId;
   bool _isLoading = false;
   final _newValueCtrl = TextEditingController();
@@ -67,10 +66,18 @@ class _ChangeContactScreenState extends ConsumerState<ChangeContactScreen> {
   }
 
   Widget _buildStep1() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    Text('Change Contact', style: AppTextStyles.headlineMedium), const SizedBox(height: 24),
-    SegmentedButton<String>(segments: const [ButtonSegment(value: 'phone', label: Text('Phone')), ButtonSegment(value: 'email', label: Text('Email'))], selected: {_type}, onSelectionChanged: (s) => setState(() => _type = s.first)),
-    const SizedBox(height: 24),
-    TextField(controller: _newValueCtrl, keyboardType: _type == 'phone' ? TextInputType.phone : TextInputType.emailAddress, decoration: InputDecoration(hintText: _type == 'phone' ? 'New phone number' : 'New email address', prefixIcon: Icon(_type == 'phone' ? Icons.phone_android : Icons.email_outlined), filled: true, fillColor: AppColors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none))),
+    Text('Change Phone Number', style: AppTextStyles.headlineMedium), const SizedBox(height: 24),
+    TextField(
+      controller: _newValueCtrl,
+      keyboardType: TextInputType.phone,
+      decoration: InputDecoration(
+        hintText: 'New phone number',
+        prefixIcon: const Icon(Icons.phone_android),
+        filled: true,
+        fillColor: AppColors.white,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+      ),
+    ),
     const SizedBox(height: 24),
     ElevatedButton(onPressed: _isLoading ? null : _requestChange, style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, minimumSize: const Size(double.infinity, 50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
       child: _isLoading ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Send OTP')),

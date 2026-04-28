@@ -43,6 +43,7 @@ class ProfileModel {
     final Map<String, dynamic> userPart = isFull ? (json['user'] as Map<String, dynamic>) : {};
     final Map<String, dynamic> profilePart = isFull ? (json['profile'] as Map<String, dynamic>) : json;
     final Map<String, dynamic>? prefs = profilePart['preferences'] as Map<String, dynamic>?;
+    final notificationsMap = (prefs?['notifications'] as Map<String, dynamic>?) ?? const {};
 
     return ProfileModel(
       id:                   (userPart['id'] ?? profilePart['id'] ?? '') as String,
@@ -57,9 +58,9 @@ class ProfileModel {
       department:           profilePart['department'] as String?,
       floor:                profilePart['floor'] as String?,
       building:             profilePart['building'] as String?,
-      dietaryPreference:    prefs?['dietary'] as String?,
+      dietaryPreference:    (prefs?['dietary_preference'] ?? prefs?['dietary']) as String?,
       language:             prefs?['language'] as String?,
-      notificationsEnabled: (prefs?['notifications'] as Map<String, dynamic>?)?['order'] as bool?,
+      notificationsEnabled: (prefs?['notifications_enabled'] ?? notificationsMap['order']) as bool?,
       lastLoginAt:          (userPart['last_login_at'] ?? profilePart['last_login_at']) as String?,
     );
   }

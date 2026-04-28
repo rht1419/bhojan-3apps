@@ -1,8 +1,8 @@
 import '../models/auth_response_models.dart';
 import '../models/tenant_model.dart';
-import '../models/user_model.dart';
 import '../../profile/models/profile_model.dart';
 import 'auth_service.dart';
+import 'dart:typed_data';
 
 /// Mock implementation of [AuthServiceInterface].
 /// Returns hardcoded contract-matching responses with simulated network delay.
@@ -148,6 +148,18 @@ class MockAuthService implements AuthServiceInterface {
     return ProfileModel.fromJson(base);
   }
 
+  // ── EP-08 ─────────────────────────────────────────────────────────
+
+  @override
+  Future<String> uploadAvatar({
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+  }) async {
+    await _delay();
+    return 'https://mock.bhojan.app/avatars/$fileName';
+  }
+
   // ── EP-09 ─────────────────────────────────────────────────────────
 
   @override
@@ -197,9 +209,10 @@ class MockAuthService implements AuthServiceInterface {
   // ── EP-13 ─────────────────────────────────────────────────────────
 
   @override
-  Future<void> deleteAccount(String otp, String? reason) async {
+  Future<bool> deleteAccount(String otp, String? reason) async {
     await _delay();
-    // Mock: account deleted.
+    if (otp.isEmpty) return false;
+    return true;
   }
 
   // ── EP-14 ─────────────────────────────────────────────────────────

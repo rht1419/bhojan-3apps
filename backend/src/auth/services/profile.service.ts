@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger, ConflictException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../../audit/services/audit.service.js';
@@ -18,6 +18,27 @@ export class ProfileService {
   // ── EP-07: Update Profile ──────────────────────────────────────────────────
 
   async updateProfile(userId: string, dto: UpdateProfileDto) {
+    const normalizedEmail =
+      typeof dto.email === 'string' && dto.email.trim().length > 0
+        ? dto.email.trim().toLowerCase()
+        : undefined;
+
+    if (normalizedEmail) {
+      const existing = await this.prisma.user.findFirst({
+        where: {
+          email: normalizedEmail,
+          id: { not: userId },
+        },
+        select: { id: true },
+      });
+      if (existing) {
+        throw new ConflictException({
+          code: 'USER_ALREADY_EXISTS',
+          message: 'Email is already registered.',
+        });
+      }
+    }
+
     const [profile] = await Promise.all([
       this.prisma.userProfile.upsert({
         where: { user_id: userId },
@@ -42,7 +63,18 @@ export class ProfileService {
         },
       }),
       dto.full_name
-        ? this.prisma.user.update({ where: { id: userId }, data: { full_name: dto.full_name } })
+        ? this.prisma.user.update({
+            where: { id: userId },
+            data: {
+              full_name: dto.full_name,
+              ...(normalizedEmail && { email: normalizedEmail }),
+            },
+          })
+        : normalizedEmail
+        ? this.prisma.user.update({
+            where: { id: userId },
+            data: { email: normalizedEmail },
+          })
         : Promise.resolve(),
     ]);
 

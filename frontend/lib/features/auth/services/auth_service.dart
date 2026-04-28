@@ -1,7 +1,7 @@
 import '../models/auth_response_models.dart';
 import '../models/tenant_model.dart';
-import '../models/user_model.dart';
 import '../../profile/models/profile_model.dart';
+import 'dart:typed_data';
 
 /// Abstract auth service interface.
 /// Both [MockAuthService] and [RealAuthService] implement this.
@@ -31,6 +31,13 @@ abstract class AuthServiceInterface {
   // ── EP-07 Update Profile ──────────────────────────────────────────
   Future<ProfileModel> updateProfile(Map<String, dynamic> fields);
 
+  // ── EP-08 Upload Avatar ───────────────────────────────────────────
+  Future<String> uploadAvatar({
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+  });
+
   // ── EP-09 Password Reset Request ──────────────────────────────────
   Future<OtpReferenceResponse> requestPasswordReset(PasswordResetRequest request);
 
@@ -44,7 +51,8 @@ abstract class AuthServiceInterface {
   Future<AuthTokenResponse> verifyContactChange(ContactVerifyRequest request);
 
   // ── EP-13 Delete Account ──────────────────────────────────────────
-  Future<void> deleteAccount(String otp, String? reason);
+  /// Returns true if deletion is completed, false if OTP step was initiated.
+  Future<bool> deleteAccount(String otp, String? reason);
 
   // ── EP-14 Upgrade to Employee ─────────────────────────────────────
   Future<AuthTokenResponse> upgradeToEmployee(UpgradeToEmployeeRequest request);

@@ -97,12 +97,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (state.matchedLocation.startsWith('/vendor/')) return null;
       if (state.matchedLocation.startsWith('/admin/')) return null;
 
-      if (authState.status == AuthStatus.initial) return null;
+      // During startup/loading transitions, stay on current route (no flash to login)
+      if (authState.status == AuthStatus.initial || authState.status == AuthStatus.loading) return null;
 
       final isAuth = authState.status == AuthStatus.authenticated;
       final isPublic = _isPublicRoute(state.matchedLocation);
 
-      if (isAuth && isPublic) return '/home';
+      if (isAuth && isPublic && !state.matchedLocation.startsWith('/forgot-password')) return '/home';
       if (!isAuth && !isPublic) return '/welcome';
       return null;
     },

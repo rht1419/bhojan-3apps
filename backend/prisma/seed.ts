@@ -127,6 +127,30 @@ async function main() {
     },
   });
 
+  const novanest = await prisma.tenant.upsert({
+    where: { domain: 'novanest.in' },
+    update: { name: 'NovaNest Technologies', schema_name: 'novanest_hsr', is_active: true },
+    create: {
+      name: 'NovaNest Technologies',
+      domain: 'novanest.in',
+      schema_name: 'novanest_hsr',
+      logo_url: 'https://cdn.bhojan.app/tenants/novanest.png',
+      is_active: true,
+    },
+  });
+
+  const zenmatrix = await prisma.tenant.upsert({
+    where: { domain: 'zenmatrix.io' },
+    update: { name: 'ZenMatrix Systems', schema_name: 'zenmatrix_orbit', is_active: true },
+    create: {
+      name: 'ZenMatrix Systems',
+      domain: 'zenmatrix.io',
+      schema_name: 'zenmatrix_orbit',
+      logo_url: 'https://cdn.bhojan.app/tenants/zenmatrix.png',
+      is_active: true,
+    },
+  });
+
   await prisma.tenantSettings.upsert({
     where: { tenant_id: infosys.id },
     update: {},
@@ -140,6 +164,38 @@ async function main() {
       wallet_enabled: true,
       max_wallet_balance: new Prisma.Decimal('3000.00'),
       config: { campus: 'Electronic City' },
+    },
+  });
+
+  await prisma.tenantSettings.upsert({
+    where: { tenant_id: novanest.id },
+    update: {},
+    create: {
+      tenant_id: novanest.id,
+      subsidy_per_meal: new Prisma.Decimal('75.00'),
+      subsidy_per_day_limit: new Prisma.Decimal('150.00'),
+      subsidy_reset_cycle: 'DAILY',
+      meal_window_start: '08:00',
+      meal_window_end: '21:30',
+      wallet_enabled: true,
+      max_wallet_balance: new Prisma.Decimal('2800.00'),
+      config: { campus: 'HSR Layout' },
+    },
+  });
+
+  await prisma.tenantSettings.upsert({
+    where: { tenant_id: zenmatrix.id },
+    update: {},
+    create: {
+      tenant_id: zenmatrix.id,
+      subsidy_per_meal: new Prisma.Decimal('85.00'),
+      subsidy_per_day_limit: new Prisma.Decimal('170.00'),
+      subsidy_reset_cycle: 'DAILY',
+      meal_window_start: '07:30',
+      meal_window_end: '22:00',
+      wallet_enabled: true,
+      max_wallet_balance: new Prisma.Decimal('3200.00'),
+      config: { campus: 'Orbit Tech Park' },
     },
   });
 
@@ -403,7 +459,7 @@ async function main() {
     throw new Error('Ops admin user is required but was not seeded.');
   }
 
-  const rosterTenants = [infosys, wipro, capgemini];
+  const rosterTenants = [infosys, wipro, capgemini, novanest, zenmatrix];
   for (const tenant of rosterTenants) {
     for (let i = 1; i <= 10; i += 1) {
       const employee_id = `${tenant.domain.split('.')[0].toUpperCase().slice(0, 3)}-EMP-${String(i).padStart(3, '0')}`;

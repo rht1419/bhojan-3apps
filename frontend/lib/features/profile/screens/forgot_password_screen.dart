@@ -39,11 +39,17 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       return;
     }
     setState(() => _isLoading = true);
-    await ref.read(authNotifierProvider.notifier).requestPasswordReset(
+    final response = await ref.read(authNotifierProvider.notifier).requestPasswordReset(
       PhoneUtils.normalizeIndianPhone(phoneInput),
     );
-    setState(() { _isLoading = false; _step = 2; });
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('If an account exists, an OTP has been sent.')));
+    setState(() => _isLoading = false);
+    if (response == null) return;
+    setState(() => _step = 2);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('If an account exists, an OTP has been sent.')),
+      );
+    }
   }
 
   Future<void> _verifyReset() async {

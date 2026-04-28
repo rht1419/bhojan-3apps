@@ -1,0 +1,9 @@
+employee_id,email,full_name,department
+NOVA-EMP-001,emp001@novanest.in,Aarav Sharma,Engineering
+NOVA-EMP-002,emp002@novanest.in,Diya Patel,Finance
+NOVA-EMP-003,emp003@novanest.in,Vivaan Reddy,Operations
+NOVA-EMP-004,emp004@novanest.in,Anaya Singh,HR
+NOVA-EMP-005,emp005@novanest.in,Kabir Mehta,Product
+NOVA-EMP-006,emp006@novanest.in,Ira Nair,Sales
+NOVA-EMP-007,emp007@novanest.in,Rohan Verma,Support
+NOVA-EMP-008,emp008@novanest.in,Meera Iyer,Compliance

@@ -7,8 +7,6 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../auth/providers/auth_provider.dart';
-import '../../auth/services/auth_service.dart';
-import '../models/profile_model.dart';
 
 /// Screen 8 — Edit Profile (EP-07, EP-08).
 class EditProfileScreen extends ConsumerStatefulWidget {
@@ -21,6 +19,7 @@ class EditProfileScreen extends ConsumerStatefulWidget {
 class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
   final _departmentController = TextEditingController();
   final _floorController = TextEditingController();
   final _buildingController = TextEditingController();
@@ -29,6 +28,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   bool _notificationsEnabled = true;
   String? _avatarUrl;
   XFile? _selectedAvatar;
+  Uint8List? _selectedAvatarBytes;
   bool _isLoading = true;
   bool _isSaving = false;
 
@@ -45,6 +45,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _emailController.dispose();
     _departmentController.dispose();
     _floorController.dispose();
     _buildingController.dispose();
@@ -55,7 +56,11 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     try {
       final service = ref.read(authServiceProvider);
       final profile = await service.getProfile();
+      final authEmail = ref.read(authNotifierProvider).user?.email;
       _nameController.text = profile.fullName;
+      _emailController.text = (profile.email?.trim().isNotEmpty ?? false)
+          ? profile.email!.trim()
+          : (authEmail?.trim() ?? '');
       _departmentController.text = profile.department ?? '';
       _floorController.text = profile.floor ?? '';
       _buildingController.text = profile.building ?? '';
@@ -76,7 +81,11 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     try {
       final XFile? image = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 70);
       if (image != null) {
-        setState(() => _selectedAvatar = image);
+        final bytes = await image.readAsBytes();
+        setState(() {
+          _selectedAvatar = image;
+          _selectedAvatarBytes = bytes;
+        });
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to pick image: $e')));
@@ -90,7 +99,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
     try {
       final service = ref.read(authServiceProvider);
-      await service.updateProfile({
+      final payload = <String, dynamic>{
         'full_name': _nameController.text.trim(),
         'department': _departmentController.text.trim().isEmpty ? null : _departmentController.text.trim(),
         'floor': _floorController.text.trim().isEmpty ? null : _floorController.text.trim(),
@@ -101,11 +110,24 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           'language': _language,
           'notifications_enabled': _notificationsEnabled,
         },
-      });
+      };
+      final trimmedEmail = _emailController.text.trim();
+      if (trimmedEmail.isNotEmpty) {
+        payload['email'] = trimmedEmail;
+      }
+      await service.updateProfile(payload);
 
-      // Simulate avatar upload if selected
-      if (_selectedAvatar != null) {
-        await Future.delayed(const Duration(milliseconds: 600)); // Mock upload delay
+      // Upload avatar if selected
+      if (_selectedAvatar != null && _selectedAvatarBytes != null) {
+        final lower = _selectedAvatar!.name.toLowerCase();
+        final isPng = lower.endsWith('.png');
+        final contentType = isPng ? 'image/png' : 'image/jpeg';
+        final avatarUrl = await service.uploadAvatar(
+          bytes: _selectedAvatarBytes!,
+          fileName: _selectedAvatar!.name.isEmpty ? 'avatar.jpg' : _selectedAvatar!.name,
+          contentType: contentType,
+        );
+        _avatarUrl = avatarUrl;
       }
 
       if (mounted) {
@@ -153,7 +175,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                               radius: 50,
                               backgroundColor: AppColors.primary.withOpacity(0.1),
                               backgroundImage: _selectedAvatar != null
-                                  ? (kIsWeb ? NetworkImage(_selectedAvatar!.path) : FileImage(File(_selectedAvatar!.path))) as ImageProvider
+                                  ? (kIsWeb
+                                      ? MemoryImage(_selectedAvatarBytes!)
+                                      : FileImage(File(_selectedAvatar!.path))) as ImageProvider
                                   : (_avatarUrl != null ? NetworkImage(_avatarUrl!) : null),
                               child: (_selectedAvatar == null && _avatarUrl == null)
                                   ? Text(_nameController.text.isNotEmpty ? _nameController.text[0].toUpperCase() : '?',
@@ -180,6 +204,19 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                       textCapitalization: TextCapitalization.words,
                       decoration: const InputDecoration(labelText: 'Full Name', prefixIcon: Icon(Icons.person_outline)),
                       validator: (v) => (v == null || v.trim().isEmpty) ? 'Name is required' : null,
+                    ),
+                    const SizedBox(height: 16),
+
+                    TextFormField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.email_outlined)),
+                      validator: (v) {
+                        final value = (v ?? '').trim();
+                        if (value.isEmpty) return null;
+                        final ok = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value);
+                        return ok ? null : 'Enter a valid email';
+                      },
                     ),
                     const SizedBox(height: 16),
 
