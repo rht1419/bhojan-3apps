@@ -7,5 +7,8 @@ class AppConfig {
 
   /// API base URL — switch per environment.
   /// Mock mode ignores this; real mode uses it as the Dio baseUrl.
-  static const String apiBaseUrl = 'http://localhost:3000';
+  static const String apiBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://localhost:3000',
+  );
 }

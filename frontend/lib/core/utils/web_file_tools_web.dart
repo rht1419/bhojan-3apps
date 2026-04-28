@@ -27,6 +27,20 @@ Future<PickedWebFile?> pickCsvFile() async {
             bytes: Uint8List.view(result),
           ),
         );
+      } else if (result is Uint8List) {
+        completer.complete(
+          PickedWebFile(
+            name: file.name,
+            bytes: Uint8List.fromList(result),
+          ),
+        );
+      } else if (result is List<int>) {
+        completer.complete(
+          PickedWebFile(
+            name: file.name,
+            bytes: Uint8List.fromList(result),
+          ),
+        );
       } else {
         completer.complete(null);
       }

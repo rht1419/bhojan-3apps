@@ -2,6 +2,23 @@ import 'package:dio/dio.dart';
 import '../../../../core/api/api_client.dart';
 import '../../../../core/api/api_endpoints.dart';
 
+class AdminTenant {
+  final String id;
+  final String name;
+
+  AdminTenant({
+    required this.id,
+    required this.name,
+  });
+
+  factory AdminTenant.fromJson(Map<String, dynamic> json) {
+    return AdminTenant(
+      id: (json['id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+    );
+  }
+}
+
 class AdminEmployee {
   final String id;
   final String fullName;
@@ -67,6 +84,19 @@ class AdminEmployeeService {
   final ApiClient _api;
 
   AdminEmployeeService(this._api);
+
+  Future<List<AdminTenant>> getTenants() async {
+    try {
+      final response = await _api.get(ApiEndpoints.tenants);
+      final list = response.data['data'] as List;
+      return list
+          .map((j) => AdminTenant.fromJson(j as Map<String, dynamic>))
+          .where((tenant) => tenant.id.isNotEmpty)
+          .toList();
+    } on DioException catch (e) {
+      throw _parseException(e);
+    }
+  }
 
   /// EP-24: POST /admin/employees/bulk-upload — Upload CSV
   Future<BulkUploadStatus> bulkUpload({

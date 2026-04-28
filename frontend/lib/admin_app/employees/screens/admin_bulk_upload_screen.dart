@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import '../../../../core/api/api_client.dart';
 import '../../../../core/api/interceptors/auth_interceptor.dart';
 import '../../../../core/api/interceptors/error_interceptor.dart';
@@ -22,6 +21,8 @@ class AdminBulkUploadScreen extends StatefulWidget {
 class _AdminBulkUploadScreenState extends State<AdminBulkUploadScreen> {
   late final AdminEmployeeService _service;
 
+  List<AdminTenant> _tenants = [];
+  String? _selectedTenantId;
   PickedWebFile? _selectedFile;
   BulkUploadStatus? _status;
   String? _uploadId;
@@ -37,6 +38,7 @@ class _AdminBulkUploadScreenState extends State<AdminBulkUploadScreen> {
     api.dio.interceptors.add(AuthInterceptor(storage, api.dio));
     api.dio.interceptors.add(ErrorInterceptor());
     _service = AdminEmployeeService(api);
+    unawaited(_loadTenants());
   }
 
   @override
@@ -54,13 +56,23 @@ class _AdminBulkUploadScreenState extends State<AdminBulkUploadScreen> {
     }
   }
 
-  Future<void> _pickFile() async {
-    if (!kIsWeb) {
+  Future<void> _loadTenants() async {
+    try {
+      final tenants = await _service.getTenants();
+      if (!mounted) return;
       setState(() {
-        _message = 'CSV picker is enabled for web testing in current setup.';
+        _tenants = tenants;
+        if (_selectedTenantId == null && tenants.isNotEmpty) {
+          _selectedTenantId = tenants.first.id;
+        }
       });
-      return;
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _message = 'Failed to load tenants: $e');
     }
+  }
+
+  Future<void> _pickFile() async {
     final file = await pickCsvFile();
     if (!mounted) return;
     setState(() {
@@ -74,6 +86,10 @@ class _AdminBulkUploadScreenState extends State<AdminBulkUploadScreen> {
       setState(() => _message = 'Pick a CSV file first.');
       return;
     }
+    if (_selectedTenantId == null || _selectedTenantId!.isEmpty) {
+      setState(() => _message = 'Please select a tenant before uploading.');
+      return;
+    }
 
     setState(() {
       _loading = true;
@@ -85,6 +101,7 @@ class _AdminBulkUploadScreenState extends State<AdminBulkUploadScreen> {
       final accepted = await _service.bulkUpload(
         fileBytes: _selectedFile!.bytes,
         fileName: _selectedFile!.name,
+        tenantId: _selectedTenantId,
       );
 
       _uploadId = accepted.uploadId;
@@ -182,6 +199,29 @@ class _AdminBulkUploadScreenState extends State<AdminBulkUploadScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: _selectedTenantId,
+                    decoration: const InputDecoration(
+                      labelText: 'Tenant',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: _tenants
+                        .map(
+                          (t) => DropdownMenuItem<String>(
+                            value: t.id,
+                            child: Text(t.name),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: _loading
+                        ? null
+                        : (value) {
+                            setState(() {
+                              _selectedTenantId = value;
+                            });
+                          },
+                  ),
+                  const SizedBox(height: 12),
                   Text(
                     _selectedFile == null
                         ? 'No CSV selected'
