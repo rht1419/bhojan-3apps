@@ -90,6 +90,11 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
     }
   }
 
+  void _downloadDocument(String fileUrl) {
+    final separator = fileUrl.contains('?') ? '&' : '?';
+    openInBrowser('${fileUrl}${separator}download=1');
+  }
+
   void _showActionSheet(bool isSuspending) {
     final reasonCtrl = TextEditingController();
     showModalBottomSheet(
@@ -410,7 +415,16 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
                   color: AppColors.primary,
                   onTap: () => openInBrowser(fileUrl),
                 ),
-              if (fileUrl != null) const SizedBox(width: 8),
+              if (fileUrl != null && fileUrl.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                _smallButton(
+                  label: 'Download',
+                  icon: Icons.download,
+                  color: AppColors.primary,
+                  onTap: () => _downloadDocument(fileUrl),
+                ),
+                const SizedBox(width: 8),
+              ],
               if (status == 'PENDING') ...[
                 if (isLoading)
                   const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))

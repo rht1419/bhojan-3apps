@@ -38,7 +38,11 @@ export class AdminDelegationService {
     });
 
     const ttl = Math.max(1, Math.floor((delegation.expires_at.getTime() - Date.now()) / 1000));
-    await this.redis.set(`delegate:${delegation.delegatee_id}:${delegation.module}`, '1', ttl);
+    await this.redis.set(
+      `delegate:${delegation.delegatee_id}:${delegation.module}`,
+      JSON.stringify({ expires_at: delegation.expires_at.toISOString() }),
+      ttl,
+    );
 
     await this.audit.log({
       userId: delegatorId,

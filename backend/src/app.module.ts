@@ -13,6 +13,12 @@ import { AdminModule } from './admin/admin.module.js';
 import { TenantMiddleware } from './tenants/middleware/tenant.middleware.js';
 import { JwtModule } from '@nestjs/jwt';
 
+const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
+const parsedRedisUrl = new URL(redisUrl);
+const redisHost = parsedRedisUrl.hostname || 'localhost';
+const redisPort = Number(parsedRedisUrl.port || 6379);
+const redisPassword = parsedRedisUrl.password || undefined;
+
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -20,9 +26,9 @@ import { JwtModule } from '@nestjs/jwt';
     // Bull queue — Redis-backed background job processing (bulk upload, audit export)
     BullModule.forRoot({
       redis: {
-        host: process.env.REDIS_HOST ?? 'localhost',
-        port: parseInt(process.env.REDIS_PORT ?? '6379', 10),
-        password: process.env.REDIS_PASSWORD ?? undefined,
+        host: redisHost,
+        port: redisPort,
+        password: redisPassword,
       },
     }),
     // Schedule module — enables @Cron decorators (delegation auto-revoke every 5 min)

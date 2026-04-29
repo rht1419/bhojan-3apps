@@ -54,9 +54,9 @@ class _VendorEditProfileScreenState extends ConsumerState<VendorEditProfileScree
 
     final fields = {
       'operating_hours': {
-        'open': _formatTime(_openTime),
-        'close': _formatTime(_closeTime),
-        'days': _selectedDays.toList(),
+        'open_time': _formatTime(_openTime),
+        'close_time': _formatTime(_closeTime),
+        'days_of_week': _selectedDays.toList(),
       },
     };
 

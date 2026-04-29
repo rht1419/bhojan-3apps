@@ -18,7 +18,29 @@ async function bootstrap() {
   app.useGlobalFilters(new HttpExceptionFilter());
   app.useGlobalInterceptors(new ResponseInterceptor());
 
-  app.enableCors({ origin: '*' });
+  const allowedOrigins = new Set([
+    'http://localhost:3000',
+    'http://localhost:8080',
+    'http://localhost:54749',
+  ]);
+  const localhostWithPortPattern = /^http:\/\/localhost:\d+$/;
+
+  app.enableCors({
+    origin: (origin, callback) => {
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+
+      if (allowedOrigins.has(origin) || localhostWithPortPattern.test(origin)) {
+        callback(null, true);
+        return;
+      }
+
+      callback(new Error(`CORS blocked for origin: ${origin}`), false);
+    },
+    credentials: true,
+  });
 
   const port = process.env['PORT'] ?? 3000;
   await app.listen(port);

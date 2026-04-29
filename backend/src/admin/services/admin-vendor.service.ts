@@ -22,7 +22,7 @@ export class AdminVendorService {
   ) {}
 
   private buildActivationLink(activationToken: string): string {
-    const frontendBase = (process.env.FRONTEND_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+    const frontendBase = (process.env.APP_URL ?? 'http://localhost:3000').replace(/\/$/, '');
     return `${frontendBase}/vendor/activate?activation_token=${activationToken}`;
   }
 

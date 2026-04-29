@@ -15,7 +15,7 @@ class VendorProfileModel {
   final String? city;
   final String? logoUrl;
   final String? fssaiNumber;
-  final String? operatingHours;
+  final Map<String, dynamic>? operatingHours;
 
   // Bank details (read-only in Phase 1)
   final String? bankName;
@@ -57,7 +57,9 @@ class VendorProfileModel {
       city: json['city'],
       logoUrl: json['logo_url'],
       fssaiNumber: json['fssai_number'],
-      operatingHours: json['operating_hours'],
+      operatingHours: json['operating_hours'] is Map<String, dynamic>
+          ? Map<String, dynamic>.from(json['operating_hours'] as Map)
+          : null,
       bankName: json['bank_name'],
       accountNumber: json['account_number'],
       ifscCode: json['ifsc_code'],

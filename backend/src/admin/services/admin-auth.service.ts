@@ -92,8 +92,14 @@ export class AdminAuthService {
       const raw = await this.redis.get(key);
       if (raw) {
         const module = key.split(':')[2];
-        const { expires_at } = JSON.parse(raw) as { expires_at: string };
-        delegations.push({ module, expires_at });
+        try {
+          const parsed = JSON.parse(raw) as { expires_at?: string };
+          if (parsed.expires_at) {
+            delegations.push({ module, expires_at: parsed.expires_at });
+          }
+        } catch {
+          // Ignore malformed/legacy cache values.
+        }
       }
     }
 

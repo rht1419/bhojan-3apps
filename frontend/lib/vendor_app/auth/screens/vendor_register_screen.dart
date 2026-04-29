@@ -114,6 +114,17 @@ class _VendorRegisterScreenState extends ConsumerState<VendorRegisterScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    final pendingUploads = ref.read(vendorPendingUploadsProvider);
+    final uploadedDocTypes = pendingUploads.map((d) => d.docType).toSet();
+    if (uploadedDocTypes.length != _docTypes.length) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please upload all 6 required documents'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
 
     final phone = _phoneController.text.trim();
     final formattedPhone = phone.startsWith('+91') ? phone : '+91$phone';
@@ -236,17 +247,17 @@ class _VendorRegisterScreenState extends ConsumerState<VendorRegisterScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
-                        color: Colors.orange.shade50,
+                        color: Colors.red.shade50,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.orange.shade200),
+                        border: Border.all(color: Colors.red.shade200),
                       ),
-                      child: Text('Optional', style: TextStyle(fontSize: 11, color: Colors.orange.shade700)),
+                      child: Text('Required', style: TextStyle(fontSize: 11, color: Colors.red.shade700)),
                     ),
                   ],
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Upload your business documents for faster verification (max 5 MB each)',
+                  'Upload all 6 required business documents (max 5 MB each)',
                   style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600),
                 ),
                 const SizedBox(height: 16),
@@ -256,7 +267,7 @@ class _VendorRegisterScreenState extends ConsumerState<VendorRegisterScreen> {
                   final uploaded = pendingUploads.where((d) => d.docType == type).firstOrNull;
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: _buildDocTile(type, label, icon, uploaded?.fileName),
+                    child: _buildDocTile(type, label, icon, uploaded?.fileName, isRequired: true),
                   );
                 }),
 
@@ -286,7 +297,13 @@ class _VendorRegisterScreenState extends ConsumerState<VendorRegisterScreen> {
     );
   }
 
-  Widget _buildDocTile(String docType, String label, IconData icon, String? uploadedFileName) {
+  Widget _buildDocTile(
+    String docType,
+    String label,
+    IconData icon,
+    String? uploadedFileName, {
+    bool isRequired = false,
+  }) {
     final isUploaded = uploadedFileName != null;
     return InkWell(
       onTap: () => _pickDocument(docType),
@@ -297,7 +314,9 @@ class _VendorRegisterScreenState extends ConsumerState<VendorRegisterScreen> {
           color: isUploaded ? AppColors.primary.withValues(alpha: 0.05) : Colors.white,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isUploaded ? AppColors.primary.withValues(alpha: 0.4) : Colors.grey.shade200,
+            color: isUploaded
+                ? AppColors.primary.withValues(alpha: 0.4)
+                : (isRequired ? Colors.red.shade300 : Colors.grey.shade200),
           ),
         ),
         child: Row(
@@ -319,9 +338,27 @@ class _VendorRegisterScreenState extends ConsumerState<VendorRegisterScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(label, style: AppTextStyles.labelMedium.copyWith(
-                    color: isUploaded ? AppColors.textPrimary : Colors.grey.shade700,
-                  )),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          label,
+                          style: AppTextStyles.labelMedium.copyWith(
+                            color: isUploaded ? AppColors.textPrimary : Colors.grey.shade700,
+                          ),
+                        ),
+                      ),
+                      if (isRequired && !isUploaded)
+                        Text(
+                          '*',
+                          style: TextStyle(
+                            color: Colors.red.shade700,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 16,
+                          ),
+                        ),
+                    ],
+                  ),
                   if (isUploaded) ...[
                     const SizedBox(height: 2),
                     Text(
