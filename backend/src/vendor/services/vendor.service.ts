@@ -7,7 +7,6 @@ import {
   HttpException,
   HttpStatus,
   Logger,
-  BadRequestException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -36,7 +35,6 @@ interface UploadedFile {
 const LOGIN_ATTEMPTS_TTL = 900;
 const MAX_LOGIN_ATTEMPTS = 3;
 const REFRESH_TTL_SECONDS = 7 * 24 * 60 * 60;
-const VALID_OPERATING_DAYS = new Set(['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']);
 
 @Injectable()
 export class VendorService {
@@ -251,39 +249,18 @@ export class VendorService {
       throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Vendor profile not found.' });
     }
 
-    let operatingHoursData: Record<string, unknown> | undefined;
-    if (dto.operating_hours) {
-      const openTime = dto.operating_hours.open_time;
-      const closeTime = dto.operating_hours.close_time;
-      const daysOfWeek = dto.operating_hours.days_of_week;
+    // Build update data from whichever fields were provided
+    const updateData: Record<string, unknown> = {};
+    if (dto.business_name !== undefined) updateData.business_name = dto.business_name;
+    if (dto.description   !== undefined) updateData.description   = dto.description;
+    if (dto.cuisine       !== undefined) updateData.cuisine       = dto.cuisine;
+    if (dto.category      !== undefined) updateData.category      = dto.category;
+    if (dto.logo_url      !== undefined) updateData.logo_url      = dto.logo_url;
+    if (dto.banner_url    !== undefined) updateData.banner_url    = dto.banner_url;
+    if (dto.accepts_orders !== undefined) updateData.accepts_orders = dto.accepts_orders;
 
-      if (!openTime || !closeTime || !daysOfWeek || daysOfWeek.length === 0) {
-        throw new BadRequestException({
-          code: 'VALIDATION_ERROR',
-          message: 'operating_hours must include open_time, close_time, and at least one day.',
-        });
-      }
-
-      const normalizedDays = Array.from(new Set(daysOfWeek.map((day) => day.toUpperCase())));
-      if (normalizedDays.some((day) => !VALID_OPERATING_DAYS.has(day))) {
-        throw new BadRequestException({
-          code: 'VALIDATION_ERROR',
-          message: 'days_of_week must only contain MON,TUE,WED,THU,FRI,SAT,SUN.',
-        });
-      }
-
-      operatingHoursData = {
-        open_time: openTime,
-        close_time: closeTime,
-        days_of_week: normalizedDays,
-      };
-    }
-
-    const vendor_profile = operatingHoursData !== undefined
-      ? await this.prisma.vendorProfile.update({
-          where: { user_id: userId },
-          data: { operating_hours: operatingHoursData } as any,
-        })
+    const vendor_profile = Object.keys(updateData).length > 0
+      ? await this.prisma.vendorProfile.update({ where: { user_id: userId }, data: updateData })
       : existingProfile;
 
     await this.audit.log({ userId, action: AuditAction.PROFILE_UPDATED, module: AuditModule.VENDOR });

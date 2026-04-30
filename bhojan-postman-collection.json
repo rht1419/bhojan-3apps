@@ -265,6 +265,16 @@
           }
         },
         {
+          "name": "EP-19b Get Vendor Profile",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/vendor/auth/profile",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{vendor_access_token}}" }
+            ]
+          }
+        },
+        {
           "name": "EP-19 Update Vendor Profile",
           "request": {
             "method": "PUT",
@@ -275,7 +285,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"business_name\": \"Updated Kitchen\",\n  \"business_address\": \"456 Brigade Road\",\n  \"city\": \"Bangalore\",\n  \"state\": \"Karnataka\",\n  \"pincode\": \"560025\"\n}"
+              "raw": "{\n  \"business_name\": \"Updated Kitchen\",\n  \"description\": \"Fresh meals served daily\",\n  \"cuisine\": \"Indian\",\n  \"category\": \"Cloud Kitchen\",\n  \"logo_url\": \"https://example.com/logo.png\",\n  \"banner_url\": \"https://example.com/banner.png\",\n  \"accepts_orders\": true\n}"
             }
           }
         }

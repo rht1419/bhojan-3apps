@@ -23,24 +23,37 @@ model Tenant {
   guest_upgrade_requests GuestUpgradeRequest[]
   settings               TenantSettings?
   users                  User[]
+  // Module 2 – DISC
+  default_tenant_users   User[]                @relation("DefaultTenant")
+  sites                  TenantSite[]
+  vendor_mappings        TenantVendorMapping[]
+  promotions             Promotion[]
+  menu_constraints       MenuConstraint[]
 
   @@map("tenants")
 }
 
 model TenantSettings {
-  id                    String   @id @default(uuid())
-  tenant_id             String   @unique
-  subsidy_per_meal      Decimal? @db.Decimal(10, 2)
-  subsidy_per_day_limit Decimal? @db.Decimal(10, 2)
-  subsidy_reset_cycle   String?
-  meal_window_start     String?
-  meal_window_end       String?
-  wallet_enabled        Boolean  @default(false)
-  max_wallet_balance    Decimal? @db.Decimal(10, 2)
-  config                Json?
-  created_at            DateTime @default(now())
-  updated_at            DateTime @updatedAt
-  tenant                Tenant   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  id                     String       @id @default(uuid())
+  tenant_id              String       @unique
+  subsidy_per_meal       Decimal?     @db.Decimal(10, 2)
+  subsidy_per_day_limit  Decimal?     @db.Decimal(10, 2)
+  subsidy_reset_cycle    String?
+  meal_window_start      String?
+  meal_window_end        String?
+  wallet_enabled         Boolean      @default(false)
+  max_wallet_balance     Decimal?     @db.Decimal(10, 2)
+  config                 Json?
+  // Module 2 – DISC: discovery configuration
+  subsidy_type           SubsidyType? @default(FLAT)
+  // ordering_windows: [{ slot: "lunch", from: "11:00", to: "14:00" }]
+  ordering_windows       Json?
+  is_discovery_enabled   Boolean      @default(true)
+  // allowed_meal_types: ["BREAKFAST","LUNCH","DINNER"]
+  allowed_meal_types     Json?
+  created_at             DateTime     @default(now())
+  updated_at             DateTime     @updatedAt
+  tenant                 Tenant       @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
 
   @@map("tenant_settings")
 }
@@ -48,6 +61,10 @@ model TenantSettings {
 model User {
   id                      String                  @id @default(uuid())
   tenant_id               String?
+  // Module 2 – DISC: guest's preferred default tenant + site + vendor
+  default_tenant_id       String?
+  default_site_id         String?
+  default_vendor_id       String?                 // references VendorProfile.id
   phone                   String                  @unique
   email                   String?                 @unique
   password_hash           String?
@@ -81,10 +98,21 @@ model User {
   sessions                Session[]
   profile                 UserProfile?
   tenant                  Tenant?                 @relation(fields: [tenant_id], references: [id])
-  vendor_profile          VendorProfile?
+  default_tenant          Tenant?                 @relation("DefaultTenant", fields: [default_tenant_id], references: [id])
+  default_site            TenantSite?             @relation("DefaultSite", fields: [default_site_id], references: [id])
+  vendor_profile          VendorProfile?          @relation("UserVendorProfile")
+  // FIX: default_vendor now correctly references VendorProfile.id
+  default_vendor          VendorProfile?          @relation("DefaultVendor", fields: [default_vendor_id], references: [id])
+  // Module 2 – DISC (user/admin actions only — vendor entity relations moved to VendorProfile)
   actioned_suspensions    VendorSuspensionLog[]   @relation("ActionedSuspensions")
-  vendor_suspensions      VendorSuspensionLog[]   @relation("VendorSuspensions")
-  vendor_documents        VendorDocument[]
+  admin_mappings          TenantVendorMapping[]   @relation("AdminMappings")
+  menu_constraints_set    MenuConstraint[]        @relation("ConstraintSetBy")
+  ratings_given           VendorRating[]          @relation("RatingsByUser")
+  favourites              UserFavourite[]
+  promotions_created      Promotion[]
+  rating_flags            RatingFlag[]            @relation("FlaggedByUser")
+  ratings_moderated       VendorRating[]          @relation("RatingModeratedBy")
+  promotion_events        PromotionEvent[]
 
   @@index([phone, is_active, is_deleted])
   @@index([tenant_id, role])
@@ -123,13 +151,37 @@ model VendorProfile {
   account_number   String?
   ifsc_code        String?
   logo_url         String?
-  operating_hours  Json?
+  // FIX: removed operating_hours Json? — replaced by VendorSchedule model
   is_verified      Boolean  @default(false)
+  // Module 2 – DISC: discovery-facing fields
+  category         String?
+  cuisine          String?
+  description      String?  @db.Text
+  banner_url       String?
+  accepts_orders   Boolean  @default(true)
+  // FIX: added cached rating fields (written by DB trigger auto_update_vendor_rating)
+  avg_rating       Decimal  @default(0) @db.Decimal(3, 2)
+  rating_count     Int      @default(0)
+  // FIX: added is_open (written by DB trigger check_vendor_open_status)
+  is_open          Boolean  @default(false)
   created_at       DateTime @default(now())
   updated_at       DateTime @updatedAt
-  category         String?
-  user             User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  user             User     @relation("UserVendorProfile", fields: [user_id], references: [id], onDelete: Cascade)
+  // FIX: all vendor entity relations now anchor here (not User)
+  schedules        VendorSchedule[]
+  menu_categories  MenuCategory[]
+  menu_items       MenuItem[]
+  tenant_mappings  TenantVendorMapping[] @relation("VendorMappings")
+  documents        VendorDocument[]
+  suspensions      VendorSuspensionLog[] @relation("VendorSuspensions")
+  ratings          VendorRating[]        @relation("RatingsForVendor")
+  favourited_by    UserFavourite[]
+  menu_constraints MenuConstraint[]
+  default_for_users User[]               @relation("DefaultVendor")
 
+  // INDEX: user_id is the primary lookup key from JWT (sub = user_id)
+  // Always use findUnique({ where: { user_id: userId } }) in backend — never findUnique({ where: { id: userId } })
+  @@index([user_id])
   @@map("vendor_profiles")
 }
 
@@ -143,7 +195,8 @@ model VendorDocument {
   verified_by String?
   verified_at DateTime?
   created_at  DateTime        @default(now())
-  vendor      User            @relation(fields: [vendor_id], references: [id], onDelete: Cascade)
+  // FIX: was User — now correctly points to VendorProfile
+  vendor      VendorProfile   @relation(fields: [vendor_id], references: [id], onDelete: Cascade)
 
   @@index([vendor_id])
   @@index([vendor_id, status])
@@ -276,7 +329,8 @@ model VendorSuspensionLog {
   actioned_by      String
   created_at       DateTime         @default(now())
   actioned_by_user User             @relation("ActionedSuspensions", fields: [actioned_by], references: [id])
-  vendor           User             @relation("VendorSuspensions", fields: [vendor_id], references: [id])
+  // FIX: was User — now correctly points to VendorProfile
+  vendor           VendorProfile    @relation("VendorSuspensions", fields: [vendor_id], references: [id])
 
   @@index([vendor_id])
   @@index([actioned_by])
@@ -391,6 +445,11 @@ enum AppModule {
   TENANT
   SESSION
   FINANCE
+  // Module 2 – DISC
+  DISCOVERY
+  MENU_MGMT
+  RATINGS
+  PROMOTIONS
 }
 
 enum AuditModule {
@@ -401,6 +460,12 @@ enum AuditModule {
   SESSION
   PROFILE
   ACCOUNT
+  // Module 2 – DISC
+  DISCOVERY
+  VENDOR_MENU
+  RATINGS
+  PROMOTIONS
+  TENANT
 }
 
 enum VendorDocType {
@@ -455,4 +520,323 @@ enum AuditAction {
   BULK_EMPLOYEE_UPLOAD
   DELEGATE_GRANTED
   DELEGATE_REVOKED
+  // Module 2 – DISC
+  TENANT_SELECTED
+  DEFAULT_TENANT_SET
+  VENDOR_ASSIGNED
+  VENDOR_REMOVED
+  VENDOR_HIDDEN
+  VENDOR_UNHIDDEN
+  ITEM_AVAILABILITY_CHANGED
+  MENU_CURATED
+  TENANT_SETTINGS_UPDATED
+  RATING_SUBMITTED
+  RATING_MODERATED
+  FAVOURITE_ADDED
+  FAVOURITE_REMOVED
+  PROMOTION_CREATED
+  PROMOTION_UPDATED
+  PROMOTION_DELETED
+}
+
+// ─────────────────────────────────────────────────────────────
+// MODULE 2 – DISC  (Tenant & Vendor Discovery)
+// ─────────────────────────────────────────────────────────────
+
+// Physical floor/building/location within a company campus
+// Example: "Capgemini B6 - 1st Floor", "Capgemini B2", "Wipro Gate 3"
+model TenantSite {
+  id                 String                @id @default(uuid())
+  tenant_id          String
+  name               String                // "Capgemini B6 - 1st Floor"
+  city               String?               // "Mumbai"
+  building           String?               // "B6"
+  floor              String?               // "1st Floor"
+  address            String?
+  is_active          Boolean               @default(true)
+  display_order      Int                   @default(0)
+  created_at         DateTime              @default(now())
+  updated_at         DateTime              @updatedAt
+  tenant             Tenant                @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  vendor_mappings    TenantVendorMapping[]
+  default_site_users User[]                @relation("DefaultSite")
+  // FIX: added missing inverse relation for Promotion.site_id
+  promotions         Promotion[]
+
+  @@unique([tenant_id, name])
+  @@index([tenant_id, is_active])
+  @@map("tenant_sites")
+}
+
+// Tenant ↔ Site ↔ Vendor assignment (Admin-managed)
+// Maps a food counter (VendorProfile) to a specific floor of a company
+model TenantVendorMapping {
+  id               String        @id @default(uuid())
+  tenant_id        String
+  site_id          String?       // which floor/location the vendor is at
+  vendor_id        String        // FIX: now references VendorProfile.id (not User.id)
+  display_order    Int           @default(0)
+  is_featured      Boolean       @default(false)
+  is_visible       Boolean       @default(true)
+  created_by_admin String?
+  created_at       DateTime      @default(now())
+  updated_at       DateTime      @updatedAt
+  tenant           Tenant        @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  site             TenantSite?   @relation(fields: [site_id], references: [id])
+  // FIX: was User — now correctly points to VendorProfile
+  vendor           VendorProfile @relation("VendorMappings", fields: [vendor_id], references: [id], onDelete: Cascade)
+  admin            User?         @relation("AdminMappings", fields: [created_by_admin], references: [id])
+
+  @@unique([tenant_id, site_id, vendor_id])
+  @@index([tenant_id, site_id, is_visible])
+  @@index([vendor_id])
+  @@map("tenant_vendor_mapping")
+}
+
+// Vendor operating schedule (one row per weekday per vendor)
+// Times stored as HH:MM strings in UTC; converted to IST on query
+model VendorSchedule {
+  id             String        @id @default(uuid())
+  vendor_id      String        // FIX: now references VendorProfile.id (not user_id)
+  day_of_week    Int           // 0 = Monday … 6 = Sunday
+  open_time      String        // "HH:MM" UTC e.g. "03:30" = 09:00 IST
+  close_time     String        // "HH:MM" UTC
+  is_closed      Boolean       @default(false)
+  created_at     DateTime      @default(now())
+  updated_at     DateTime      @updatedAt
+  // FIX: references [id] not [user_id]
+  vendor_profile VendorProfile @relation(fields: [vendor_id], references: [id], onDelete: Cascade)
+
+  @@unique([vendor_id, day_of_week])
+  @@index([vendor_id])
+  @@map("vendor_schedules")
+}
+
+// Menu categories owned by a vendor
+model MenuCategory {
+  id             String        @id @default(uuid())
+  vendor_id      String        // FIX: now references VendorProfile.id (not user_id)
+  name           String
+  display_order  Int           @default(0)
+  is_active      Boolean       @default(true)
+  created_at     DateTime      @default(now())
+  updated_at     DateTime      @updatedAt
+  // FIX: references [id] not [user_id]
+  vendor_profile VendorProfile @relation(fields: [vendor_id], references: [id], onDelete: Cascade)
+  items          MenuItem[]
+
+  @@unique([vendor_id, name])
+  @@index([vendor_id, is_active])
+  @@map("menu_categories")
+}
+
+// Individual menu items
+// attributes JSONB: { calories_kcal, protein_g, is_healthy, spice_level }
+model MenuItem {
+  id             String        @id @default(uuid())
+  vendor_id      String        // FIX: now references VendorProfile.id (not user_id)
+  category_id    String
+  name           String
+  description    String?       @db.Text
+  base_price     Decimal       @db.Decimal(10, 2)
+  food_type      FoodType      @default(VEG)
+  image_url      String?
+  is_active      Boolean       @default(true)
+  is_available   Boolean       @default(true)
+  display_order  Int           @default(0)
+  attributes     Json?
+  // { calories_kcal: int, protein_g: int, is_healthy: bool, spice_level: 0-3 }
+  created_at     DateTime      @default(now())
+  updated_at     DateTime      @updatedAt
+  // FIX: references [id] not [user_id]
+  vendor_profile VendorProfile @relation(fields: [vendor_id], references: [id], onDelete: Cascade)
+  category       MenuCategory  @relation(fields: [category_id], references: [id], onDelete: Cascade)
+  variants       ItemVariant[]
+  addons         ItemAddon[]
+  constraints    MenuConstraint[]
+  ratings        VendorRating[]
+
+  @@index([vendor_id, is_active])
+  @@index([vendor_id, category_id])
+  @@index([food_type])
+  @@map("menu_items")
+}
+
+// Item size/price variants (e.g. Half / Full)
+model ItemVariant {
+  id          String   @id @default(uuid())
+  item_id     String
+  name        String
+  price_delta Decimal  @default(0) @db.Decimal(10, 2)
+  is_active   Boolean  @default(true)
+  created_at  DateTime @default(now())
+  item        MenuItem @relation(fields: [item_id], references: [id], onDelete: Cascade)
+
+  @@index([item_id])
+  @@map("item_variants")
+}
+
+// Optional add-ons per item (e.g. Extra Cheese +₹20)
+model ItemAddon {
+  id          String   @id @default(uuid())
+  item_id     String
+  name        String
+  price       Decimal  @default(0) @db.Decimal(10, 2)
+  is_required Boolean  @default(false)
+  is_active   Boolean  @default(true)
+  created_at  DateTime @default(now())
+  item        MenuItem @relation(fields: [item_id], references: [id], onDelete: Cascade)
+
+  @@index([item_id])
+  @@map("item_addons")
+}
+
+// Admin per-tenant overrides for specific menu items
+model MenuConstraint {
+  id               String        @id @default(uuid())
+  tenant_id        String
+  vendor_id        String        // FIX: now references VendorProfile.id (not User.id)
+  item_id          String
+  is_visible       Boolean       @default(true)   // hide item for this tenant
+  force_oos        Boolean       @default(false)  // force out-of-stock override
+  max_qty_per_item Int?                            // purchase cap per order
+  created_by       String?
+  created_at       DateTime      @default(now())
+  updated_at       DateTime      @updatedAt
+  tenant           Tenant        @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  // FIX: added missing vendor relation (was raw String with no @relation)
+  vendor           VendorProfile @relation(fields: [vendor_id], references: [id], onDelete: Cascade)
+  item             MenuItem      @relation(fields: [item_id], references: [id], onDelete: Cascade)
+  set_by           User?         @relation("ConstraintSetBy", fields: [created_by], references: [id])
+
+  @@unique([tenant_id, vendor_id, item_id])
+  @@index([tenant_id, vendor_id])
+  @@map("menu_constraints")
+}
+
+// User ratings + optional review text (one per order)
+model VendorRating {
+  id            String        @id @default(uuid())
+  vendor_id     String        // FIX: now references VendorProfile.id (not User.id)
+  user_id       String
+  item_id       String?       // optional: item-level rating
+  order_id      String?       // order that triggered rating
+  rating        Int           // 1–5
+  review        String?       @db.Text
+  is_hidden     Boolean       @default(false)
+  hidden_reason String?
+  hidden_by     String?
+  hidden_at     DateTime?
+  created_at    DateTime      @default(now())
+  updated_at    DateTime      @updatedAt
+  // FIX: was User — now correctly points to VendorProfile
+  vendor        VendorProfile @relation("RatingsForVendor", fields: [vendor_id], references: [id], onDelete: Cascade)
+  user          User          @relation("RatingsByUser", fields: [user_id], references: [id], onDelete: Cascade)
+  item          MenuItem?     @relation(fields: [item_id], references: [id])
+  moderated_by  User?         @relation("RatingModeratedBy", fields: [hidden_by], references: [id])
+  flags         RatingFlag[]
+
+  @@unique([user_id, order_id])    // one rating per order
+  @@index([vendor_id, is_hidden])
+  @@index([vendor_id, rating])
+  @@map("vendor_ratings")
+}
+
+// Flags raised on ratings for admin moderation
+model RatingFlag {
+  id         String       @id @default(uuid())
+  rating_id  String
+  flagged_by String
+  reason     String
+  created_at DateTime     @default(now())
+  rating     VendorRating @relation(fields: [rating_id], references: [id], onDelete: Cascade)
+  user       User         @relation("FlaggedByUser", fields: [flagged_by], references: [id])
+
+  @@index([rating_id])
+  @@map("rating_flags")
+}
+
+// User's bookmarked/favourite vendors
+model UserFavourite {
+  id         String        @id @default(uuid())
+  user_id    String
+  vendor_id  String        // references VendorProfile.id
+  created_at DateTime      @default(now())
+  user       User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  // FIX: added missing @relation — was a raw String with no FK constraint
+  vendor     VendorProfile @relation(fields: [vendor_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, vendor_id])
+  @@index([user_id])
+  @@map("user_favourites")
+}
+
+// Admin-managed promotional banners (tenant + optional site-scoped)
+model Promotion {
+  id            String              @id @default(uuid())
+  tenant_id     String
+  site_id       String?             // null = show on all sites of this tenant
+  title         String
+  image_url     String
+  cta_text      String?
+  target_type   PromotionTargetType @default(VENDOR)
+  target_id     String?             // vendor_id / category_id / item_id
+  start_at      DateTime
+  end_at        DateTime
+  is_active     Boolean             @default(true)
+  display_order Int                 @default(0)
+  created_by    String?
+  created_at    DateTime            @default(now())
+  updated_at    DateTime            @updatedAt
+  tenant        Tenant              @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  // FIX: added missing @relation for site_id — was a raw String with no FK constraint
+  site          TenantSite?         @relation(fields: [site_id], references: [id])
+  creator       User?               @relation(fields: [created_by], references: [id])
+  events        PromotionEvent[]
+
+  @@index([tenant_id, is_active])
+  @@index([start_at, end_at])
+  @@map("promotions")
+}
+
+// Impression / click events for promotions
+model PromotionEvent {
+  id           String             @id @default(uuid())
+  promotion_id String
+  user_id      String?
+  event_type   PromotionEventType
+  created_at   DateTime           @default(now())
+  promotion    Promotion          @relation(fields: [promotion_id], references: [id], onDelete: Cascade)
+  user         User?              @relation(fields: [user_id], references: [id])
+
+  @@index([promotion_id, event_type])
+  @@index([promotion_id, created_at(sort: Desc)])
+  @@map("promotion_events")
+}
+
+// ─────────────────────────────────────────────────────────────
+// MODULE 2 – New Enums
+// ─────────────────────────────────────────────────────────────
+
+enum FoodType {
+  VEG
+  NON_VEG
+  VEGAN
+  JAIN
+}
+
+enum SubsidyType {
+  FLAT
+  PERCENTAGE
+}
+
+enum PromotionTargetType {
+  VENDOR
+  MENU_CATEGORY
+  MENU_ITEM
+}
+
+enum PromotionEventType {
+  IMPRESSION
+  CLICK
 }

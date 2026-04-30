@@ -1,27 +1,41 @@
 version: '3.8'
 
+# NOTE:
+# - Database: We use Supabase (cloud Postgres) — no local Postgres container needed.
+# - Redis (local dev): We use Memurai on Windows — no local Redis container needed.
+# - This docker-compose is for STAGING SERVER deployment only.
+
 services:
-  postgres:
-    image: postgres:15
-    environment:
-      POSTGRES_DB: bhojan_dev
-      POSTGRES_USER: bhojan
-      POSTGRES_PASSWORD: localpassword
-    ports:
-      - "5432:5432"
-
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-
   backend:
     build: .
     ports:
       - "3000:3000"
     environment:
-      DATABASE_URL: postgresql://bhojan:localpassword@postgres:5432/bhojan_dev
-      REDIS_URL: redis://redis:6379
-    depends_on:
-      - postgres
-      - redis
+      DATABASE_URL: ${DATABASE_URL}
+      DIRECT_URL: ${DIRECT_URL}
+      REDIS_URL: ${REDIS_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN}
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+      FIREBASE_CLIENT_EMAIL: ${FIREBASE_CLIENT_EMAIL}
+      FIREBASE_PRIVATE_KEY: ${FIREBASE_PRIVATE_KEY}
+      FAST2SMS_API_KEY: ${FAST2SMS_API_KEY}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS}
+      EMAIL_FROM: ${EMAIL_FROM}
+      APP_URL: ${APP_URL}
+      NODE_ENV: ${NODE_ENV}
+      # Module 2 — Redis TTL
+      REDIS_VENDOR_LIST_TTL: ${REDIS_VENDOR_LIST_TTL}
+      REDIS_MENU_TTL: ${REDIS_MENU_TTL}
+      REDIS_SEARCH_TTL: ${REDIS_SEARCH_TTL}
+      # Module 2 — Supabase Storage Buckets
+      SUPABASE_STORAGE_BUCKET_MENU: ${SUPABASE_STORAGE_BUCKET_MENU}
+      SUPABASE_STORAGE_BUCKET_BANNERS: ${SUPABASE_STORAGE_BUCKET_BANNERS}
+      SUPABASE_STORAGE_BUCKET_VENDOR: ${SUPABASE_STORAGE_BUCKET_VENDOR}

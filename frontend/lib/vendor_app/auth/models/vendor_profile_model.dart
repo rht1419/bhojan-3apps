@@ -1,4 +1,4 @@
-/// Vendor profile model matching EP-19 contract shape.
+/// Vendor profile model matching EP-19b contract shape.
 class VendorProfileModel {
   final String id;
   final String phone;
@@ -14,8 +14,17 @@ class VendorProfileModel {
   final String? businessAddress;
   final String? city;
   final String? logoUrl;
+  final String? bannerUrl;
   final String? fssaiNumber;
-  final Map<String, dynamic>? operatingHours;
+  final String? cuisine;
+  final String? description;
+  final String? category;
+  final bool acceptsOrders;
+
+  // Read-only fields maintained by DB triggers
+  final bool isOpen;
+  final double avgRating;
+  final int ratingCount;
 
   // Bank details (read-only in Phase 1)
   final String? bankName;
@@ -35,8 +44,15 @@ class VendorProfileModel {
     this.businessAddress,
     this.city,
     this.logoUrl,
+    this.bannerUrl,
     this.fssaiNumber,
-    this.operatingHours,
+    this.cuisine,
+    this.description,
+    this.category,
+    this.acceptsOrders = true,
+    this.isOpen = false,
+    this.avgRating = 0.0,
+    this.ratingCount = 0,
     this.bankName,
     this.accountNumber,
     this.ifscCode,
@@ -56,10 +72,15 @@ class VendorProfileModel {
       businessAddress: json['business_address'],
       city: json['city'],
       logoUrl: json['logo_url'],
+      bannerUrl: json['banner_url'],
       fssaiNumber: json['fssai_number'],
-      operatingHours: json['operating_hours'] is Map<String, dynamic>
-          ? Map<String, dynamic>.from(json['operating_hours'] as Map)
-          : null,
+      cuisine: json['cuisine'],
+      description: json['description'],
+      category: json['category'],
+      acceptsOrders: json['accepts_orders'] ?? true,
+      isOpen: json['is_open'] ?? false,
+      avgRating: double.tryParse(json['avg_rating']?.toString() ?? '0') ?? 0.0,
+      ratingCount: json['rating_count'] ?? 0,
       bankName: json['bank_name'],
       accountNumber: json['account_number'],
       ifscCode: json['ifsc_code'],
@@ -79,8 +100,15 @@ class VendorProfileModel {
     'business_address': businessAddress,
     'city': city,
     'logo_url': logoUrl,
+    'banner_url': bannerUrl,
     'fssai_number': fssaiNumber,
-    'operating_hours': operatingHours,
+    'cuisine': cuisine,
+    'description': description,
+    'category': category,
+    'accepts_orders': acceptsOrders,
+    'is_open': isOpen,
+    'avg_rating': avgRating,
+    'rating_count': ratingCount,
     'bank_name': bankName,
     'account_number': accountNumber,
     'ifsc_code': ifscCode,

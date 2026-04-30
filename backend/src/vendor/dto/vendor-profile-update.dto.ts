@@ -1,26 +1,32 @@
-import { IsOptional, IsString, IsArray, ValidateNested, Matches } from 'class-validator';
-import { Type } from 'class-transformer';
+import { IsOptional, IsString, IsBoolean, IsUrl } from 'class-validator';
 
-class OperatingHoursDto {
-  @IsOptional()
-  @IsString()
-  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'open_time must be in HH:mm format' })
-  open_time?: string;
-
-  @IsOptional()
-  @IsString()
-  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'close_time must be in HH:mm format' })
-  close_time?: string;
-
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  days_of_week?: string[];
-}
-
+// NOTE: operating_hours removed from schema — schedules are managed via Module 2 VendorSchedule endpoints
 export class VendorProfileUpdateDto {
   @IsOptional()
-  @ValidateNested()
-  @Type(() => OperatingHoursDto)
-  operating_hours?: OperatingHoursDto;
+  @IsString()
+  business_name?: string;
+
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @IsOptional()
+  @IsString()
+  cuisine?: string;
+
+  @IsOptional()
+  @IsString()
+  category?: string;
+
+  @IsOptional()
+  @IsUrl()
+  logo_url?: string;
+
+  @IsOptional()
+  @IsUrl()
+  banner_url?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  accepts_orders?: boolean;
 }
