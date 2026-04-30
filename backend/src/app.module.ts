@@ -10,6 +10,7 @@ import { AuditModule } from './audit/audit.module.js';
 import { OtpModule } from './otp/otp.module.js';
 import { VendorModule } from './vendor/vendor.module.js';
 import { AdminModule } from './admin/admin.module.js';
+import { MenuModule } from './menu/menu.module.js';
 import { TenantMiddleware } from './tenants/middleware/tenant.middleware.js';
 import { JwtModule } from '@nestjs/jwt';
 
@@ -41,6 +42,7 @@ const redisPassword = parsedRedisUrl.password || undefined;
     TenantsModule,
     VendorModule,
     AdminModule,
+    MenuModule,
   ],
 })
 export class AppModule {

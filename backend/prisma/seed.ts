@@ -5,8 +5,10 @@ import {
   AuditModule,
   ContactStatus,
   ContactType,
+  FoodType,
   Prisma,
   PrismaClient,
+  PromotionTargetType,
   Role,
   UploadStatus,
   UpgradeStatus,
@@ -315,6 +317,62 @@ async function main() {
       email: 'vendor2@wipro.com',
       role: Role.VENDOR,
       tenant_id: wipro.id,
+      employee_id: null,
+      is_employee: false,
+      is_verified: true,
+      is_active: true,
+    },
+    // ── Module 2 test users ──────────────────────────────────────────
+    {
+      full_name: 'Infosys Employee 002',
+      phone: '+919999900010',
+      email: 'seed010@infosys.com',
+      role: Role.USER,
+      tenant_id: infosys.id,
+      employee_id: 'INF-EMP-002',
+      is_employee: true,
+      is_verified: true,
+      is_active: true,
+    },
+    {
+      full_name: 'Capgemini Employee 001',
+      phone: '+919999900011',
+      email: 'emp001@capgemini.com',
+      role: Role.USER,
+      tenant_id: capgemini.id,
+      employee_id: 'CAP-EMP-001',
+      is_employee: true,
+      is_verified: true,
+      is_active: true,
+    },
+    {
+      full_name: 'Capgemini OPS Admin',
+      phone: '+919999900015',
+      email: 'ops@capgemini.com',
+      role: Role.OPS_ADMIN,
+      tenant_id: capgemini.id,
+      employee_id: 'CAP-ADMIN-001',
+      is_employee: false,
+      is_verified: true,
+      is_active: true,
+    },
+    {
+      full_name: 'Green Bites Owner',
+      phone: '+919999900013',
+      email: 'greenbites@vendor.com',
+      role: Role.VENDOR,
+      tenant_id: infosys.id,
+      employee_id: null,
+      is_employee: false,
+      is_verified: true,
+      is_active: true,
+    },
+    {
+      full_name: 'Spice Route Owner',
+      phone: '+919999900014',
+      email: 'spiceroute@vendor.com',
+      role: Role.VENDOR,
+      tenant_id: capgemini.id,
       employee_id: null,
       is_employee: false,
       is_verified: true,
@@ -661,6 +719,343 @@ async function main() {
       tenant_id: infosys.id,
       status: UpgradeStatus.PENDING,
     },
+  });
+
+  // ─────────────────────────────────────────────────────────────────
+  // MODULE 2 — DISC SEED DATA
+  // ─────────────────────────────────────────────────────────────────
+
+  const emp002Infosys  = usersByPhone.get('+919999900010')!;
+  const emp001Capgemini = usersByPhone.get('+919999900011')!;
+  const vendor013User  = usersByPhone.get('+919999900013')!;
+  const vendor014User  = usersByPhone.get('+919999900014')!;
+
+  // ── Update existing vendor profiles with Module 2 discovery fields ──
+  await prisma.vendorProfile.update({
+    where: { user_id: vendorInfosys.id },
+    data: {
+      cuisine: 'North Indian',
+      description: 'Authentic North Indian meals — biryanis, curries, and fresh bread. Hot and served fast.',
+      banner_url: 'https://placehold.co/800x300/FF6B35/white?text=Infosys+Food+Court',
+      accepts_orders: true,
+    },
+  });
+
+  await prisma.vendorProfile.update({
+    where: { user_id: vendorWipro.id },
+    data: {
+      cuisine: 'South Indian',
+      description: 'Traditional South Indian tiffin — idli, dosa, and filter coffee done right.',
+      banner_url: 'https://placehold.co/800x300/2ECC71/white?text=Wipro+Canteen',
+      accepts_orders: true,
+    },
+  });
+
+  // ── New vendor profiles for Module 2 test users ──────────────────
+  const vpGreenBites = await prisma.vendorProfile.upsert({
+    where: { user_id: vendor013User.id },
+    update: {
+      business_name: 'Green Bites',
+      cuisine: 'Multi-Cuisine',
+      description: 'Healthy bowls, wraps, and power meals for the health-conscious professional.',
+      banner_url: 'https://placehold.co/800x300/27AE60/white?text=Green+Bites',
+      accepts_orders: true,
+      is_verified: true,
+    },
+    create: {
+      user_id: vendor013User.id,
+      business_name: 'Green Bites',
+      business_address: 'Infosys Electronic City, Block A',
+      city: 'Bengaluru',
+      state: 'Karnataka',
+      pincode: '560100',
+      gstin: '29XYZAB1234F1Z7',
+      fssai_number: '33345678901234',
+      bank_name: 'SBI',
+      account_number: '777788889999',
+      ifsc_code: 'SBIN0001234',
+      cuisine: 'Multi-Cuisine',
+      description: 'Healthy bowls, wraps, and power meals for the health-conscious professional.',
+      banner_url: 'https://placehold.co/800x300/27AE60/white?text=Green+Bites',
+      accepts_orders: true,
+      is_verified: true,
+    },
+  });
+
+  const vpSpiceRoute = await prisma.vendorProfile.upsert({
+    where: { user_id: vendor014User.id },
+    update: {
+      business_name: 'Spice Route',
+      cuisine: 'Chinese',
+      description: 'Indo-Chinese fusion — noodles, fried rice, and chilli dishes.',
+      banner_url: 'https://placehold.co/800x300/E74C3C/white?text=Spice+Route',
+      accepts_orders: false,
+      is_verified: true,
+    },
+    create: {
+      user_id: vendor014User.id,
+      business_name: 'Spice Route',
+      business_address: 'Capgemini Manyata Tech Park',
+      city: 'Bengaluru',
+      state: 'Karnataka',
+      pincode: '560045',
+      gstin: '29XYZCD5678F1Z8',
+      fssai_number: '44445678901234',
+      bank_name: 'Axis Bank',
+      account_number: '101010202020',
+      ifsc_code: 'UTIB0001234',
+      cuisine: 'Chinese',
+      description: 'Indo-Chinese fusion — noodles, fried rice, and chilli dishes.',
+      banner_url: 'https://placehold.co/800x300/E74C3C/white?text=Spice+Route',
+      accepts_orders: false,
+      is_verified: true,
+    },
+  });
+
+  // Fetch existing vendor profile IDs
+  const vpInfosys = await prisma.vendorProfile.findUniqueOrThrow({ where: { user_id: vendorInfosys.id } });
+  const vpWipro   = await prisma.vendorProfile.findUniqueOrThrow({ where: { user_id: vendorWipro.id } });
+
+  // ── TenantSites ──────────────────────────────────────────────────
+  const infosysEC_A = await prisma.tenantSite.upsert({
+    where: { tenant_id_name: { tenant_id: infosys.id, name: 'EC Block A - Ground Floor' } },
+    update: { city: 'Bengaluru', building: 'Block A', floor: 'Ground Floor', display_order: 1 },
+    create: { tenant_id: infosys.id, name: 'EC Block A - Ground Floor', city: 'Bengaluru', building: 'Block A', floor: 'Ground Floor', display_order: 1 },
+  });
+
+  const infosysEC_B = await prisma.tenantSite.upsert({
+    where: { tenant_id_name: { tenant_id: infosys.id, name: 'EC Block A - 1st Floor' } },
+    update: { city: 'Bengaluru', building: 'Block A', floor: '1st Floor', display_order: 2 },
+    create: { tenant_id: infosys.id, name: 'EC Block A - 1st Floor', city: 'Bengaluru', building: 'Block A', floor: '1st Floor', display_order: 2 },
+  });
+
+  const capgeminiB1 = await prisma.tenantSite.upsert({
+    where: { tenant_id_name: { tenant_id: capgemini.id, name: 'Manyata B1 Cafeteria' } },
+    update: { city: 'Bengaluru', building: 'B1', floor: 'Ground Floor', display_order: 1 },
+    create: { tenant_id: capgemini.id, name: 'Manyata B1 Cafeteria', city: 'Bengaluru', building: 'B1', floor: 'Ground Floor', display_order: 1 },
+  });
+
+  const capgeminiB2 = await prisma.tenantSite.upsert({
+    where: { tenant_id_name: { tenant_id: capgemini.id, name: 'Manyata B2 Cafeteria' } },
+    update: { city: 'Bengaluru', building: 'B2', floor: 'Ground Floor', display_order: 2 },
+    create: { tenant_id: capgemini.id, name: 'Manyata B2 Cafeteria', city: 'Bengaluru', building: 'B2', floor: 'Ground Floor', display_order: 2 },
+  });
+
+  await prisma.tenantSite.upsert({
+    where: { tenant_id_name: { tenant_id: novanest.id, name: 'HSR Main Cafeteria' } },
+    update: { city: 'Bengaluru', building: 'Main Block', floor: 'Ground Floor', display_order: 1 },
+    create: { tenant_id: novanest.id, name: 'HSR Main Cafeteria', city: 'Bengaluru', building: 'Main Block', floor: 'Ground Floor', display_order: 1 },
+  });
+
+  // ── VendorSchedules (times in UTC = IST − 5:30) ──────────────────
+  // 09:00 IST = 03:30 UTC | 16:00 IST = 10:30 UTC | Sunday = closed
+  for (const vp of [vpInfosys, vpGreenBites, vpWipro]) {
+    for (let day = 0; day <= 6; day++) {
+      await prisma.vendorSchedule.upsert({
+        where: { vendor_id_day_of_week: { vendor_id: vp.id, day_of_week: day } },
+        update: { open_time: '03:30', close_time: '10:30', is_closed: day === 6 },
+        create: { vendor_id: vp.id, day_of_week: day, open_time: '03:30', close_time: '10:30', is_closed: day === 6 },
+      });
+    }
+  }
+
+  // ── TenantVendorMappings ─────────────────────────────────────────
+  const mappings = [
+    { tenant_id: infosys.id,   site_id: infosysEC_A.id, vendor_id: vpInfosys.id,    is_featured: true,  display_order: 1 },
+    { tenant_id: infosys.id,   site_id: infosysEC_A.id, vendor_id: vpGreenBites.id, is_featured: false, display_order: 2 },
+    { tenant_id: infosys.id,   site_id: infosysEC_B.id, vendor_id: vpInfosys.id,    is_featured: false, display_order: 1 },
+    { tenant_id: capgemini.id, site_id: capgeminiB1.id, vendor_id: vpSpiceRoute.id, is_featured: false, display_order: 1 },
+    { tenant_id: capgemini.id, site_id: capgeminiB2.id, vendor_id: vpGreenBites.id, is_featured: true,  display_order: 1 },
+  ];
+  for (const m of mappings) {
+    await prisma.tenantVendorMapping.upsert({
+      where: { tenant_id_site_id_vendor_id: { tenant_id: m.tenant_id, site_id: m.site_id, vendor_id: m.vendor_id } },
+      update: { is_featured: m.is_featured, is_visible: true, display_order: m.display_order },
+      create: { ...m, is_visible: true, created_by_admin: superAdmin!.id },
+    });
+  }
+
+  // ── MenuCategories ───────────────────────────────────────────────
+  const catMain = await prisma.menuCategory.upsert({
+    where: { vendor_id_name: { vendor_id: vpInfosys.id, name: 'Main Course' } },
+    update: { display_order: 1 }, create: { vendor_id: vpInfosys.id, name: 'Main Course', display_order: 1 },
+  });
+  const catSnacks = await prisma.menuCategory.upsert({
+    where: { vendor_id_name: { vendor_id: vpInfosys.id, name: 'Snacks' } },
+    update: { display_order: 2 }, create: { vendor_id: vpInfosys.id, name: 'Snacks', display_order: 2 },
+  });
+  const catBeverages = await prisma.menuCategory.upsert({
+    where: { vendor_id_name: { vendor_id: vpInfosys.id, name: 'Beverages' } },
+    update: { display_order: 3 }, create: { vendor_id: vpInfosys.id, name: 'Beverages', display_order: 3 },
+  });
+  const catBowls = await prisma.menuCategory.upsert({
+    where: { vendor_id_name: { vendor_id: vpGreenBites.id, name: 'Healthy Bowls' } },
+    update: { display_order: 1 }, create: { vendor_id: vpGreenBites.id, name: 'Healthy Bowls', display_order: 1 },
+  });
+  const catWraps = await prisma.menuCategory.upsert({
+    where: { vendor_id_name: { vendor_id: vpGreenBites.id, name: 'Wraps & Rolls' } },
+    update: { display_order: 2 }, create: { vendor_id: vpGreenBites.id, name: 'Wraps & Rolls', display_order: 2 },
+  });
+
+  // ── MenuItems ────────────────────────────────────────────────────
+  const itemBiryani = await prisma.menuItem.upsert({
+    where: { id: 'seed-item-biryani' },
+    update: { name: 'Chicken Biryani', base_price: new Prisma.Decimal('120.00'), food_type: FoodType.NON_VEG, description: 'Hyderabadi style dum biryani with raita', attributes: { calories_kcal: 580, protein_g: 32, spice_level: 2, is_healthy: false }, is_available: true, display_order: 1 },
+    create: { id: 'seed-item-biryani', vendor_id: vpInfosys.id, category_id: catMain.id, name: 'Chicken Biryani', base_price: new Prisma.Decimal('120.00'), food_type: FoodType.NON_VEG, description: 'Hyderabadi style dum biryani with raita', attributes: { calories_kcal: 580, protein_g: 32, spice_level: 2, is_healthy: false }, display_order: 1 },
+  });
+  const itemPaneer = await prisma.menuItem.upsert({
+    where: { id: 'seed-item-paneer' },
+    update: { name: 'Paneer Butter Masala', base_price: new Prisma.Decimal('90.00'), food_type: FoodType.VEG, description: 'Creamy tomato-based curry with soft paneer', attributes: { calories_kcal: 420, protein_g: 14, spice_level: 1, is_healthy: false }, is_available: true, display_order: 2 },
+    create: { id: 'seed-item-paneer', vendor_id: vpInfosys.id, category_id: catMain.id, name: 'Paneer Butter Masala', base_price: new Prisma.Decimal('90.00'), food_type: FoodType.VEG, description: 'Creamy tomato-based curry with soft paneer', attributes: { calories_kcal: 420, protein_g: 14, spice_level: 1, is_healthy: false }, display_order: 2 },
+  });
+  const itemDal = await prisma.menuItem.upsert({
+    where: { id: 'seed-item-dal' },
+    update: { name: 'Dal Makhani + Rice', base_price: new Prisma.Decimal('80.00'), food_type: FoodType.VEG, description: 'Slow-cooked black lentils in a rich buttery gravy with steamed rice', attributes: { calories_kcal: 520, protein_g: 18, spice_level: 1, is_healthy: true }, is_available: true, display_order: 3 },
+    create: { id: 'seed-item-dal', vendor_id: vpInfosys.id, category_id: catMain.id, name: 'Dal Makhani + Rice', base_price: new Prisma.Decimal('80.00'), food_type: FoodType.VEG, description: 'Slow-cooked black lentils in a rich buttery gravy with steamed rice', attributes: { calories_kcal: 520, protein_g: 18, spice_level: 1, is_healthy: true }, display_order: 3 },
+  });
+  await prisma.menuItem.upsert({
+    where: { id: 'seed-item-samosa' },
+    update: { name: 'Samosa (2 pcs)', base_price: new Prisma.Decimal('25.00'), food_type: FoodType.VEG, description: 'Crispy potato-filled samosas with green chutney', attributes: { calories_kcal: 180, spice_level: 1, is_healthy: false }, is_available: true, display_order: 1 },
+    create: { id: 'seed-item-samosa', vendor_id: vpInfosys.id, category_id: catSnacks.id, name: 'Samosa (2 pcs)', base_price: new Prisma.Decimal('25.00'), food_type: FoodType.VEG, description: 'Crispy potato-filled samosas with green chutney', attributes: { calories_kcal: 180, spice_level: 1, is_healthy: false }, display_order: 1 },
+  });
+  const itemPuff = await prisma.menuItem.upsert({
+    where: { id: 'seed-item-puff' },
+    update: { name: 'Veg Puff', base_price: new Prisma.Decimal('20.00'), food_type: FoodType.VEG, description: 'Flaky pastry filled with spiced mixed vegetables', attributes: { calories_kcal: 210, spice_level: 1, is_healthy: false }, is_available: false, display_order: 2 },
+    create: { id: 'seed-item-puff', vendor_id: vpInfosys.id, category_id: catSnacks.id, name: 'Veg Puff', base_price: new Prisma.Decimal('20.00'), food_type: FoodType.VEG, description: 'Flaky pastry filled with spiced mixed vegetables', attributes: { calories_kcal: 210, spice_level: 1, is_healthy: false }, is_available: false, display_order: 2 },
+  });
+  await prisma.menuItem.upsert({
+    where: { id: 'seed-item-chai' },
+    update: { name: 'Masala Chai', base_price: new Prisma.Decimal('15.00'), food_type: FoodType.VEG, description: 'Freshly brewed spiced tea with ginger and cardamom', attributes: { calories_kcal: 80, is_healthy: false }, is_available: true, display_order: 1 },
+    create: { id: 'seed-item-chai', vendor_id: vpInfosys.id, category_id: catBeverages.id, name: 'Masala Chai', base_price: new Prisma.Decimal('15.00'), food_type: FoodType.VEG, description: 'Freshly brewed spiced tea with ginger and cardamom', attributes: { calories_kcal: 80, is_healthy: false }, display_order: 1 },
+  });
+  await prisma.menuItem.upsert({
+    where: { id: 'seed-item-coldcoffee' },
+    update: { name: 'Cold Coffee', base_price: new Prisma.Decimal('40.00'), food_type: FoodType.VEG, description: 'Chilled blended coffee with milk and ice cream', attributes: { calories_kcal: 220, is_healthy: false }, is_available: true, display_order: 2 },
+    create: { id: 'seed-item-coldcoffee', vendor_id: vpInfosys.id, category_id: catBeverages.id, name: 'Cold Coffee', base_price: new Prisma.Decimal('40.00'), food_type: FoodType.VEG, description: 'Chilled blended coffee with milk and ice cream', attributes: { calories_kcal: 220, is_healthy: false }, display_order: 2 },
+  });
+  await prisma.menuItem.upsert({
+    where: { id: 'seed-item-quinoa' },
+    update: { name: 'Quinoa Veggie Bowl', base_price: new Prisma.Decimal('110.00'), food_type: FoodType.VEGAN, description: 'Protein-rich quinoa with roasted veggies, hummus and seeds', attributes: { calories_kcal: 390, protein_g: 14, is_healthy: true, spice_level: 0 }, is_available: true, display_order: 1 },
+    create: { id: 'seed-item-quinoa', vendor_id: vpGreenBites.id, category_id: catBowls.id, name: 'Quinoa Veggie Bowl', base_price: new Prisma.Decimal('110.00'), food_type: FoodType.VEGAN, description: 'Protein-rich quinoa with roasted veggies, hummus and seeds', attributes: { calories_kcal: 390, protein_g: 14, is_healthy: true, spice_level: 0 }, display_order: 1 },
+  });
+  await prisma.menuItem.upsert({
+    where: { id: 'seed-item-chicken-bowl' },
+    update: { name: 'Grilled Chicken Bowl', base_price: new Prisma.Decimal('130.00'), food_type: FoodType.NON_VEG, description: 'Grilled chicken breast with brown rice, greens and peri-peri sauce', attributes: { calories_kcal: 480, protein_g: 38, is_healthy: true, spice_level: 1 }, is_available: true, display_order: 2 },
+    create: { id: 'seed-item-chicken-bowl', vendor_id: vpGreenBites.id, category_id: catBowls.id, name: 'Grilled Chicken Bowl', base_price: new Prisma.Decimal('130.00'), food_type: FoodType.NON_VEG, description: 'Grilled chicken breast with brown rice, greens and peri-peri sauce', attributes: { calories_kcal: 480, protein_g: 38, is_healthy: true, spice_level: 1 }, display_order: 2 },
+  });
+  await prisma.menuItem.upsert({
+    where: { id: 'seed-item-paneer-wrap' },
+    update: { name: 'Paneer Tikka Wrap', base_price: new Prisma.Decimal('65.00'), food_type: FoodType.VEG, description: 'Chargrilled paneer tikka with mint chutney in a whole wheat wrap', attributes: { calories_kcal: 310, protein_g: 16, is_healthy: true, spice_level: 1 }, is_available: true, display_order: 1 },
+    create: { id: 'seed-item-paneer-wrap', vendor_id: vpGreenBites.id, category_id: catWraps.id, name: 'Paneer Tikka Wrap', base_price: new Prisma.Decimal('65.00'), food_type: FoodType.VEG, description: 'Chargrilled paneer tikka with mint chutney in a whole wheat wrap', attributes: { calories_kcal: 310, protein_g: 16, is_healthy: true, spice_level: 1 }, display_order: 1 },
+  });
+  await prisma.menuItem.upsert({
+    where: { id: 'seed-item-egg-roll' },
+    update: { name: 'Egg Bhurji Roll', base_price: new Prisma.Decimal('55.00'), food_type: FoodType.NON_VEG, description: 'Spiced scrambled eggs with onion, capsicum in a soft paratha roll', attributes: { calories_kcal: 350, protein_g: 18, is_healthy: false, spice_level: 2 }, is_available: true, display_order: 2 },
+    create: { id: 'seed-item-egg-roll', vendor_id: vpGreenBites.id, category_id: catWraps.id, name: 'Egg Bhurji Roll', base_price: new Prisma.Decimal('55.00'), food_type: FoodType.NON_VEG, description: 'Spiced scrambled eggs with onion, capsicum in a soft paratha roll', attributes: { calories_kcal: 350, protein_g: 18, is_healthy: false, spice_level: 2 }, display_order: 2 },
+  });
+
+  // ── ItemVariants ─────────────────────────────────────────────────
+  await prisma.itemVariant.upsert({ where: { id: 'seed-variant-biryani-half' }, update: { name: 'Half', price_delta: new Prisma.Decimal('-20.00') }, create: { id: 'seed-variant-biryani-half', item_id: itemBiryani.id, name: 'Half', price_delta: new Prisma.Decimal('-20.00') } });
+  await prisma.itemVariant.upsert({ where: { id: 'seed-variant-biryani-full' }, update: { name: 'Full', price_delta: new Prisma.Decimal('0.00') },   create: { id: 'seed-variant-biryani-full', item_id: itemBiryani.id, name: 'Full', price_delta: new Prisma.Decimal('0.00') } });
+  await prisma.itemVariant.upsert({ where: { id: 'seed-variant-dal-regular' }, update: { name: 'Regular', price_delta: new Prisma.Decimal('0.00') }, create: { id: 'seed-variant-dal-regular', item_id: itemDal.id, name: 'Regular', price_delta: new Prisma.Decimal('0.00') } });
+  await prisma.itemVariant.upsert({ where: { id: 'seed-variant-dal-large' },   update: { name: 'Large', price_delta: new Prisma.Decimal('20.00') },  create: { id: 'seed-variant-dal-large', item_id: itemDal.id, name: 'Large', price_delta: new Prisma.Decimal('20.00') } });
+  await prisma.itemVariant.upsert({ where: { id: 'seed-variant-paneer-half' }, update: { name: 'Half', price_delta: new Prisma.Decimal('-15.00') }, create: { id: 'seed-variant-paneer-half', item_id: itemPaneer.id, name: 'Half', price_delta: new Prisma.Decimal('-15.00') } });
+  await prisma.itemVariant.upsert({ where: { id: 'seed-variant-paneer-full' }, update: { name: 'Full', price_delta: new Prisma.Decimal('0.00') },   create: { id: 'seed-variant-paneer-full', item_id: itemPaneer.id, name: 'Full', price_delta: new Prisma.Decimal('0.00') } });
+
+  // ── ItemAddons ───────────────────────────────────────────────────
+  await prisma.itemAddon.upsert({ where: { id: 'seed-addon-biryani-raita' }, update: { name: 'Extra Raita', price: new Prisma.Decimal('15.00') }, create: { id: 'seed-addon-biryani-raita', item_id: itemBiryani.id, name: 'Extra Raita', price: new Prisma.Decimal('15.00') } });
+  await prisma.itemAddon.upsert({ where: { id: 'seed-addon-biryani-salad' }, update: { name: 'Extra Salad', price: new Prisma.Decimal('10.00') }, create: { id: 'seed-addon-biryani-salad', item_id: itemBiryani.id, name: 'Extra Salad', price: new Prisma.Decimal('10.00') } });
+  await prisma.itemAddon.upsert({ where: { id: 'seed-addon-dal-papad' },     update: { name: 'Papad',       price: new Prisma.Decimal('5.00') },  create: { id: 'seed-addon-dal-papad', item_id: itemDal.id, name: 'Papad', price: new Prisma.Decimal('5.00') } });
+
+  // ── MenuConstraints (per-tenant overrides) ───────────────────────
+  // Hide Chicken Biryani for Capgemini (non-veg policy)
+  await prisma.menuConstraint.upsert({
+    where: { tenant_id_vendor_id_item_id: { tenant_id: capgemini.id, vendor_id: vpInfosys.id, item_id: itemBiryani.id } },
+    update: { is_visible: false, force_oos: false },
+    create: { tenant_id: capgemini.id, vendor_id: vpInfosys.id, item_id: itemBiryani.id, is_visible: false, force_oos: false, created_by: superAdmin!.id },
+  });
+  // Force Veg Puff OOS for NovaNest
+  await prisma.menuConstraint.upsert({
+    where: { tenant_id_vendor_id_item_id: { tenant_id: novanest.id, vendor_id: vpInfosys.id, item_id: itemPuff.id } },
+    update: { is_visible: true, force_oos: true },
+    create: { tenant_id: novanest.id, vendor_id: vpInfosys.id, item_id: itemPuff.id, is_visible: true, force_oos: true, created_by: opsAdmin!.id },
+  });
+
+  // ── Promotions ───────────────────────────────────────────────────
+  await prisma.promotion.upsert({
+    where: { id: 'seed-promo-infosys-lunch' },
+    update: { title: 'Lunch Special — 15% Off All Mains', is_active: true },
+    create: {
+      id: 'seed-promo-infosys-lunch',
+      tenant_id: infosys.id,
+      site_id: null,
+      title: 'Lunch Special — 15% Off All Mains',
+      image_url: 'https://placehold.co/800x300/FF6B35/white?text=Lunch+Special',
+      cta_text: 'Order Now',
+      target_type: PromotionTargetType.VENDOR,
+      is_active: true,
+      start_at: new Date('2026-01-01'),
+      end_at: new Date('2026-12-31'),
+      display_order: 1,
+      created_by: superAdmin!.id,
+    },
+  });
+
+  await prisma.promotion.upsert({
+    where: { id: 'seed-promo-cap-greenbites' },
+    update: { title: 'New Vendor Alert! Green Bites is here', is_active: true },
+    create: {
+      id: 'seed-promo-cap-greenbites',
+      tenant_id: capgemini.id,
+      site_id: capgeminiB2.id,
+      title: 'New Vendor Alert! Green Bites is here',
+      image_url: 'https://placehold.co/800x300/27AE60/white?text=Green+Bites+is+Here',
+      cta_text: 'Explore Menu',
+      target_type: PromotionTargetType.VENDOR,
+      target_id: vpGreenBites.id,
+      is_active: true,
+      start_at: new Date('2026-04-01'),
+      end_at: new Date('2026-12-31'),
+      display_order: 1,
+      created_by: superAdmin!.id,
+    },
+  });
+
+  // ── VendorRatings (DB trigger auto-updates avg_rating) ───────────
+  const infosysEmp = usersByPhone.get('+919999900004')!;
+  const wiproEmp   = usersByPhone.get('+919999900007')!;
+
+  await prisma.vendorRating.upsert({
+    where: { user_id_order_id: { user_id: infosysEmp.id, order_id: 'seed-order-001' } },
+    update: { rating: 4, review: 'Great food and fast service. Biryani was excellent!', is_hidden: false },
+    create: { user_id: infosysEmp.id, vendor_id: vpInfosys.id, order_id: 'seed-order-001', rating: 4, review: 'Great food and fast service. Biryani was excellent!' },
+  });
+  await prisma.vendorRating.upsert({
+    where: { user_id_order_id: { user_id: emp002Infosys.id, order_id: 'seed-order-002' } },
+    update: { rating: 3, review: 'Average. Could use more variety.', is_hidden: false },
+    create: { user_id: emp002Infosys.id, vendor_id: vpInfosys.id, order_id: 'seed-order-002', rating: 3, review: 'Average. Could use more variety.' },
+  });
+  await prisma.vendorRating.upsert({
+    where: { user_id_order_id: { user_id: wiproEmp.id, order_id: 'seed-order-003' } },
+    update: { rating: 5, review: 'Absolutely loved the Quinoa Bowl. Very healthy!', is_hidden: false },
+    create: { user_id: wiproEmp.id, vendor_id: vpGreenBites.id, order_id: 'seed-order-003', rating: 5, review: 'Absolutely loved the Quinoa Bowl. Very healthy!' },
+  });
+  await prisma.vendorRating.upsert({
+    where: { user_id_order_id: { user_id: emp001Capgemini.id, order_id: 'seed-order-004' } },
+    update: { rating: 5, review: 'Paneer Tikka Wrap is amazing. My go-to lunch!', is_hidden: false },
+    create: { user_id: emp001Capgemini.id, vendor_id: vpGreenBites.id, order_id: 'seed-order-004', rating: 5, review: 'Paneer Tikka Wrap is amazing. My go-to lunch!' },
+  });
+
+  // ── UserFavourites ───────────────────────────────────────────────
+  await prisma.userFavourite.upsert({ where: { user_id_vendor_id: { user_id: infosysEmp.id,    vendor_id: vpInfosys.id    } }, update: {}, create: { user_id: infosysEmp.id,    vendor_id: vpInfosys.id    } });
+  await prisma.userFavourite.upsert({ where: { user_id_vendor_id: { user_id: infosysEmp.id,    vendor_id: vpGreenBites.id } }, update: {}, create: { user_id: infosysEmp.id,    vendor_id: vpGreenBites.id } });
+  await prisma.userFavourite.upsert({ where: { user_id_vendor_id: { user_id: emp002Infosys.id, vendor_id: vpGreenBites.id } }, update: {}, create: { user_id: emp002Infosys.id, vendor_id: vpGreenBites.id } });
+  await prisma.userFavourite.upsert({ where: { user_id_vendor_id: { user_id: emp001Capgemini.id, vendor_id: vpGreenBites.id } }, update: {}, create: { user_id: emp001Capgemini.id, vendor_id: vpGreenBites.id } });
+
+  // ── Set default_site_id for emp002 (user who already knows their floor) ──
+  await prisma.user.update({
+    where: { id: emp002Infosys.id },
+    data: { default_site_id: infosysEC_A.id, default_vendor_id: vpInfosys.id },
   });
 
   console.log('Seed complete: tenants, settings, users, profiles, roster, RBAC, audit logs, sessions.');

@@ -31,17 +31,8 @@ class VendorProfileScreen extends ConsumerWidget {
         .take(2)
         .map((p) => p[0].toUpperCase())
         .join();
-    final operatingHours = profile?.operatingHours;
-    final openTime = operatingHours?['open_time'] as String?;
-    final closeTime = operatingHours?['close_time'] as String?;
-    final daysOfWeekRaw = operatingHours?['days_of_week'];
-    final daysOfWeek = daysOfWeekRaw is List
-        ? daysOfWeekRaw.map((day) => day.toString()).where((day) => day.isNotEmpty).toList()
-        : <String>[];
-    final hasOperatingHours = (openTime?.isNotEmpty ?? false) && (closeTime?.isNotEmpty ?? false);
-    final operatingHoursDisplay = hasOperatingHours
-        ? '$openTime - $closeTime${daysOfWeek.isNotEmpty ? ' (${daysOfWeek.join(', ')})' : ''}'
-        : 'Not configured';
+    final hasOperatingHours = false;
+    final operatingHoursDisplay = 'Configured in vendor hours';
 
     return Scaffold(
       backgroundColor: AppColors.neutral,
