@@ -1,13 +1,8 @@
 import { IsUUID, IsInt, Min, Max, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class CreateRatingDto {
-    @IsOptional()
     @IsUUID()
-    vendor_profile_id?: string;
-
-    @IsOptional()
-    @IsUUID()
-    vendor_id?: string;
+    vendor_profile_id: string;
 
     @IsInt()
     @Min(1)

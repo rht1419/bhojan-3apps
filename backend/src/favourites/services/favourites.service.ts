@@ -67,7 +67,7 @@ export class FavouritesService {
     // ── EP-59: Add vendor to favourites ───────────────────────────────────────
 
     async addFavourite(userId: string, dto: CreateFavouriteDto) {
-        const vendorProfileId = dto.vendor_profile_id ?? dto.vendor_id;
+        const vendorProfileId = dto.vendor_profile_id;
         if (!vendorProfileId) {
             throw new BadRequestException({
                 code: 'VALIDATION_ERROR',

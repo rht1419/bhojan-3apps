@@ -24,7 +24,7 @@ export class RatingsService {
     // ── EP-68: Submit rating (upsert) ─────────────────────────────────────────
 
     async submitRating(userId: string, orderId: string, dto: CreateRatingDto) {
-        const vendorProfileId = dto.vendor_profile_id ?? dto.vendor_id;
+        const vendorProfileId = dto.vendor_profile_id;
         if (!vendorProfileId) {
             throw new BadRequestException({
                 code: 'VALIDATION_ERROR',
@@ -71,7 +71,7 @@ export class RatingsService {
     // ── EP-69: Edit an existing rating ────────────────────────────────────────
 
     async editRating(userId: string, orderId: string, dto: CreateRatingDto) {
-        const incomingVendorId = dto.vendor_profile_id ?? dto.vendor_id;
+        const incomingVendorId = dto.vendor_profile_id;
         const existing = await this.prisma.vendorRating.findUnique({
             where: {
                 user_id_order_id: {
