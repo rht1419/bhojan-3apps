@@ -1,0 +1,601 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  FoodType,
+  PromotionEventType,
+  Role,
+  SubsidyType,
+} from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { RedisService } from '../../redis/redis.service.js';
+
+type VendorFilters = {
+  food_type?: FoodType;
+  is_open?: boolean;
+  sort_by?: 'rating' | 'display_order';
+  page?: number;
+};
+
+@Injectable()
+export class DiscoveryService {
+  constructor(
+    private prisma: PrismaService,
+    private redis: RedisService,
+  ) {}
+
+  private dec(value: unknown): number | null {
+    if (value === null || value === undefined) return null;
+    return Number(value);
+  }
+
+  private async getTenantSettings(tenantId: string) {
+    const settings = await this.prisma.tenantSettings.findUnique({
+      where: { tenant_id: tenantId },
+      select: {
+        subsidy_per_meal: true,
+        subsidy_type: true,
+        is_discovery_enabled: true,
+      },
+    });
+    return {
+      subsidyAmount: this.dec(settings?.subsidy_per_meal) ?? 0,
+      subsidyType: settings?.subsidy_type ?? SubsidyType.FLAT,
+      discoveryEnabled: settings?.is_discovery_enabled ?? true,
+    };
+  }
+
+  private mapVendorRow(
+    mapping: {
+      is_featured: boolean;
+      display_order: number;
+      vendor: {
+        id: string;
+        business_name: string;
+        cuisine: string | null;
+        logo_url: string | null;
+        banner_url: string | null;
+        is_open: boolean;
+        avg_rating: unknown;
+        rating_count: number;
+        accepts_orders: boolean;
+      };
+    },
+    subsidyAmount: number,
+    subsidyType: SubsidyType,
+  ) {
+    return {
+      vendor_profile_id: mapping.vendor.id,
+      business_name: mapping.vendor.business_name,
+      cuisine: mapping.vendor.cuisine,
+      logo_url: mapping.vendor.logo_url,
+      banner_url: mapping.vendor.banner_url,
+      is_open: mapping.vendor.is_open,
+      avg_rating: this.dec(mapping.vendor.avg_rating),
+      rating_count: mapping.vendor.rating_count,
+      is_featured: mapping.is_featured,
+      display_order: mapping.display_order,
+      subsidy_per_meal: subsidyAmount,
+      subsidy_type: subsidyType,
+      accepts_orders: mapping.vendor.accepts_orders,
+    };
+  }
+
+  async getDefaultTenant(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { default_tenant_id: true },
+    });
+    return { default_tenant_id: user?.default_tenant_id ?? null };
+  }
+
+  async getVendors(tenantId: string, siteId: string, filters: VendorFilters) {
+    const [tenant, site] = await Promise.all([
+      this.prisma.tenant.findFirst({
+        where: { id: tenantId, is_active: true },
+        select: { id: true },
+      }),
+      this.prisma.tenantSite.findFirst({
+        where: { id: siteId, tenant_id: tenantId, is_active: true },
+        select: { id: true },
+      }),
+    ]);
+    if (!tenant)
+      throw new NotFoundException({
+        code: 'TENANT_NOT_FOUND',
+        message: 'Tenant not found.',
+      });
+    if (!site)
+      throw new NotFoundException({
+        code: 'SITE_NOT_FOUND',
+        message: 'Site not found.',
+      });
+
+    const settings = await this.getTenantSettings(tenantId);
+    if (!settings.discoveryEnabled) {
+      return { data: [], total: 0, page: filters.page ?? 1 };
+    }
+
+    const cacheKey = `site_vendors:${siteId}`;
+    const cached = await this.redis.get(cacheKey);
+    if (
+      cached &&
+      !filters.food_type &&
+      filters.is_open === undefined &&
+      !filters.sort_by
+    ) {
+      return JSON.parse(cached) as Record<string, unknown>;
+    }
+
+    const mappings = await this.prisma.tenantVendorMapping.findMany({
+      where: {
+        tenant_id: tenantId,
+        site_id: siteId,
+        is_visible: true,
+        ...(filters.is_open !== undefined && {
+          vendor: { is_open: filters.is_open },
+        }),
+      },
+      select: {
+        is_featured: true,
+        display_order: true,
+        vendor: {
+          select: {
+            id: true,
+            business_name: true,
+            cuisine: true,
+            logo_url: true,
+            banner_url: true,
+            is_open: true,
+            avg_rating: true,
+            rating_count: true,
+            accepts_orders: true,
+            menu_items: filters.food_type
+              ? {
+                  where: {
+                    is_active: true,
+                    food_type: filters.food_type,
+                  },
+                  select: { id: true },
+                  take: 1,
+                }
+              : false,
+          },
+        },
+      },
+      orderBy: [{ is_featured: 'desc' }, { display_order: 'asc' }],
+    });
+
+    const filtered = mappings.filter((m) => {
+      if (!filters.food_type) return true;
+      return (
+        Array.isArray(m.vendor.menu_items) && m.vendor.menu_items.length > 0
+      );
+    });
+
+    const data = filtered
+      .map((m) =>
+        this.mapVendorRow(m, settings.subsidyAmount, settings.subsidyType),
+      )
+      .sort((a, b) => {
+        if (a.is_open !== b.is_open) return a.is_open ? -1 : 1;
+        if (a.is_featured !== b.is_featured) return a.is_featured ? -1 : 1;
+        if (filters.sort_by === 'rating')
+          return (b.avg_rating ?? 0) - (a.avg_rating ?? 0);
+        return a.display_order - b.display_order;
+      });
+
+    const response = { data, total: data.length, page: filters.page ?? 1 };
+    if (
+      !filters.food_type &&
+      filters.is_open === undefined &&
+      !filters.sort_by
+    ) {
+      await this.redis.set(
+        cacheKey,
+        JSON.stringify(response),
+        Number(process.env.REDIS_VENDOR_LIST_TTL ?? 120),
+      );
+    }
+    return response;
+  }
+
+  async getSiteVendors(
+    tenantId: string,
+    siteId: string,
+    role: Role,
+    filters: VendorFilters,
+  ) {
+    const site = await this.prisma.tenantSite.findFirst({
+      where: { id: siteId, tenant_id: tenantId, is_active: true },
+      select: { id: true, name: true, city: true },
+    });
+    if (!site)
+      throw new NotFoundException({
+        code: 'SITE_NOT_FOUND',
+        message: 'Site not found.',
+      });
+
+    const result = await this.getVendors(tenantId, siteId, filters);
+    const vendors = (result.data as Array<Record<string, unknown>>).map((v) => {
+      if (role === Role.GUEST) {
+        return {
+          ...v,
+          subsidy_badge: { applicable: false, amount: 0, label: null },
+        };
+      }
+
+      const amount = Number(v.subsidy_per_meal ?? 0);
+      return {
+        ...v,
+        subsidy_badge: {
+          applicable: amount > 0,
+          amount,
+          label: amount > 0 ? `₹${amount} subsidy` : null,
+        },
+      };
+    });
+
+    return { data: { site, vendors } };
+  }
+
+  async getMenu(vendorId: string, tenantId: string) {
+    const cacheKey = `menu:${vendorId}:${tenantId}`;
+    const cached = await this.redis.get(cacheKey);
+    if (cached) return JSON.parse(cached) as unknown;
+
+    const categories = await this.prisma.menuCategory.findMany({
+      where: { vendor_id: vendorId, is_active: true },
+      select: {
+        id: true,
+        name: true,
+        display_order: true,
+        items: {
+          where: { is_active: true },
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            base_price: true,
+            food_type: true,
+            image_url: true,
+            is_available: true,
+            attributes: true,
+            variants: {
+              where: { is_active: true },
+              select: { id: true, name: true, price_delta: true },
+            },
+            addons: {
+              where: { is_active: true },
+              select: { id: true, name: true, price: true, is_required: true },
+            },
+          },
+          orderBy: { display_order: 'asc' },
+        },
+      },
+      orderBy: { display_order: 'asc' },
+    });
+
+    const constraints = await this.prisma.menuConstraint.findMany({
+      where: { tenant_id: tenantId, vendor_id: vendorId },
+      select: {
+        item_id: true,
+        is_visible: true,
+        force_oos: true,
+        max_qty_per_item: true,
+      },
+    });
+    const constraintMap = new Map(constraints.map((c) => [c.item_id, c]));
+
+    const data = categories.map((cat) => ({
+      category_name: cat.name,
+      display_order: cat.display_order,
+      items: cat.items
+        .map((item) => {
+          const c = constraintMap.get(item.id);
+          if (c && !c.is_visible) return null;
+          return {
+            ...item,
+            base_price: this.dec(item.base_price),
+            is_available: c?.force_oos ? false : item.is_available,
+            variants: item.variants.map((v) => ({
+              ...v,
+              price_delta: this.dec(v.price_delta),
+            })),
+            addons: item.addons.map((a) => ({
+              ...a,
+              price: this.dec(a.price),
+            })),
+            max_qty_per_item: c?.max_qty_per_item ?? null,
+          };
+        })
+        .filter(Boolean),
+    }));
+
+    await this.redis.set(
+      cacheKey,
+      JSON.stringify(data),
+      Number(process.env.REDIS_MENU_TTL ?? 300),
+    );
+    return data;
+  }
+
+  async getItem(itemId: string) {
+    const item = await this.prisma.menuItem.findFirst({
+      where: { id: itemId, is_active: true },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        base_price: true,
+        food_type: true,
+        image_url: true,
+        is_available: true,
+        attributes: true,
+        variants: {
+          where: { is_active: true },
+          select: { id: true, name: true, price_delta: true },
+        },
+        addons: {
+          where: { is_active: true },
+          select: { id: true, name: true, price: true, is_required: true },
+        },
+      },
+    });
+    if (!item)
+      throw new NotFoundException({
+        code: 'MENU_ITEM_NOT_FOUND',
+        message: 'Menu item not found.',
+      });
+
+    return {
+      ...item,
+      base_price: this.dec(item.base_price),
+      variants: item.variants.map((v) => ({
+        ...v,
+        price_delta: this.dec(v.price_delta),
+      })),
+      addons: item.addons.map((a) => ({ ...a, price: this.dec(a.price) })),
+    };
+  }
+
+  async search(
+    tenantId: string,
+    query: string,
+    opts: {
+      site_id?: string;
+      category_id?: string;
+      min_rating?: number;
+      veg_only?: boolean;
+      is_open?: boolean;
+      sort_by?: 'price_asc' | 'price_desc' | 'low_calorie' | 'high_protein';
+      page?: number;
+    },
+  ) {
+    if (!query?.trim())
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'q is required.',
+      });
+    const q = query.trim();
+    const cacheKey = `search:${tenantId}:${opts.site_id ?? 'all'}:${q.toLowerCase()}`;
+    const cached = await this.redis.get(cacheKey);
+    if (
+      cached &&
+      !opts.category_id &&
+      !opts.min_rating &&
+      !opts.veg_only &&
+      opts.is_open === undefined &&
+      !opts.sort_by
+    ) {
+      return JSON.parse(cached) as unknown;
+    }
+
+    const mapWhere = {
+      tenant_id: tenantId,
+      is_visible: true,
+      ...(opts.site_id && { site_id: opts.site_id }),
+      ...(opts.is_open !== undefined && { vendor: { is_open: opts.is_open } }),
+      ...(opts.min_rating !== undefined && {
+        vendor: { avg_rating: { gte: opts.min_rating } },
+      }),
+    };
+
+    const vendorMappings = await this.prisma.tenantVendorMapping.findMany({
+      where: mapWhere,
+      select: {
+        vendor: {
+          select: {
+            id: true,
+            business_name: true,
+            cuisine: true,
+            avg_rating: true,
+            is_open: true,
+          },
+        },
+      },
+      take: 100,
+    });
+
+    const vendors = vendorMappings
+      .map((m) => m.vendor)
+      .filter((v) => v.business_name.toLowerCase().includes(q.toLowerCase()))
+      .map((v) => ({
+        id: v.id,
+        business_name: v.business_name,
+        cuisine: v.cuisine,
+        avg_rating: this.dec(v.avg_rating),
+        is_open: v.is_open,
+      }));
+
+    const items = await this.prisma.menuItem.findMany({
+      where: {
+        is_active: true,
+        name: { contains: q, mode: 'insensitive' },
+        ...(opts.veg_only && { food_type: FoodType.VEG }),
+        ...(opts.category_id && { category_id: opts.category_id }),
+        vendor_profile: {
+          tenant_mappings: {
+            some: {
+              tenant_id: tenantId,
+              is_visible: true,
+              ...(opts.site_id && { site_id: opts.site_id }),
+            },
+          },
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        base_price: true,
+        food_type: true,
+        attributes: true,
+        vendor_profile: { select: { id: true, business_name: true } },
+      },
+      take: 50,
+    });
+
+    const normalizedItems = items.map((i) => ({
+      id: i.id,
+      name: i.name,
+      base_price: this.dec(i.base_price),
+      vendor_profile_id: i.vendor_profile.id,
+      vendor_name: i.vendor_profile.business_name,
+      food_type: i.food_type,
+      attributes: i.attributes,
+    }));
+
+    if (opts.sort_by) {
+      normalizedItems.sort((a, b) => {
+        const caloriesA = Number(
+          (a.attributes as Record<string, unknown> | null)?.calories_kcal ?? 0,
+        );
+        const caloriesB = Number(
+          (b.attributes as Record<string, unknown> | null)?.calories_kcal ?? 0,
+        );
+        const proteinA = Number(
+          (a.attributes as Record<string, unknown> | null)?.protein_g ?? 0,
+        );
+        const proteinB = Number(
+          (b.attributes as Record<string, unknown> | null)?.protein_g ?? 0,
+        );
+
+        if (opts.sort_by === 'price_asc')
+          return (a.base_price ?? 0) - (b.base_price ?? 0);
+        if (opts.sort_by === 'price_desc')
+          return (b.base_price ?? 0) - (a.base_price ?? 0);
+        if (opts.sort_by === 'low_calorie') return caloriesA - caloriesB;
+        if (opts.sort_by === 'high_protein') return proteinB - proteinA;
+        return 0;
+      });
+    }
+
+    const response = {
+      vendors,
+      items: normalizedItems,
+      total_vendors: vendors.length,
+      total_items: normalizedItems.length,
+    };
+
+    if (
+      !opts.category_id &&
+      !opts.min_rating &&
+      !opts.veg_only &&
+      opts.is_open === undefined &&
+      !opts.sort_by
+    ) {
+      await this.redis.set(
+        cacheKey,
+        JSON.stringify(response),
+        Number(process.env.REDIS_SEARCH_TTL ?? 60),
+      );
+    }
+    return response;
+  }
+
+  async getRecentVendors(userId: string, tenantId: string, limit = 5) {
+    const recent = await this.prisma.vendorRating.findMany({
+      where: {
+        user_id: userId,
+        vendor: {
+          tenant_mappings: {
+            some: { tenant_id: tenantId, is_visible: true },
+          },
+        },
+      },
+      select: {
+        vendor_id: true,
+        created_at: true,
+        vendor: {
+          select: { business_name: true, logo_url: true, is_open: true },
+        },
+      },
+      orderBy: { created_at: 'desc' },
+      take: 100,
+    });
+
+    const dedup = new Map<string, (typeof recent)[number]>();
+    for (const row of recent) {
+      if (!dedup.has(row.vendor_id)) dedup.set(row.vendor_id, row);
+      if (dedup.size >= limit) break;
+    }
+
+    return Array.from(dedup.values()).map((row) => ({
+      vendor_profile_id: row.vendor_id,
+      business_name: row.vendor.business_name,
+      logo_url: row.vendor.logo_url,
+      last_ordered_at: row.created_at,
+      is_open: row.vendor.is_open,
+    }));
+  }
+
+  async getPromotions(tenantId: string, siteId?: string) {
+    const cacheKey = `discovery_promotions:${tenantId}:${siteId ?? 'all'}`;
+    const cached = await this.redis.get(cacheKey);
+    if (cached) return JSON.parse(cached) as unknown;
+
+    const rows = await this.prisma.promotion.findMany({
+      where: {
+        tenant_id: tenantId,
+        ...(siteId ? { site_id: siteId } : {}),
+        is_active: true,
+        start_at: { lte: new Date() },
+        end_at: { gte: new Date() },
+      },
+      select: {
+        id: true,
+        title: true,
+        image_url: true,
+        cta_text: true,
+        target_type: true,
+        target_id: true,
+      },
+      orderBy: { display_order: 'asc' },
+    });
+    await this.redis.set(cacheKey, JSON.stringify(rows), 60);
+    return rows;
+  }
+
+  async trackPromotionClick(promotionId: string, userId: string) {
+    const promotion = await this.prisma.promotion.findUnique({
+      where: { id: promotionId },
+      select: { id: true },
+    });
+    if (!promotion)
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Promotion not found.',
+      });
+
+    await this.prisma.promotionEvent.create({
+      data: {
+        promotion_id: promotionId,
+        user_id: userId,
+        event_type: PromotionEventType.CLICK,
+      },
+    });
+    return { success: true };
+  }
+}

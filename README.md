@@ -187,6 +187,20 @@ Fix:
 
 - Use valid roster data (seeded/admin-uploaded), or seed DB first.
 
+### Error: `EMPLOYEE_TENANT_LOCKED` (403)
+
+Cause:
+
+- An employee account tried to call `PATCH /auth/profile/default-tenant` or
+  `PATCH /auth/profile/default-location` with a `tenant_id` different from their
+  roster-assigned company.
+
+Fix:
+
+- Employees are bound to one company at signup. The `tenant_id` in the request body
+  must match the employee's JWT `tenant_id`.
+- Guests and regular users are not affected by this rule.
+
 ### OTP verify gives `VALIDATION_ERROR`
 
 Fix:
@@ -210,7 +224,8 @@ Backend:
 ```bash
 cd backend
 npm run build
-npm run test
+npm run test          # Jest unit / integration tests
+npm run test:pw       # Playwright E2E tests (server must be running first)
 npx prisma studio
 ```
 

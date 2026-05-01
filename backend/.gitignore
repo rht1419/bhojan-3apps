@@ -7,3 +7,5 @@ gcs-service-account.json
 coverage
 server.log
 *.log
+playwright-report
+tests/.test-state.json

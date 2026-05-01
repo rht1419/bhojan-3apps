@@ -1,8 +1,27 @@
-import { Controller, Post, Get, Body, Query, UseGuards, HttpCode, HttpStatus, Param, ParseUUIDPipe, ParseEnumPipe, BadRequestException } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Patch,
+  Delete,
+  Body,
+  Query,
+  UseGuards,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  ParseEnumPipe,
+  BadRequestException,
+} from '@nestjs/common';
 import { AdminVendorService } from '../services/admin-vendor.service.js';
 import { CreateVendorDto } from '../dto/create-vendor.dto.js';
 import { CompleteVendorDto } from '../dto/complete-vendor.dto.js';
 import { VendorStatusDto } from '../dto/vendor-status.dto.js';
+import {
+  CreateTenantVendorMappingDto,
+  UpdateTenantVendorMappingDto,
+} from '../dto/tenant-vendor-mapping.dto.js';
 import { JwtAuthGuard } from '../../auth/guards/jwt.guard.js';
 import { RolesGuard } from '../../auth/guards/roles.guard.js';
 import { Roles } from '../../auth/decorators/roles.decorator.js';
@@ -16,7 +35,12 @@ export class AdminVendorController {
   constructor(private adminVendor: AdminVendorService) {}
 
   private static readonly vendorStatusPipe = new ParseEnumPipe(
-    { all: 'all', active: 'active', pending: 'pending', suspended: 'suspended' } as const,
+    {
+      all: 'all',
+      active: 'active',
+      pending: 'pending',
+      suspended: 'suspended',
+    } as const,
     { optional: true },
   );
 
@@ -29,6 +53,56 @@ export class AdminVendorController {
     status?: 'all' | 'active' | 'pending' | 'suspended',
   ) {
     return this.adminVendor.listVendors(status);
+  }
+
+  // EP-72
+  @Get('tenants/:id/vendors')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  getTenantVendors(@Param('id', ParseUUIDPipe) tenantId: string) {
+    return this.adminVendor.getTenantVendors(tenantId);
+  }
+
+  // EP-73
+  @Get('tenants/:id/vendors/unassigned')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  getUnassignedVendors(@Param('id', ParseUUIDPipe) tenantId: string) {
+    return this.adminVendor.getUnassignedVendors(tenantId);
+  }
+
+  // EP-74
+  @Post('tenant-vendor-mapping')
+  @HttpCode(HttpStatus.CREATED)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  createTenantVendorMapping(
+    @Body() dto: CreateTenantVendorMappingDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.adminVendor.createTenantVendorMapping(dto, user.sub);
+  }
+
+  // EP-75 + EP-83
+  @Patch('tenant-vendor-mapping/:id')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  updateTenantVendorMapping(
+    @Param('id', ParseUUIDPipe) mappingId: string,
+    @Body() dto: UpdateTenantVendorMappingDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.adminVendor.updateTenantVendorMapping(mappingId, dto, user.sub);
+  }
+
+  // EP-76
+  @Delete('tenant-vendor-mapping/:id')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  deleteTenantVendorMapping(
+    @Param('id', ParseUUIDPipe) mappingId: string,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.adminVendor.deleteTenantVendorMapping(mappingId, user.sub);
   }
 
   // EP-27
@@ -82,9 +156,12 @@ export class AdminVendorController {
     @CurrentUser() user: JwtPayload,
   ) {
     if (action !== 'VERIFY' && action !== 'REJECT') {
-      throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'action must be VERIFY or REJECT.' });
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'action must be VERIFY or REJECT.',
+      });
     }
-    return this.adminVendor.verifyDocument(docId, user.sub, action as 'VERIFY' | 'REJECT');
+    return this.adminVendor.verifyDocument(docId, user.sub, action);
   }
 
   // EP-29
@@ -97,5 +174,17 @@ export class AdminVendorController {
     @CurrentUser() user: JwtPayload,
   ) {
     return this.adminVendor.reactivateVendor(vendorId, dto.reason, user.sub);
+  }
+
+  // EP-84 (platform-wide hide/unhide)
+  @Patch('vendors/:id')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  setVendorActive(
+    @Param('id', ParseUUIDPipe) vendorId: string,
+    @Body('is_active') isActive: boolean,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.adminVendor.setVendorActive(vendorId, isActive, user.sub);
   }
 }

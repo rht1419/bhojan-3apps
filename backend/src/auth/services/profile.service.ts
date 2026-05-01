@@ -1,4 +1,11 @@
-import { Injectable, NotFoundException, BadRequestException, Logger, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+  Logger,
+  ConflictException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../../audit/services/audit.service.js';
@@ -14,6 +21,19 @@ export class ProfileService {
     private audit: AuditService,
     private config: ConfigService,
   ) {}
+
+  private assertEmployeeTenantAllowed(
+    isEmployee: boolean,
+    userTenantId: string | null,
+    requestedTenantId: string,
+  ): void {
+    if (isEmployee && userTenantId !== requestedTenantId) {
+      throw new ForbiddenException({
+        code: 'EMPLOYEE_TENANT_LOCKED',
+        message: 'Employees cannot change their tenant.',
+      });
+    }
+  }
 
   // ── EP-07: Update Profile ──────────────────────────────────────────────────
 
@@ -47,7 +67,9 @@ export class ProfileService {
           ...(dto.department !== undefined && { department: dto.department }),
           ...(dto.floor !== undefined && { floor: dto.floor }),
           ...(dto.building !== undefined && { building: dto.building }),
-          ...(dto.preferences !== undefined && { preferences: dto.preferences as Prisma.InputJsonValue }),
+          ...(dto.preferences !== undefined && {
+            preferences: dto.preferences as Prisma.InputJsonValue,
+          }),
         },
         create: {
           user_id: userId,
@@ -55,11 +77,17 @@ export class ProfileService {
           department: dto.department,
           floor: dto.floor,
           building: dto.building,
-          ...(dto.preferences !== undefined && { preferences: dto.preferences as Prisma.InputJsonValue }),
+          ...(dto.preferences !== undefined && {
+            preferences: dto.preferences as Prisma.InputJsonValue,
+          }),
         },
         select: {
-          full_name: true, avatar_url: true, department: true,
-          floor: true, building: true, preferences: true,
+          full_name: true,
+          avatar_url: true,
+          department: true,
+          floor: true,
+          building: true,
+          preferences: true,
         },
       }),
       dto.full_name
@@ -71,14 +99,18 @@ export class ProfileService {
             },
           })
         : normalizedEmail
-        ? this.prisma.user.update({
-            where: { id: userId },
-            data: { email: normalizedEmail },
-          })
-        : Promise.resolve(),
+          ? this.prisma.user.update({
+              where: { id: userId },
+              data: { email: normalizedEmail },
+            })
+          : Promise.resolve(),
     ]);
 
-    await this.audit.log({ userId, action: AuditAction.PROFILE_UPDATED, module: AuditModule.AUTH });
+    await this.audit.log({
+      userId,
+      action: AuditAction.PROFILE_UPDATED,
+      module: AuditModule.AUTH,
+    });
 
     return { profile };
   }
@@ -87,7 +119,9 @@ export class ProfileService {
 
   async uploadAvatar(file: Express.Multer.File, userId: string) {
     const supabaseUrl = this.config.getOrThrow<string>('SUPABASE_URL');
-    const serviceKey = this.config.getOrThrow<string>('SUPABASE_SERVICE_ROLE_KEY');
+    const serviceKey = this.config.getOrThrow<string>(
+      'SUPABASE_SERVICE_ROLE_KEY',
+    );
 
     const ext = file.mimetype === 'image/png' ? 'png' : 'jpg';
     const path = `${userId}.${ext}`;
@@ -96,7 +130,7 @@ export class ProfileService {
     const response = await fetch(uploadUrl, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${serviceKey}`,
+        Authorization: `Bearer ${serviceKey}`,
         'Content-Type': file.mimetype,
         'x-upsert': 'true',
       },
@@ -105,8 +139,13 @@ export class ProfileService {
 
     if (!response.ok) {
       const body = await response.text();
-      this.logger.error(`Supabase Storage upload failed: ${response.status} ${body}`);
-      throw new BadRequestException({ code: 'UPLOAD_FAILED', message: 'Avatar upload failed.' });
+      this.logger.error(
+        `Supabase Storage upload failed: ${response.status} ${body}`,
+      );
+      throw new BadRequestException({
+        code: 'UPLOAD_FAILED',
+        message: 'Avatar upload failed.',
+      });
     }
 
     const avatarUrl = `${supabaseUrl}/storage/v1/object/public/avatars/${path}`;
@@ -117,8 +156,134 @@ export class ProfileService {
       create: { user_id: userId, full_name: '', avatar_url: avatarUrl },
     });
 
-    await this.audit.log({ userId, action: AuditAction.PROFILE_UPDATED, module: AuditModule.AUTH, metadata: { field: 'avatar_url' } });
+    await this.audit.log({
+      userId,
+      action: AuditAction.PROFILE_UPDATED,
+      module: AuditModule.AUTH,
+      metadata: { field: 'avatar_url' },
+    });
 
     return { avatar_url: avatarUrl };
+  }
+
+  // ── EP-95: Set Default Tenant ───────────────────────────────────────────────
+  async setDefaultTenant(
+    userId: string,
+    tenantId: string,
+    isEmployee: boolean,
+    userTenantId: string | null,
+  ) {
+    this.assertEmployeeTenantAllowed(isEmployee, userTenantId, tenantId);
+
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { id: tenantId, is_active: true },
+      select: { id: true },
+    });
+    if (!tenant) {
+      throw new NotFoundException({
+        code: 'TENANT_NOT_FOUND',
+        message: 'Tenant not found.',
+      });
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: { default_tenant_id: tenantId },
+      select: { default_tenant_id: true },
+    });
+
+    await this.audit.log({
+      userId,
+      tenantId,
+      action: AuditAction.DEFAULT_TENANT_SET,
+      module: AuditModule.DISCOVERY,
+    });
+
+    return { success: true, default_tenant_id: updated.default_tenant_id };
+  }
+
+  // ── EP-98: Set Default Location ─────────────────────────────────────────────
+  async setDefaultLocation(
+    userId: string,
+    dto: { tenant_id: string; site_id: string; vendor_profile_id?: string },
+    isEmployee: boolean,
+    userTenantId: string | null,
+  ) {
+    this.assertEmployeeTenantAllowed(isEmployee, userTenantId, dto.tenant_id);
+
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { id: dto.tenant_id, is_active: true },
+      select: { id: true },
+    });
+    if (!tenant) {
+      throw new NotFoundException({
+        code: 'TENANT_NOT_FOUND',
+        message: 'Tenant not found.',
+      });
+    }
+
+    const site = await this.prisma.tenantSite.findFirst({
+      where: { id: dto.site_id, tenant_id: dto.tenant_id, is_active: true },
+      select: { id: true },
+    });
+    if (!site) {
+      throw new NotFoundException({
+        code: 'SITE_NOT_FOUND',
+        message: 'Site not found.',
+      });
+    }
+
+    if (dto.vendor_profile_id) {
+      const vendorMapped = await this.prisma.tenantVendorMapping.findFirst({
+        where: {
+          tenant_id: dto.tenant_id,
+          site_id: dto.site_id,
+          vendor_id: dto.vendor_profile_id,
+          is_visible: true,
+        },
+        select: { id: true },
+      });
+      if (!vendorMapped) {
+        throw new BadRequestException({
+          code: 'VENDOR_NOT_FOUND',
+          message: 'Vendor is not mapped to this site.',
+        });
+      }
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        default_tenant_id: dto.tenant_id,
+        default_site_id: dto.site_id,
+        default_vendor_id: dto.vendor_profile_id ?? null,
+      },
+      select: {
+        default_tenant_id: true,
+        default_site_id: true,
+        default_vendor_id: true,
+      },
+    });
+
+    await this.audit.log({
+      userId,
+      tenantId: dto.tenant_id,
+      action: AuditAction.TENANT_SELECTED,
+      module: AuditModule.DISCOVERY,
+      metadata: {
+        site_id: dto.site_id,
+        vendor_profile_id: dto.vendor_profile_id ?? null,
+      },
+    });
+
+    return {
+      success: true,
+      data: {
+        default_tenant_id: updated.default_tenant_id,
+        default_site_id: updated.default_site_id,
+        default_vendor_id: updated.default_vendor_id,
+        message: 'Default location saved.',
+      },
+    };
   }
 }

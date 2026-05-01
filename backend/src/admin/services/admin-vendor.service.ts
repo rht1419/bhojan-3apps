@@ -1,4 +1,10 @@
-import { Injectable, ConflictException, Logger, BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  ConflictException,
+  Logger,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
@@ -6,7 +12,12 @@ import { AuditService } from '../../audit/services/audit.service.js';
 import { OtpService } from '../../otp/services/otp.service.js';
 import { CreateVendorDto } from '../dto/create-vendor.dto.js';
 import { CompleteVendorDto } from '../dto/complete-vendor.dto.js';
-import { AuditAction, AuditModule, Role, SuspensionAction } from '@prisma/client';
+import {
+  AuditAction,
+  AuditModule,
+  Role,
+  SuspensionAction,
+} from '@prisma/client';
 
 const ACTIVATION_TTL = 86400; // 24 hours
 
@@ -22,7 +33,9 @@ export class AdminVendorService {
   ) {}
 
   private buildActivationLink(activationToken: string): string {
-    const frontendBase = (process.env.APP_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+    const frontendBase = (
+      process.env.APP_URL ?? 'http://localhost:3000'
+    ).replace(/\/$/, '');
     return `${frontendBase}/vendor/activate?activation_token=${activationToken}`;
   }
 
@@ -33,7 +46,10 @@ export class AdminVendorService {
       where: { OR: [{ phone: dto.phone }, { email: dto.email }] },
     });
     if (existing) {
-      throw new ConflictException({ code: 'USER_ALREADY_EXISTS', message: 'Phone or email already registered.' });
+      throw new ConflictException({
+        code: 'USER_ALREADY_EXISTS',
+        message: 'Phone or email already registered.',
+      });
     }
 
     const user = await this.prisma.user.create({
@@ -60,10 +76,16 @@ export class AdminVendorService {
     });
 
     const activationToken = randomUUID();
-    await this.redis.set(`activation:${activationToken}`, user.id, ACTIVATION_TTL);
+    await this.redis.set(
+      `activation:${activationToken}`,
+      user.id,
+      ACTIVATION_TTL,
+    );
 
     const activationLink = this.buildActivationLink(activationToken);
-    this.logger.log(`[VENDOR-ACTIVATE] email=${dto.email} token=${activationToken}`);
+    this.logger.log(
+      `[VENDOR-ACTIVATE] email=${dto.email} token=${activationToken}`,
+    );
     await this.otp.sendActivationEmail(dto.email, activationLink);
 
     await this.audit.log({
@@ -73,7 +95,10 @@ export class AdminVendorService {
       module: AuditModule.AUTH,
     });
 
-    return { vendor_id: user.id, message: 'Vendor account created. Activation email sent.' };
+    return {
+      vendor_id: user.id,
+      message: 'Vendor account created. Activation email sent.',
+    };
   }
 
   // ── List vendors (all / active / pending) ─────────────────────────────────
@@ -84,10 +109,15 @@ export class AdminVendorService {
       status === 'pending'
         ? { ...whereBase, is_active: false, is_verified: false }
         : status === 'active'
-        ? { ...whereBase, is_active: true, is_verified: true, is_suspended: false }
-        : status === 'suspended'
-        ? { ...whereBase, is_suspended: true }
-        : whereBase;
+          ? {
+              ...whereBase,
+              is_active: true,
+              is_verified: true,
+              is_suspended: false,
+            }
+          : status === 'suspended'
+            ? { ...whereBase, is_suspended: true }
+            : whereBase;
 
     const users = await this.prisma.user.findMany({
       where,
@@ -121,21 +151,287 @@ export class AdminVendorService {
       status: u.is_suspended
         ? 'suspended'
         : u.is_active && u.is_verified
-        ? 'active'
-        : 'pending',
+          ? 'active'
+          : 'pending',
     }));
+  }
+
+  // ── EP-72: List tenant vendor mappings ─────────────────────────────────────
+  async getTenantVendors(tenantId: string) {
+    const mappings = await this.prisma.tenantVendorMapping.findMany({
+      where: { tenant_id: tenantId },
+      select: {
+        id: true,
+        vendor_id: true,
+        display_order: true,
+        is_featured: true,
+        is_visible: true,
+        vendor: {
+          select: {
+            business_name: true,
+            cuisine: true,
+            logo_url: true,
+          },
+        },
+      },
+      orderBy: [{ is_featured: 'desc' }, { display_order: 'asc' }],
+    });
+
+    return mappings.map((m) => ({
+      mapping_id: m.id,
+      vendor_id: m.vendor_id,
+      business_name: m.vendor.business_name,
+      cuisine: m.vendor.cuisine,
+      logo_url: m.vendor.logo_url,
+      display_order: m.display_order,
+      is_featured: m.is_featured,
+      is_visible: m.is_visible,
+    }));
+  }
+
+  // ── EP-73: List unassigned vendors for tenant ──────────────────────────────
+  async getUnassignedVendors(tenantId: string) {
+    const assigned = await this.prisma.tenantVendorMapping.findMany({
+      where: { tenant_id: tenantId },
+      select: { vendor_id: true },
+    });
+    const assignedIds = assigned.map((a) => a.vendor_id);
+
+    return this.prisma.vendorProfile
+      .findMany({
+        where: { id: { notIn: assignedIds } },
+        select: {
+          id: true,
+          business_name: true,
+          cuisine: true,
+          logo_url: true,
+        },
+        orderBy: { business_name: 'asc' },
+      })
+      .then((rows) =>
+        rows.map((r) => ({
+          vendor_id: r.id,
+          business_name: r.business_name,
+          cuisine: r.cuisine,
+          logo_url: r.logo_url,
+        })),
+      );
+  }
+
+  // ── EP-74: Create mapping ──────────────────────────────────────────────────
+  async createTenantVendorMapping(
+    dto: {
+      tenant_id: string;
+      vendor_profile_id: string;
+      site_id?: string;
+      display_order?: number;
+      is_featured?: boolean;
+      is_visible?: boolean;
+    },
+    adminId: string,
+  ) {
+    const duplicate = await this.prisma.tenantVendorMapping.findFirst({
+      where: {
+        tenant_id: dto.tenant_id,
+        vendor_id: dto.vendor_profile_id,
+        site_id: dto.site_id ?? null,
+      },
+      select: { id: true },
+    });
+    if (duplicate) {
+      throw new ConflictException({
+        code: 'VALIDATION_ERROR',
+        message: 'Mapping already exists.',
+      });
+    }
+
+    const mapping = await this.prisma.tenantVendorMapping.create({
+      data: {
+        tenant_id: dto.tenant_id,
+        vendor_id: dto.vendor_profile_id,
+        site_id: dto.site_id ?? null,
+        display_order: dto.display_order ?? 0,
+        is_featured: dto.is_featured ?? false,
+        is_visible: dto.is_visible ?? true,
+        created_by_admin: adminId,
+      },
+    });
+
+    await this.invalidateVendorListCache(dto.tenant_id, dto.site_id);
+    await this.audit.log({
+      userId: adminId,
+      tenantId: dto.tenant_id,
+      action: AuditAction.VENDOR_ASSIGNED,
+      module: AuditModule.DISCOVERY,
+      targetId: dto.vendor_profile_id,
+      metadata: { mapping_id: mapping.id },
+    });
+
+    return mapping;
+  }
+
+  // ── EP-75 / EP-83: Update mapping ──────────────────────────────────────────
+  async updateTenantVendorMapping(
+    mappingId: string,
+    dto: {
+      site_id?: string;
+      display_order?: number;
+      is_featured?: boolean;
+      is_visible?: boolean;
+    },
+    adminId: string,
+  ) {
+    const existing = await this.prisma.tenantVendorMapping.findUnique({
+      where: { id: mappingId },
+      select: {
+        id: true,
+        tenant_id: true,
+        vendor_id: true,
+        site_id: true,
+        is_visible: true,
+      },
+    });
+    if (!existing)
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Mapping not found.',
+      });
+
+    const updated = await this.prisma.tenantVendorMapping.update({
+      where: { id: mappingId },
+      data: {
+        ...(dto.site_id !== undefined && { site_id: dto.site_id }),
+        ...(dto.display_order !== undefined && {
+          display_order: dto.display_order,
+        }),
+        ...(dto.is_featured !== undefined && { is_featured: dto.is_featured }),
+        ...(dto.is_visible !== undefined && { is_visible: dto.is_visible }),
+      },
+    });
+
+    await this.invalidateVendorListCache(
+      existing.tenant_id,
+      existing.site_id ?? undefined,
+    );
+    if (updated.site_id !== existing.site_id) {
+      await this.invalidateVendorListCache(
+        existing.tenant_id,
+        updated.site_id ?? undefined,
+      );
+    }
+
+    if (
+      dto.is_visible !== undefined &&
+      dto.is_visible !== existing.is_visible
+    ) {
+      await this.audit.log({
+        userId: adminId,
+        tenantId: existing.tenant_id,
+        action: dto.is_visible
+          ? AuditAction.VENDOR_UNHIDDEN
+          : AuditAction.VENDOR_HIDDEN,
+        module: AuditModule.DISCOVERY,
+        targetId: existing.vendor_id,
+        metadata: { mapping_id: existing.id },
+      });
+    }
+
+    return updated;
+  }
+
+  // ── EP-76: Delete mapping ──────────────────────────────────────────────────
+  async deleteTenantVendorMapping(mappingId: string, adminId: string) {
+    const existing = await this.prisma.tenantVendorMapping.findUnique({
+      where: { id: mappingId },
+      select: { id: true, tenant_id: true, vendor_id: true, site_id: true },
+    });
+    if (!existing)
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Mapping not found.',
+      });
+
+    await this.prisma.tenantVendorMapping.delete({ where: { id: mappingId } });
+    await this.invalidateVendorListCache(
+      existing.tenant_id,
+      existing.site_id ?? undefined,
+    );
+
+    await this.audit.log({
+      userId: adminId,
+      tenantId: existing.tenant_id,
+      action: AuditAction.VENDOR_REMOVED,
+      module: AuditModule.DISCOVERY,
+      targetId: existing.vendor_id,
+      metadata: { mapping_id: existing.id },
+    });
+
+    return { success: true };
+  }
+
+  // ── EP-84: Platform-wide vendor visibility ─────────────────────────────────
+  async setVendorActive(vendorId: string, isActive: boolean, adminId: string) {
+    const vendorUser = await this.prisma.user.findUnique({
+      where: { id: vendorId },
+      select: { id: true, role: true, tenant_id: true },
+    });
+    if (!vendorUser || vendorUser.role !== Role.VENDOR) {
+      throw new NotFoundException({
+        code: 'USER_NOT_FOUND',
+        message: 'Vendor not found.',
+      });
+    }
+
+    await this.prisma.user.update({
+      where: { id: vendorId },
+      data: { is_active: isActive },
+    });
+
+    // Best-effort broad cache invalidation
+    const keys = await this.redis.keys('site_vendors:*');
+    if (keys.length) await this.redis.del(...keys);
+
+    await this.audit.log({
+      userId: adminId,
+      tenantId: vendorUser.tenant_id ?? undefined,
+      action: isActive
+        ? AuditAction.VENDOR_UNHIDDEN
+        : AuditAction.VENDOR_HIDDEN,
+      module: AuditModule.DISCOVERY,
+      targetId: vendorId,
+      metadata: { scope: 'PLATFORM' },
+    });
+
+    return { success: true };
+  }
+
+  private async invalidateVendorListCache(_tenantId: string, siteId?: string) {
+    if (siteId) {
+      await this.redis.del(`site_vendors:${siteId}`);
+    }
   }
 
   // ── Complete self-registered vendor (admin fills details + sends activation) ─
 
-  async completeVendorRegistration(vendorId: string, dto: CompleteVendorDto, adminId: string) {
+  async completeVendorRegistration(
+    vendorId: string,
+    dto: CompleteVendorDto,
+    adminId: string,
+  ) {
     const vendor = await this.prisma.user.findFirst({
       where: { id: vendorId, role: Role.VENDOR },
       include: { vendor_profile: true },
     });
-    if (!vendor) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Vendor not found.' });
+    if (!vendor)
+      throw new NotFoundException({
+        code: 'USER_NOT_FOUND',
+        message: 'Vendor not found.',
+      });
     if (vendor.is_active && vendor.is_verified) {
-      throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Vendor is already activated.' });
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Vendor is already activated.',
+      });
     }
 
     await this.prisma.$transaction([
@@ -156,11 +452,17 @@ export class AdminVendorService {
     ]);
 
     const activationToken = randomUUID();
-    await this.redis.set(`activation:${activationToken}`, vendorId, ACTIVATION_TTL);
+    await this.redis.set(
+      `activation:${activationToken}`,
+      vendorId,
+      ACTIVATION_TTL,
+    );
 
     const email = vendor.email ?? '';
     const activationLink = this.buildActivationLink(activationToken);
-    this.logger.log(`[VENDOR-COMPLETE] vendorId=${vendorId} token=${activationToken}`);
+    this.logger.log(
+      `[VENDOR-COMPLETE] vendorId=${vendorId} token=${activationToken}`,
+    );
     await this.otp.sendActivationEmail(email, activationLink);
 
     await this.audit.log({
@@ -179,12 +481,22 @@ export class AdminVendorService {
   async suspendVendor(vendorId: string, reason: string, adminId: string) {
     const vendor = await this.prisma.user.findFirst({
       where: { id: vendorId, role: Role.VENDOR },
-      select: { id: true, is_suspended: true, tenant_id: true, email: true, full_name: true },
+      select: {
+        id: true,
+        is_suspended: true,
+        tenant_id: true,
+        email: true,
+        full_name: true,
+      },
     });
     if (!vendor) throw new NotFoundException('Vendor not found.');
-    if (vendor.is_suspended) throw new BadRequestException('Vendor already suspended.');
+    if (vendor.is_suspended)
+      throw new BadRequestException('Vendor already suspended.');
 
-    await this.prisma.user.update({ where: { id: vendor.id }, data: { is_suspended: true, suspend_reason: reason } });
+    await this.prisma.user.update({
+      where: { id: vendor.id },
+      data: { is_suspended: true, suspend_reason: reason },
+    });
 
     const activeSessions = await this.prisma.session.findMany({
       where: { user_id: vendor.id, is_revoked: false },
@@ -195,8 +507,12 @@ export class AdminVendorService {
       data: { is_revoked: true },
     });
     for (const session of activeSessions) {
-      const ttl = Math.max(0, Math.floor((session.expires_at.getTime() - Date.now()) / 1000));
-      if (ttl > 0) await this.redis.set(`blacklist:${session.refresh_token}`, '1', ttl);
+      const ttl = Math.max(
+        0,
+        Math.floor((session.expires_at.getTime() - Date.now()) / 1000),
+      );
+      if (ttl > 0)
+        await this.redis.set(`blacklist:${session.refresh_token}`, '1', ttl);
     }
 
     await this.prisma.vendorSuspensionLog.create({
@@ -223,20 +539,28 @@ export class AdminVendorService {
   // ── Vendor Documents ───────────────────────────────────────────────────────
 
   async getVendorDocuments(vendorId: string) {
-    const prismaAny = this.prisma as any;
-    const docs = await prismaAny.vendorDocument.findMany({
+    const docs = await this.prisma.vendorDocument.findMany({
       where: { vendor_id: vendorId },
       orderBy: { created_at: 'asc' },
     });
     return { documents: docs };
   }
 
-  async verifyDocument(documentId: string, adminId: string, action: 'VERIFY' | 'REJECT') {
-    const prismaAny = this.prisma as any;
-    const doc = await prismaAny.vendorDocument.findUnique({ where: { id: documentId } });
-    if (!doc) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
+  async verifyDocument(
+    documentId: string,
+    adminId: string,
+    action: 'VERIFY' | 'REJECT',
+  ) {
+    const doc = await this.prisma.vendorDocument.findUnique({
+      where: { id: documentId },
+    });
+    if (!doc)
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Document not found.',
+      });
 
-    const updated = await prismaAny.vendorDocument.update({
+    const updated = await this.prisma.vendorDocument.update({
       where: { id: documentId },
       data: {
         status: action === 'VERIFY' ? 'VERIFIED' : 'REJECTED',
@@ -260,12 +584,22 @@ export class AdminVendorService {
   async reactivateVendor(vendorId: string, reason: string, adminId: string) {
     const vendor = await this.prisma.user.findFirst({
       where: { id: vendorId, role: Role.VENDOR },
-      select: { id: true, is_suspended: true, tenant_id: true, email: true, full_name: true },
+      select: {
+        id: true,
+        is_suspended: true,
+        tenant_id: true,
+        email: true,
+        full_name: true,
+      },
     });
     if (!vendor) throw new NotFoundException('Vendor not found.');
-    if (!vendor.is_suspended) throw new BadRequestException('Vendor is not suspended.');
+    if (!vendor.is_suspended)
+      throw new BadRequestException('Vendor is not suspended.');
 
-    await this.prisma.user.update({ where: { id: vendor.id }, data: { is_suspended: false, suspend_reason: null } });
+    await this.prisma.user.update({
+      where: { id: vendor.id },
+      data: { is_suspended: false, suspend_reason: null },
+    });
 
     await this.prisma.vendorSuspensionLog.create({
       data: {

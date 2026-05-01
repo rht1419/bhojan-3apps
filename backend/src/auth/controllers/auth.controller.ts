@@ -1,7 +1,20 @@
 import {
-  Controller, Post, Put, Get, Delete, Body, Req, HttpCode, HttpStatus,
-  UseGuards, UseInterceptors, UploadedFile, ParseFilePipe,
-  MaxFileSizeValidator, FileTypeValidator,
+  Controller,
+  Post,
+  Put,
+  Patch,
+  Get,
+  Delete,
+  Body,
+  Req,
+  HttpCode,
+  HttpStatus,
+  UseGuards,
+  UseInterceptors,
+  UploadedFile,
+  ParseFilePipe,
+  MaxFileSizeValidator,
+  FileTypeValidator,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AuthGuard } from '@nestjs/passport';
@@ -25,6 +38,8 @@ import { ContactChangeDto } from '../dto/contact-change.dto.js';
 import { ContactVerifyDto } from '../dto/contact-verify.dto.js';
 import { UpgradeEmployeeDto } from '../dto/upgrade-employee.dto.js';
 import { DeleteAccountDto } from '../dto/delete-account.dto.js';
+import { DefaultTenantDto } from '../dto/default-tenant.dto.js';
+import { DefaultLocationDto } from '../dto/default-location.dto.js';
 import { JwtAuthGuard } from '../guards/jwt.guard.js';
 import { CurrentUser } from '../decorators/current-user.decorator.js';
 import type { JwtPayload } from '../services/jwt.service.js';
@@ -45,18 +60,12 @@ export class AuthController {
   @Post('register')
   @HttpCode(HttpStatus.OK)
   register(@Body() dto: RegisterDto, @Req() req: Request) {
-    // #region agent log
-    fetch('http://127.0.0.1:7572/ingest/0165e44f-c140-425a-bb49-5e5c88d4f3e3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2e5b8f'},body:JSON.stringify({sessionId:'2e5b8f',runId:'run1',hypothesisId:'H1',location:'auth.controller.ts:register',message:'register endpoint hit',data:{hasPhone:!!dto.phone,phoneLen:(dto.phone??'').length,userType:dto.user_type,hasEmail:!!dto.email,hasEmployeeId:!!dto.employee_id},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     return this.auth.register(dto, req.ip);
   }
 
   // EP-02
   @Post('otp/verify')
   otpVerify(@Body() dto: OtpVerifyDto, @Req() req: Request) {
-    // #region agent log
-    fetch('http://127.0.0.1:7572/ingest/0165e44f-c140-425a-bb49-5e5c88d4f3e3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2e5b8f'},body:JSON.stringify({sessionId:'2e5b8f',runId:'run1',hypothesisId:'H2',location:'auth.controller.ts:otpVerify',message:'otp verify endpoint hit',data:{phoneLen:(dto.phone??'').length,otpLen:(dto.otp??'').length},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     return this.auth.verifyOtp(dto, req.ip, req.headers['user-agent']);
   }
 
@@ -64,9 +73,6 @@ export class AuthController {
   @Post('login/otp-request')
   @HttpCode(HttpStatus.OK)
   loginOtpRequest(@Body() dto: LoginOtpRequestV2Dto, @Req() req: Request) {
-    // #region agent log
-    fetch('http://127.0.0.1:7572/ingest/0165e44f-c140-425a-bb49-5e5c88d4f3e3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2e5b8f'},body:JSON.stringify({sessionId:'2e5b8f',runId:'run1',hypothesisId:'H3',location:'auth.controller.ts:loginOtpRequest',message:'login otp-request endpoint hit',data:{phoneLen:(dto.phone??'').length},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     return this.auth.requestLoginOtp(dto.phone, req.ip);
   }
 
@@ -88,7 +94,11 @@ export class AuthController {
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)
-  async logout(@CurrentUser() user: JwtPayload, @Body() dto: LogoutDto, @Req() req: Request) {
+  async logout(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: LogoutDto,
+    @Req() req: Request,
+  ) {
     const token = req.headers['authorization']?.slice(7) ?? '';
     await this.auth.logout(user.sub, token, dto.refresh_token);
     return { success: true, message: 'Logged out successfully' };
@@ -105,7 +115,10 @@ export class AuthController {
   @Put('profile')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)
-  updateProfile(@CurrentUser() user: JwtPayload, @Body() dto: UpdateProfileDto) {
+  updateProfile(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: UpdateProfileDto,
+  ) {
     return this.profile.updateProfile(user.sub, dto);
   }
 
@@ -115,12 +128,15 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(FileInterceptor('avatar'))
   uploadAvatar(
-    @UploadedFile(new ParseFilePipe({
-      validators: [
-        new MaxFileSizeValidator({ maxSize: 5 * 1024 * 1024 }),
-        new FileTypeValidator({ fileType: /image\/(jpeg|jpg|png)/ }),
-      ],
-    })) file: Express.Multer.File,
+    @UploadedFile(
+      new ParseFilePipe({
+        validators: [
+          new MaxFileSizeValidator({ maxSize: 5 * 1024 * 1024 }),
+          new FileTypeValidator({ fileType: /image\/(jpeg|jpg|png)/ }),
+        ],
+      }),
+    )
+    file: Express.Multer.File,
     @CurrentUser() user: JwtPayload,
   ) {
     return this.profile.uploadAvatar(file, user.sub);
@@ -144,7 +160,10 @@ export class AuthController {
   @Post('contact/change')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)
-  contactChange(@CurrentUser() user: JwtPayload, @Body() dto: ContactChangeDto) {
+  contactChange(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: ContactChangeDto,
+  ) {
     return this.contact.initiateChange(user.sub, dto);
   }
 
@@ -152,7 +171,10 @@ export class AuthController {
   @Post('contact/verify')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)
-  contactVerify(@CurrentUser() user: JwtPayload, @Body() dto: ContactVerifyDto) {
+  contactVerify(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: ContactVerifyDto,
+  ) {
     return this.contact.verifyChange(user.sub, dto);
   }
 
@@ -160,7 +182,10 @@ export class AuthController {
   @Post('upgrade-to-employee')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)
-  upgradeToEmployee(@CurrentUser() user: JwtPayload, @Body() dto: UpgradeEmployeeDto) {
+  upgradeToEmployee(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: UpgradeEmployeeDto,
+  ) {
     return this.upgrade.upgrade(user.sub, user.role as Role, dto);
   }
 
@@ -168,7 +193,10 @@ export class AuthController {
   @Delete('account')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)
-  deleteAccount(@CurrentUser() user: JwtPayload, @Body() dto: DeleteAccountDto) {
+  deleteAccount(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: DeleteAccountDto,
+  ) {
     return this.deletion.deleteAccount(user.sub, dto);
   }
 
@@ -183,7 +211,43 @@ export class AuthController {
   @Get('sso/google/callback')
   @UseGuards(AuthGuard('google'))
   googleSsoCallback(@Req() req: Request) {
-    const user = req.user as { email: string; name: string; google_sub: string };
+    const user = req.user as {
+      email: string;
+      name: string;
+      google_sub: string;
+    };
     return this.auth.loginWithGoogle(user, req.ip, req.headers['user-agent']);
+  }
+
+  // EP-95
+  @Patch('profile/default-tenant')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  setDefaultTenant(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: DefaultTenantDto,
+  ) {
+    return this.profile.setDefaultTenant(
+      user.sub,
+      dto.tenant_id,
+      user.is_employee,
+      user.tenant_id,
+    );
+  }
+
+  // EP-98
+  @Patch('profile/default-location')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  setDefaultLocation(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: DefaultLocationDto,
+  ) {
+    return this.profile.setDefaultLocation(
+      user.sub,
+      dto,
+      user.is_employee,
+      user.tenant_id,
+    );
   }
 }
