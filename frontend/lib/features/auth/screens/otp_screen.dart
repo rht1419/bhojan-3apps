@@ -98,7 +98,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     if (!mounted) return;
 
     if (success) {
-      context.go('/home');
+      context.go('/location-select');
     } else {
       final authState = ref.read(authNotifierProvider);
       final locked = authState.errorCode == ErrorCodes.otpMaxAttempts;

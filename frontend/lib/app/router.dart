@@ -19,6 +19,12 @@ import '../features/profile/screens/change_contact_screen.dart';
 import '../features/profile/screens/upgrade_to_employee_screen.dart';
 import '../features/profile/screens/delete_account_screen.dart';
 import '../features/home/screens/home_screen.dart';
+import '../features/discovery/screens/location_selection_screen.dart';
+import '../features/discovery/screens/vendor_home_screen.dart';
+import '../features/discovery/screens/vendor_menu_screen.dart';
+import '../features/discovery/screens/search_screen.dart';
+import '../features/discovery/screens/favourites_screen.dart';
+import '../features/discovery/providers/location_provider.dart';
 
 // ── Vendor App Imports ──────────────────────────────────────────────
 import '../vendor_app/auth/screens/vendor_welcome_screen.dart';
@@ -35,6 +41,11 @@ import '../vendor_app/profile/screens/vendor_edit_profile_screen.dart';
 import '../vendor_app/dashboard/screens/vendor_dashboard_screen.dart';
 import '../vendor_app/dashboard/screens/vendor_access_denied_screen.dart';
 import '../vendor_app/dashboard/screens/vendor_search_screen.dart';
+import '../vendor_app/dashboard/screens/vendor_menu_management_screen.dart';
+import '../vendor_app/dashboard/screens/vendor_item_form_screen.dart';
+import '../vendor_app/dashboard/screens/vendor_operating_hours_screen.dart';
+import '../vendor_app/profile/screens/vendor_ratings_screen.dart';
+import '../vendor_app/profile/screens/vendor_promotions_screen.dart';
 import '../vendor_app/shared/widgets/vendor_shell_screen.dart';
 
 // ── Admin App Imports ───────────────────────────────────────────────
@@ -63,6 +74,8 @@ import '../admin_app/profile/screens/admin_profile_screen.dart';
 const _publicPrefixes = [
   '/welcome', '/carousel', '/login', '/register', '/tenant-select',
   '/sign-up-type', '/verify-otp', '/forgot-password',
+  // Location selection (accessible after auth)
+  '/location-select',
   // Vendor public routes
   '/vendor/welcome', '/vendor/register', '/vendor/verify-phone',
   '/vendor/registration-status', '/vendor/activate', '/vendor/login',
@@ -103,7 +116,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isAuth = authState.status == AuthStatus.authenticated;
       final isPublic = _isPublicRoute(state.matchedLocation);
 
-      if (isAuth && isPublic && !state.matchedLocation.startsWith('/forgot-password')) return '/home';
+      if (isAuth && isPublic && !state.matchedLocation.startsWith('/forgot-password')) {
+        // Check if user has a saved location — if not, send to location selection (U-18)
+        final locationState = ref.read(locationNotifierProvider);
+        if (!locationState.hasLocation) {
+          return '/location-select';
+        }
+        return '/home';
+      }
       if (!isAuth && !isPublic) return '/welcome';
       return null;
     },
@@ -150,8 +170,25 @@ final routerProvider = Provider<GoRouter>((ref) {
       // ── Password Reset ────────────────────────────────────────
       GoRoute(path: '/forgot-password', builder: (_, __) => const ForgotPasswordScreen()),
 
-      // ── Home ──────────────────────────────────────────────────
-      GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
+      // ── Location Selection (U-18) ────────────────────────────
+      GoRoute(path: '/location-select', builder: (_, __) => const LocationSelectionScreen()),
+
+      // ── Home / Vendor List (U-19) ──────────────────────────────
+      GoRoute(path: '/home', builder: (_, __) => const VendorHomeScreen()),
+
+      // ── Vendor Menu (U-20) ─────────────────────────────────────
+      GoRoute(
+        path: '/vendor-menu/:vendorId',
+        builder: (_, state) => VendorMenuScreen(
+          vendorId: state.pathParameters['vendorId']!,
+        ),
+      ),
+
+      // ── Search (U-21) ─────────────────────────────────────────
+      GoRoute(path: '/search', builder: (_, __) => const SearchScreen()),
+
+      // ── Favourites (U-24) ───────────────────────────────────
+      GoRoute(path: '/favourites', builder: (_, __) => const FavouritesScreen()),
 
       // ── Profile ───────────────────────────────────────────────
       GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
@@ -201,10 +238,25 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state, child) => VendorShellScreen(child: child),
         routes: [
           GoRoute(path: '/vendor/dashboard', builder: (_, __) => const VendorDashboardScreen()),
+          GoRoute(
+            path: '/vendor/menu-management', 
+            builder: (_, __) => const VendorMenuManagementScreen(),
+          ),
           GoRoute(path: '/vendor/search', builder: (_, __) => const VendorSearchScreen()),
+          GoRoute(path: '/vendor/ratings', builder: (_, __) => const VendorRatingsScreen()),
+          GoRoute(path: '/vendor/promotions', builder: (_, __) => const VendorPromotionsScreen()),
           GoRoute(path: '/vendor/profile', builder: (_, __) => const VendorProfileScreen()),
           GoRoute(path: '/vendor/profile/edit', builder: (_, __) => const VendorEditProfileScreen()),
         ],
+      ),
+      // Item form should be a full screen route (not inside the shell bottom nav)
+      GoRoute(
+        path: '/vendor/menu/item-form',
+        builder: (_, state) => VendorItemFormScreen(itemId: state.uri.queryParameters['id']),
+      ),
+      GoRoute(
+        path: '/vendor/menu/hours',
+        builder: (_, __) => const VendorOperatingHoursScreen(),
       ),
 
       // ── Admin App Routes ───────────────────────────────────────

@@ -1,0 +1,628 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
+import '../../../features/discovery/models/vendor_menu_model.dart';
+import '../../../features/discovery/models/mock_discovery_data.dart';
+
+class VendorItemFormScreen extends ConsumerStatefulWidget {
+  final String? itemId; // If null, create mode; else edit mode
+
+  const VendorItemFormScreen({super.key, this.itemId});
+
+  @override
+  ConsumerState<VendorItemFormScreen> createState() => _VendorItemFormScreenState();
+}
+
+class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+
+  bool _isLoading = true;
+  bool _isSaving = false;
+
+  // Form State
+  String? _imageUrl;
+  late TextEditingController _nameCtrl;
+  late TextEditingController _priceCtrl;
+  late TextEditingController _descCtrl;
+  
+  String? _selectedCategoryId;
+  List<MenuCategoryModel> _availableCategories = [];
+  
+  String _foodType = 'VEG';
+  
+  // Nutrition
+  late TextEditingController _caloriesCtrl;
+  late TextEditingController _proteinCtrl;
+  int _spiceLevel = 0;
+  bool _isHealthy = false;
+  
+  // Variants & Addons
+  List<ItemVariantModel> _variants = [];
+  List<ItemAddonModel> _addons = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController();
+    _priceCtrl = TextEditingController();
+    _descCtrl = TextEditingController();
+    _caloriesCtrl = TextEditingController();
+    _proteinCtrl = TextEditingController();
+
+    _loadData();
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _priceCtrl.dispose();
+    _descCtrl.dispose();
+    _caloriesCtrl.dispose();
+    _proteinCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadData() async {
+    setState(() => _isLoading = true);
+    await Future.delayed(const Duration(milliseconds: 300));
+    
+    // Mock: load vendor categories (EP-61)
+    final menu = MockDiscoveryData.getMenuForVendor('v-001');
+    _availableCategories = menu.categories;
+    if (_availableCategories.isNotEmpty) {
+      _selectedCategoryId = _availableCategories.first.id;
+    }
+
+    if (widget.itemId != null) {
+      // Edit Mode: Find item
+      MenuItemModel? itemToEdit;
+      for (var cat in _availableCategories) {
+        try {
+          itemToEdit = cat.items.firstWhere((i) => i.id == widget.itemId);
+          _selectedCategoryId = cat.id;
+          break;
+        } catch (_) {}
+      }
+
+      if (itemToEdit != null) {
+        _imageUrl = itemToEdit.imageUrl;
+        _nameCtrl.text = itemToEdit.name;
+        _priceCtrl.text = itemToEdit.basePrice.toString();
+        _descCtrl.text = itemToEdit.description ?? '';
+        _foodType = itemToEdit.foodType;
+        
+        if (itemToEdit.attributes != null) {
+          _caloriesCtrl.text = itemToEdit.attributes!.caloriesKcal?.toString() ?? '';
+          _proteinCtrl.text = itemToEdit.attributes!.proteinG?.toString() ?? '';
+          _spiceLevel = itemToEdit.attributes!.spiceLevel ?? 0;
+          _isHealthy = itemToEdit.attributes!.isHealthy ?? false;
+        }
+        
+        _variants = List.from(itemToEdit.variants);
+        _addons = List.from(itemToEdit.addons);
+      }
+    }
+
+    if (mounted) setState(() => _isLoading = false);
+  }
+
+  void _saveItem() async {
+    if (!_formKey.currentState!.validate()) return;
+    
+    if (_selectedCategoryId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a category'), backgroundColor: AppColors.error),
+      );
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    await Future.delayed(const Duration(milliseconds: 800)); // Mock API delay
+
+    if (mounted) {
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(widget.itemId == null ? 'Item created successfully' : 'Item updated successfully'),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+      context.pop();
+    }
+  }
+
+  void _deleteItem() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text('Delete Item?', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold)),
+        content: Text('Are you sure you want to delete "${_nameCtrl.text}"? This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogCtx).pop(false), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: const Text('Delete', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true && mounted) {
+      setState(() => _isSaving = true);
+      await Future.delayed(const Duration(milliseconds: 500)); // Mock delete
+      if (mounted) {
+        setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Item deleted'), backgroundColor: AppColors.primary),
+        );
+        context.pop();
+      }
+    }
+  }
+
+  Color _foodTypeColor(String type) {
+    switch (type) {
+      case 'VEG': return const Color(0xFF388E3C);
+      case 'NON_VEG': return Colors.red.shade700;
+      case 'VEGAN': return Colors.purple.shade600;
+      case 'JAIN': return Colors.orange.shade700;
+      default: return Colors.grey;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.neutral,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: true,
+        title: Text(widget.itemId == null ? 'New Item' : 'Edit Item', 
+            style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+          onPressed: () => context.pop(),
+        ),
+      ),
+      body: _isLoading 
+          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+          : Form(
+              key: _formKey,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildImageSection(),
+                    const SizedBox(height: 24),
+                    _buildBasicInfoSection(),
+                    const SizedBox(height: 24),
+                    _buildNutritionSection(),
+                    const SizedBox(height: 24),
+                    _buildVariantsSection(),
+                    const SizedBox(height: 24),
+                    _buildAddonsSection(),
+                    const SizedBox(height: 100), // Padding for bottom bar
+                  ],
+                ),
+              ),
+            ),
+      bottomSheet: _isLoading ? null : _buildBottomBar(),
+    );
+  }
+
+  Widget _buildImageSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Item Image', style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+        const SizedBox(height: 12),
+        GestureDetector(
+          onTap: () {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Image picker coming soon')));
+          },
+          child: Container(
+            height: 160,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.grey.shade300, style: BorderStyle.solid),
+              image: _imageUrl != null ? DecorationImage(image: AssetImage(_imageUrl!), fit: BoxFit.cover) : null,
+            ),
+            child: _imageUrl == null
+                ? Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.add_photo_alternate_outlined, size: 40, color: Colors.grey.shade400),
+                      const SizedBox(height: 8),
+                      Text('Tap to upload photo', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500)),
+                    ],
+                  )
+                : Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.9),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.camera_alt_outlined, size: 16, color: AppColors.primary),
+                          const SizedBox(width: 8),
+                          Text('Change Photo', style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary)),
+                        ],
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBasicInfoSection() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10)],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Basic Info', style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+          const SizedBox(height: 20),
+          
+          // Name
+          TextFormField(
+            controller: _nameCtrl,
+            decoration: _inputDecoration('Item Name', 'e.g. Signature Harvest Bowl'),
+            validator: (v) => v?.trim().isEmpty == true ? 'Required' : null,
+            maxLength: 100,
+          ),
+          const SizedBox(height: 16),
+          
+          // Category
+          DropdownButtonFormField<String>(
+            value: _selectedCategoryId,
+            decoration: _inputDecoration('Category', ''),
+            items: _availableCategories.map((cat) => DropdownMenuItem(value: cat.id, child: Text(cat.name))).toList(),
+            onChanged: (v) => setState(() => _selectedCategoryId = v),
+            validator: (v) => v == null ? 'Required' : null,
+          ),
+          const SizedBox(height: 20),
+          
+          // Base Price
+          TextFormField(
+            controller: _priceCtrl,
+            decoration: _inputDecoration('Base Price (₹)', '0.00').copyWith(prefixText: '₹ '),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}'))],
+            validator: (v) {
+              if (v?.trim().isEmpty == true) return 'Required';
+              if (double.tryParse(v!) == null || double.parse(v) < 1) return 'Min ₹1';
+              return null;
+            },
+          ),
+          const SizedBox(height: 20),
+          
+          // Description
+          TextFormField(
+            controller: _descCtrl,
+            decoration: _inputDecoration('Description (Optional)', 'Describe the dish...'),
+            maxLines: 3,
+            maxLength: 500,
+          ),
+          const SizedBox(height: 16),
+
+          // Food Type
+          Text('Food Type', style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade700)),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: ['VEG', 'NON_VEG', 'VEGAN', 'JAIN'].map((type) {
+              final isSelected = _foodType == type;
+              final label = type == 'NON_VEG' ? 'NON-VEG' : type;
+              return ChoiceChip(
+                label: Text(label),
+                selected: isSelected,
+                onSelected: (selected) {
+                  if (selected) setState(() => _foodType = type);
+                },
+                selectedColor: _foodTypeColor(type).withValues(alpha: 0.1),
+                backgroundColor: Colors.white,
+                labelStyle: TextStyle(
+                  color: isSelected ? _foodTypeColor(type) : Colors.grey.shade600,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: BorderSide(color: isSelected ? _foodTypeColor(type) : Colors.grey.shade300),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNutritionSection() {
+    return _buildCollapsibleSection(
+      title: 'Nutrition Info (Optional)',
+      icon: Icons.monitor_weight_outlined,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: _caloriesCtrl,
+                decoration: _inputDecoration('Calories (kcal)', 'e.g. 450'),
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: TextFormField(
+                controller: _proteinCtrl,
+                decoration: _inputDecoration('Protein (g)', 'e.g. 25'),
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        
+        Text('Spice Level: $_spiceLevel', style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade700)),
+        Slider(
+          value: _spiceLevel.toDouble(),
+          min: 0,
+          max: 3,
+          divisions: 3,
+          activeColor: Colors.orange.shade700,
+          onChanged: (v) => setState(() => _spiceLevel = v.toInt()),
+          label: ['Mild', 'Medium', 'Hot', 'Extra Hot'][_spiceLevel],
+        ),
+        const SizedBox(height: 8),
+        
+        SwitchListTile.adaptive(
+          title: Text('Mark as Healthy', style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade700)),
+          contentPadding: EdgeInsets.zero,
+          value: _isHealthy,
+          activeColor: Colors.green.shade600,
+          onChanged: (v) => setState(() => _isHealthy = v),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildVariantsSection() {
+    return _buildCollapsibleSection(
+      title: 'Variants',
+      icon: Icons.layers_outlined,
+      action: TextButton.icon(
+        onPressed: () {
+          setState(() {
+            _variants.add(ItemVariantModel(
+              id: 'var-${DateTime.now().millisecondsSinceEpoch}', 
+              name: '', 
+              priceAdjustment: 0,
+            ));
+          });
+        },
+        icon: const Icon(Icons.add, size: 16),
+        label: const Text('Add'),
+      ),
+      children: [
+        if (_variants.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text('No variants added. E.g. Half / Full sizes.', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500)),
+          )
+        else
+          ..._variants.asMap().entries.map((entry) {
+            final idx = entry.key;
+            final variant = entry.value;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextFormField(
+                      initialValue: variant.name,
+                      decoration: _inputDecoration('Name', 'e.g. Full'),
+                      onChanged: (v) => _variants[idx] = ItemVariantModel(id: variant.id, name: v, priceAdjustment: variant.priceAdjustment),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: TextFormField(
+                      initialValue: variant.priceAdjustment.toString(),
+                      decoration: _inputDecoration('Price (+₹)', '0'),
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}'))],
+                      onChanged: (v) => _variants[idx] = ItemVariantModel(id: variant.id, name: variant.name, priceAdjustment: double.tryParse(v) ?? 0),
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.delete_outline, color: Colors.red.shade400),
+                    onPressed: () => setState(() => _variants.removeAt(idx)),
+                  ),
+                ],
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  Widget _buildAddonsSection() {
+    return _buildCollapsibleSection(
+      title: 'Add-ons',
+      icon: Icons.extension_outlined,
+      action: TextButton.icon(
+        onPressed: () {
+          setState(() {
+            _addons.add(ItemAddonModel(
+              id: 'add-${DateTime.now().millisecondsSinceEpoch}', 
+              name: '', 
+              price: 0,
+            ));
+          });
+        },
+        icon: const Icon(Icons.add, size: 16),
+        label: const Text('Add'),
+      ),
+      children: [
+        if (_addons.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text('No add-ons added. E.g. Extra Cheese.', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500)),
+          )
+        else
+          ..._addons.asMap().entries.map((entry) {
+            final idx = entry.key;
+            final addon = entry.value;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextFormField(
+                      initialValue: addon.name,
+                      decoration: _inputDecoration('Name', 'e.g. Extra Cheese'),
+                      onChanged: (v) => _addons[idx] = ItemAddonModel(id: addon.id, name: v, price: addon.price),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: TextFormField(
+                      initialValue: addon.price.toString(),
+                      decoration: _inputDecoration('Price (₹)', '0'),
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}'))],
+                      onChanged: (v) => _addons[idx] = ItemAddonModel(id: addon.id, name: addon.name, price: double.tryParse(v) ?? 0),
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.delete_outline, color: Colors.red.shade400),
+                    onPressed: () => setState(() => _addons.removeAt(idx)),
+                  ),
+                ],
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  Widget _buildCollapsibleSection({required String title, required IconData icon, required List<Widget> children, Widget? action}) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10)],
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          initiallyExpanded: false,
+          iconColor: AppColors.primary,
+          collapsedIconColor: Colors.grey.shade500,
+          title: Row(
+            children: [
+              Icon(icon, size: 20, color: Colors.grey.shade600),
+              const SizedBox(width: 12),
+              Text(title, style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+              if (action != null) const Spacer(),
+              if (action != null) action,
+            ],
+          ),
+          childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomBar() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, -5))],
+      ),
+      child: SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.itemId != null) ...[
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: OutlinedButton.icon(
+                  onPressed: _isSaving ? null : _deleteItem,
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: Colors.red.shade600),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: Icon(Icons.delete_outline, color: Colors.red.shade600),
+                  label: Text('Delete Item', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: Colors.red.shade600)),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton.icon(
+                onPressed: _isSaving ? null : _saveItem,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  elevation: 0,
+                ),
+                icon: _isSaving ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : const Icon(Icons.save_outlined, color: Colors.white),
+                label: Text(_isSaving ? 'Saving...' : 'Save Item', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: Colors.white)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _inputDecoration(String label, String hint) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      labelStyle: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600),
+      hintStyle: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade400),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary, width: 2)),
+      errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.error)),
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+    );
+  }
+}

@@ -55,6 +55,12 @@ class StorageService {
     return val == 'true';
   }
 
+  // ── Generic key-value access ───────────────────────────────────
+
+  Future<String?> read(String key) => _storage.read(key: key);
+  Future<void> write(String key, String value) => _storage.write(key: key, value: value);
+  Future<void> delete(String key) => _storage.delete(key: key);
+
   // ── Full clear (on logout / account deletion) ────────────────────
 
   Future<void> clearAll() => _storage.deleteAll();

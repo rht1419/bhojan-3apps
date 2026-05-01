@@ -1,0 +1,581 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../models/vendor_card_model.dart';
+import '../models/promotion_model.dart';
+import '../providers/location_provider.dart';
+import '../providers/vendor_list_provider.dart';
+import '../services/discovery_service.dart';
+import '../widgets/vendor_card.dart';
+import '../widgets/promotion_carousel.dart';
+import '../widgets/filter_chip_row.dart';
+
+class VendorHomeScreen extends ConsumerStatefulWidget {
+  const VendorHomeScreen({super.key});
+
+  @override
+  ConsumerState<VendorHomeScreen> createState() => _VendorHomeScreenState();
+}
+
+class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
+  VendorFilter _activeFilter = VendorFilter.all;
+  List<VendorCardModel> _vendors = [];
+  List<PromotionModel> _promotions = [];
+  bool _isLoading = true;
+  bool _isRefreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  String get _locationName {
+    final loc = ref.read(locationNotifierProvider).savedLocation;
+    if (loc != null) {
+      final name = loc.siteName;
+      return name.length > 18 ? '${name.substring(0, 18)}...' : name;
+    }
+    return 'Select Location';
+  }
+
+  String? get _tenantId {
+    final loc = ref.read(locationNotifierProvider).savedLocation;
+    return loc?.tenantId ?? ref.read(authNotifierProvider).user?.tenantId;
+  }
+
+  String? get _siteId {
+    return ref.read(locationNotifierProvider).savedLocation?.siteId;
+  }
+
+  bool get _isEmployee {
+    return ref.read(authNotifierProvider).user?.role == 'USER';
+  }
+
+  Future<void> _loadData() async {
+    setState(() => _isLoading = true);
+    try {
+      final service = ref.read(discoveryServiceProvider);
+      final tenantId = _tenantId ?? '';
+      final siteId = _siteId ?? '';
+
+      final results = await Future.wait([
+        service.getVendors(tenantId: tenantId, siteId: siteId),
+        service.getPromotions(tenantId: tenantId, siteId: siteId),
+      ]);
+
+      if (mounted) {
+        setState(() {
+          _vendors = results[0] as List<VendorCardModel>;
+          _promotions = results[1] as List<PromotionModel>;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  Future<void> _onRefresh() async {
+    setState(() => _isRefreshing = true);
+    await _loadData();
+    setState(() => _isRefreshing = false);
+  }
+
+  void _onFilterChanged(VendorFilter filter) async {
+    setState(() {
+      _activeFilter = filter;
+      _isLoading = true;
+    });
+
+    try {
+      final service = ref.read(discoveryServiceProvider);
+      String? foodType;
+      bool? isOpen;
+      String? sortBy;
+
+      switch (filter) {
+        case VendorFilter.openNow:
+          isOpen = true;
+          break;
+        case VendorFilter.veg:
+          foodType = 'VEG';
+          break;
+        case VendorFilter.nonVeg:
+          foodType = 'NON_VEG';
+          break;
+        case VendorFilter.topRated:
+          sortBy = 'rating';
+          break;
+        case VendorFilter.all:
+          break;
+      }
+
+      final vendors = await service.getVendors(
+        tenantId: _tenantId ?? '',
+        siteId: _siteId ?? '',
+        foodType: foodType,
+        isOpen: isOpen,
+        sortBy: sortBy,
+      );
+
+      if (mounted) {
+        setState(() {
+          _vendors = vendors;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _toggleFavourite(VendorCardModel vendor) async {
+    // Optimistic update
+    setState(() {
+      vendor.isFavourited = !vendor.isFavourited;
+    });
+
+    try {
+      final service = ref.read(discoveryServiceProvider);
+      if (vendor.isFavourited) {
+        await service.addFavourite(vendorId: vendor.vendorProfileId);
+      } else {
+        await service.removeFavourite(vendorId: vendor.vendorProfileId);
+      }
+    } catch (_) {
+      // Revert on failure
+      if (mounted) {
+        setState(() {
+          vendor.isFavourited = !vendor.isFavourited;
+        });
+      }
+    }
+  }
+
+  // ── Build ─────────────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.neutral,
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: _onRefresh,
+          color: AppColors.primary,
+          child: CustomScrollView(
+            slivers: [
+              // ── App Bar ──────────────────────────────
+              _buildSliverAppBar(),
+              // ── Body Content ─────────────────────────
+              SliverToBoxAdapter(
+                child: _isLoading && !_isRefreshing
+                    ? _buildLoadingSkeleton()
+                    : _buildContent(),
+              ),
+            ],
+          ),
+        ),
+      ),
+      bottomNavigationBar: _buildBottomNav(),
+    );
+  }
+
+  // ── App Bar ───────────────────────────────────────────────────────
+
+  Widget _buildSliverAppBar() {
+    return SliverAppBar(
+      floating: true,
+      snap: true,
+      backgroundColor: Colors.white,
+      elevation: 0,
+      automaticallyImplyLeading: false,
+      toolbarHeight: 64,
+      title: GestureDetector(
+        onTap: () => context.push('/location-select'),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.08),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.location_on_rounded, color: AppColors.primary, size: 20),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Office Dining',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.grey.shade500,
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          _locationName,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: AppColors.textPrimary),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.search_rounded, color: AppColors.textPrimary),
+          onPressed: () => context.push('/search'),
+        ),
+        IconButton(
+          icon: const Icon(Icons.favorite_border_rounded, color: AppColors.textPrimary),
+          onPressed: () => context.push('/favourites'),
+        ),
+        const SizedBox(width: 4),
+      ],
+    );
+  }
+
+  // ── Loading Skeleton ──────────────────────────────────────────────
+
+  Widget _buildLoadingSkeleton() {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Banner skeleton
+          _shimmerBox(width: double.infinity, height: 140, radius: 16),
+          const SizedBox(height: 20),
+          // Filter chips skeleton
+          Row(
+            children: List.generate(4, (i) => Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: _shimmerBox(width: 80, height: 36, radius: 20),
+            )),
+          ),
+          const SizedBox(height: 24),
+          // Vendor card skeletons
+          ...List.generate(3, (_) => Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Column(
+              children: [
+                _shimmerBox(width: double.infinity, height: 160, radius: 18),
+                const SizedBox(height: 12),
+                _shimmerBox(width: 200, height: 20, radius: 8),
+                const SizedBox(height: 6),
+                _shimmerBox(width: 140, height: 14, radius: 8),
+              ],
+            ),
+          )),
+        ],
+      ),
+    );
+  }
+
+  Widget _shimmerBox({required double width, required double height, double radius = 12}) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.3, end: 1.0),
+      duration: const Duration(milliseconds: 1200),
+      curve: Curves.easeInOut,
+      builder: (context, value, child) {
+        return Opacity(
+          opacity: value < 0.65 ? value : 1.3 - value,
+          child: Container(
+            width: width,
+            height: height,
+            decoration: BoxDecoration(
+              color: Colors.grey.shade200,
+              borderRadius: BorderRadius.circular(radius),
+            ),
+          ),
+        );
+      },
+      onEnd: () {},
+    );
+  }
+
+  // ── Content ───────────────────────────────────────────────────────
+
+  Widget _buildContent() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 8),
+
+        // ── Promotions Carousel ──────────────────────
+        if (_promotions.isNotEmpty) ...[
+          PromotionCarousel(
+            promotions: _promotions,
+            onTap: (promo) async {
+              final service = ref.read(discoveryServiceProvider);
+              await service.trackPromotionClick(promotionId: promo.id);
+            },
+          ),
+          const SizedBox(height: 20),
+        ],
+
+        // ── Recently Ordered ────────────────────────
+        _buildRecentlyOrdered(),
+
+        // ── Filter Chips ────────────────────────────
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: FilterChipRow(
+            activeFilter: _activeFilter,
+            onFilterChanged: _onFilterChanged,
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        // ── Explore Food Counters ───────────────────
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            'Explore food counters',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // ── Vendor Cards ────────────────────────────
+        if (_vendors.isEmpty)
+          _buildEmptyVendors()
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              children: _vendors.map((vendor) {
+                return VendorCard(
+                  vendor: vendor,
+                  showSubsidy: _isEmployee,
+                  onTap: () => context.push('/vendor-menu/${vendor.vendorProfileId}'),
+                  onFavouriteTap: () => _toggleFavourite(vendor),
+                );
+              }).toList(),
+            ),
+          ),
+
+        // ── Footer ──────────────────────────────────
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          child: Center(
+            child: Text(
+              'Showing all ${_vendors.length} vendors in your office zone',
+              style: AppTextStyles.labelMedium.copyWith(
+                color: Colors.grey.shade400,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+
+  // ── Order Again (U-27) ─────────────────────────────────────────────
+
+  Widget _buildRecentlyOrdered() {
+    // Mock recent vendors — use first 5 vendors (EP-57)
+    final recentVendors = _vendors.take(5).toList();
+    if (recentVendors.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            'Order Again',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 100,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: recentVendors.length,
+            itemBuilder: (context, index) {
+              final vendor = recentVendors[index];
+              return _buildRecentItem(vendor);
+            },
+          ),
+        ),
+        const SizedBox(height: 20),
+      ],
+    );
+  }
+
+  Widget _buildRecentItem(VendorCardModel vendor) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 14),
+      child: GestureDetector(
+        onTap: () => context.push('/vendor-menu/${vendor.vendorProfileId}'),
+        child: SizedBox(
+          width: 72,
+          child: Column(
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.grey.shade200, width: 1.5),
+                ),
+                child: ClipOval(
+                  child: vendor.logoUrl != null || vendor.bannerUrl != null
+                      ? Image.asset(
+                          vendor.logoUrl ?? vendor.bannerUrl!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Center(
+                            child: Text(
+                              vendor.businessName[0],
+                              style: GoogleFonts.plusJakartaSans(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.primary),
+                            ),
+                          ),
+                        )
+                      : Center(
+                          child: Text(
+                            vendor.businessName[0],
+                            style: GoogleFonts.plusJakartaSans(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.primary),
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                vendor.businessName,
+                style: GoogleFonts.manrope(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── Empty State ───────────────────────────────────────────────────
+
+  Widget _buildEmptyVendors() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 16),
+      child: Center(
+        child: Column(
+          children: [
+            Icon(Icons.storefront_rounded, size: 56, color: Colors.grey.shade300),
+            const SizedBox(height: 12),
+            Text(
+              'No cafeterias found',
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: Colors.grey.shade500,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Try changing your location or filters',
+              style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade400),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Bottom Navigation ─────────────────────────────────────────────
+
+  Widget _buildBottomNav() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, -2),
+          ),
+        ],
+      ),
+      child: BottomNavigationBar(
+        currentIndex: 0,
+        onTap: (index) {
+          if (index == 1) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Order History coming soon!', style: GoogleFonts.manrope()), backgroundColor: AppColors.primary, duration: const Duration(seconds: 2)),
+            );
+          }
+          if (index == 2) context.push('/favourites');
+          if (index == 3) context.push('/profile');
+        },
+        type: BottomNavigationBarType.fixed,
+        backgroundColor: Colors.white,
+        elevation: 0,
+        selectedItemColor: AppColors.primary,
+        unselectedItemColor: Colors.grey.shade400,
+        selectedLabelStyle: GoogleFonts.manrope(fontSize: 11, fontWeight: FontWeight.w700),
+        unselectedLabelStyle: GoogleFonts.manrope(fontSize: 11, fontWeight: FontWeight.w500),
+        items: const [
+          BottomNavigationBarItem(
+            icon: Padding(padding: EdgeInsets.only(bottom: 2), child: Icon(Icons.home_rounded)),
+            label: 'HOME',
+          ),
+          BottomNavigationBarItem(
+            icon: Padding(padding: EdgeInsets.only(bottom: 2), child: Icon(Icons.receipt_long_rounded)),
+            label: 'ORDERS',
+          ),
+          BottomNavigationBarItem(
+            icon: Padding(padding: EdgeInsets.only(bottom: 2), child: Icon(Icons.favorite_rounded)),
+            label: 'SAVED',
+          ),
+          BottomNavigationBarItem(
+            icon: Padding(padding: EdgeInsets.only(bottom: 2), child: Icon(Icons.person_outline_rounded)),
+            label: 'PROFILE',
+          ),
+        ],
+      ),
+    );
+  }
+}

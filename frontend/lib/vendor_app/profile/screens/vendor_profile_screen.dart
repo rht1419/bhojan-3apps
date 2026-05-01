@@ -85,19 +85,20 @@ class VendorProfileScreen extends ConsumerWidget {
                   const SizedBox(height: 16),
                   Text(businessName, style: AppTextStyles.headlineMedium),
                   const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                         decoration: BoxDecoration(color: Colors.grey.shade200, borderRadius: BorderRadius.circular(12)),
                         child: Text('VENDOR', style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary)),
                       ),
-                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                         decoration: BoxDecoration(color: AppColors.secondary.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
-                        child: Text(tenantId, style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary)),
+                        child: Text(tenantId, style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary), overflow: TextOverflow.ellipsis),
                       ),
                     ],
                   ),
@@ -135,7 +136,7 @@ class VendorProfileScreen extends ConsumerWidget {
                         Text('Vendor ID', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600)),
                       ],
                     ),
-                    Text(profile?.id.isNotEmpty == true ? profile!.id : 'Not available', style: AppTextStyles.bodyLarge),
+                    Flexible(child: Text(profile?.id.isNotEmpty == true ? profile!.id : 'N/A', style: AppTextStyles.bodyLarge, overflow: TextOverflow.ellipsis)),
                   ],
                 )
               ],
@@ -198,7 +199,8 @@ class VendorProfileScreen extends ConsumerWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(label, style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600)),
-        Text(value, style: AppTextStyles.bodyLarge.copyWith(color: valueColor)),
+        const SizedBox(width: 12),
+        Flexible(child: Text(value, style: AppTextStyles.bodyLarge.copyWith(color: valueColor), overflow: TextOverflow.ellipsis, textAlign: TextAlign.end)),
       ],
     );
   }

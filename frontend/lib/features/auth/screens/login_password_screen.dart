@@ -50,7 +50,7 @@ class _LoginPasswordScreenState extends ConsumerState<LoginPasswordScreen> {
     if (!mounted) return;
 
     if (success) {
-      context.go('/home');
+      context.go('/location-select');
     } else {
       final authState = ref.read(authNotifierProvider);
       setState(() {
@@ -75,7 +75,7 @@ class _LoginPasswordScreenState extends ConsumerState<LoginPasswordScreen> {
     
     if (!mounted) return;
     if (success) {
-      context.go('/home');
+      context.go('/location-select');
     } else {
       setState(() { _isLoading = false; _errorMessage = '$provider login failed (mock)'; });
     }

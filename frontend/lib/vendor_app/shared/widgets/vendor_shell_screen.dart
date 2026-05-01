@@ -13,8 +13,11 @@ class VendorShellScreen extends StatelessWidget {
     final String location = GoRouterState.of(context).matchedLocation;
     int currentIndex = 0;
     if (location.startsWith('/vendor/dashboard')) currentIndex = 0;
-    if (location.startsWith('/vendor/search')) currentIndex = 1;
-    if (location.startsWith('/vendor/profile')) currentIndex = 2;
+    if (location.startsWith('/vendor/menu-management')) currentIndex = 1;
+    if (location.startsWith('/vendor/search')) currentIndex = 2;
+    if (location.startsWith('/vendor/ratings')) currentIndex = 3;
+    if (location.startsWith('/vendor/promotions')) currentIndex = 4;
+    if (location.startsWith('/vendor/profile')) currentIndex = 5;
 
     return Scaffold(
       body: child,
@@ -28,8 +31,11 @@ class VendorShellScreen extends StatelessWidget {
           currentIndex: currentIndex,
           onTap: (index) {
             if (index == 0) context.go('/vendor/dashboard');
-            if (index == 1) context.go('/vendor/search');
-            if (index == 2) context.go('/vendor/profile');
+            if (index == 1) context.go('/vendor/menu-management');
+            if (index == 2) context.go('/vendor/search');
+            if (index == 3) context.go('/vendor/ratings');
+            if (index == 4) context.go('/vendor/promotions');
+            if (index == 5) context.go('/vendor/profile');
           },
           type: BottomNavigationBarType.fixed,
           backgroundColor: Colors.white,
@@ -43,8 +49,20 @@ class VendorShellScreen extends StatelessWidget {
               label: 'HOME',
             ),
             BottomNavigationBarItem(
+              icon: Padding(padding: EdgeInsets.only(bottom: 4), child: Icon(Icons.restaurant_menu_rounded)),
+              label: 'MENU',
+            ),
+            BottomNavigationBarItem(
               icon: Padding(padding: EdgeInsets.only(bottom: 4), child: Icon(Icons.search)),
               label: 'SEARCH',
+            ),
+            BottomNavigationBarItem(
+              icon: Padding(padding: EdgeInsets.only(bottom: 4), child: Icon(Icons.insights_rounded)),
+              label: 'INSIGHTS',
+            ),
+            BottomNavigationBarItem(
+              icon: Padding(padding: EdgeInsets.only(bottom: 4), child: Icon(Icons.campaign_outlined)),
+              label: 'PROMOS',
             ),
             BottomNavigationBarItem(
               icon: Padding(padding: EdgeInsets.only(bottom: 4), child: Icon(Icons.person)),

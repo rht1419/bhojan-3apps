@@ -1,0 +1,41 @@
+/// Model for a promotional banner.
+/// Matches EP-55 GET /discovery/promotions response shape.
+class PromotionModel {
+  final String id;
+  final String title;
+  final String imageUrl;
+  final String? ctaText;
+  final String? targetType;
+  final String? targetId;
+
+  PromotionModel({
+    required this.id,
+    required this.title,
+    required this.imageUrl,
+    this.ctaText,
+    this.targetType,
+    this.targetId,
+  });
+
+  factory PromotionModel.fromJson(Map<String, dynamic> json) {
+    return PromotionModel(
+      id:         json['id'] as String,
+      title:      json['title'] as String,
+      imageUrl:   json['image_url'] as String,
+      ctaText:    json['cta_text'] as String?,
+      targetType: json['target_type'] as String?,
+      targetId:   json['target_id'] as String?,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'title': title,
+      'image_url': imageUrl,
+      'cta_text': ctaText,
+      'target_type': targetType,
+      'target_id': targetId,
+    };
+  }
+}

@@ -53,4 +53,21 @@ class ApiEndpoints {
   static const String tenants             = '/tenants';                 // EP-35
   static String tenantSettings(String id)  => '/tenants/$id/settings';  // EP-36
   static const String tenantsValidate     = '/tenants/validate';        // EP-37
+
+  // ── Discovery — Sites ─────────────────────────────────────────
+  static String tenantSites(String id)     => '/tenants/$id/sites';      // EP-96
+  static String siteVendors(String tenantId, String siteId)
+      => '/tenants/$tenantId/sites/$siteId/vendors';                      // EP-97
+  static const String defaultLocation      = '/auth/profile/default-location'; // EP-98
+
+  // ── Discovery — Promotions ────────────────────────────────────
+  static const String promotions           = '/discovery/promotions';    // EP-55
+  static String promotionClick(String id)  => '/discovery/promotions/$id/click'; // EP-56
+
+  // ── Discovery — Favourites ────────────────────────────────────
+  static const String favouriteVendors     = '/discovery/favourites/vendors'; // EP-58, EP-60
+
+  // ── Discovery — Menu ──────────────────────────────────────────
+  static const String vendorMenu           = '/discovery/menu';          // EP-53
+  static const String discoverySearch      = '/discovery/search';        // EP-54
 }
