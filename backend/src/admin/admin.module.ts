@@ -5,11 +5,13 @@ import { AdminVendorController } from './controllers/admin-vendor.controller.js'
 import { AdminEmployeeController } from './controllers/admin-employee.controller.js';
 import { AdminDelegationController } from './controllers/admin-delegation.controller.js';
 import { AdminDiscoveryController } from './controllers/admin-discovery.controller.js';
+import { AdminDiscoveryAnalyticsController } from './controllers/admin-discovery-analytics.controller.js';
 import { AdminAuthService } from './services/admin-auth.service.js';
 import { AdminVendorService } from './services/admin-vendor.service.js';
 import { AdminEmployeeService } from './services/admin-employee.service.js';
 import { AdminDelegationService } from './services/admin-delegation.service.js';
 import { AdminDiscoveryService } from './services/admin-discovery.service.js';
+import { AdminDiscoveryAnalyticsService } from './services/admin-discovery-analytics.service.js';
 import { EmployeeBulkUploadProcessor } from './processors/employee-bulk-upload.processor.js';
 import { AuditExportProcessor } from './processors/audit-export.processor.js';
 import { AuthModule } from '../auth/auth.module.js';
@@ -33,6 +35,7 @@ import { OtpModule } from '../otp/otp.module.js';
     AdminEmployeeController,
     AdminDelegationController,
     AdminDiscoveryController,
+    AdminDiscoveryAnalyticsController,
   ],
   providers: [
     AdminAuthService,
@@ -40,8 +43,9 @@ import { OtpModule } from '../otp/otp.module.js';
     AdminEmployeeService,
     AdminDelegationService,
     AdminDiscoveryService,
+    AdminDiscoveryAnalyticsService,
     EmployeeBulkUploadProcessor,
     AuditExportProcessor,
   ],
 })
-export class AdminModule {}
+export class AdminModule { }

@@ -14,6 +14,8 @@ import { MenuModule } from './menu/menu.module.js';
 import { DiscoveryModule } from './discovery/discovery.module.js';
 import { TenantMiddleware } from './tenants/middleware/tenant.middleware.js';
 import { JwtModule } from '@nestjs/jwt';
+import { FavouritesModule } from './favourites/favourites.module.js';
+import { RatingsModule } from './ratings/ratings.module.js';
 
 const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
 const parsedRedisUrl = new URL(redisUrl);
@@ -45,6 +47,8 @@ const redisPassword = parsedRedisUrl.password || undefined;
     AdminModule,
     MenuModule,
     DiscoveryModule,
+    FavouritesModule,
+    RatingsModule,
   ],
 })
 export class AppModule {
