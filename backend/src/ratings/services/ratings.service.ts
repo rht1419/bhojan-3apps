@@ -24,9 +24,17 @@ export class RatingsService {
     // ── EP-68: Submit rating (upsert) ─────────────────────────────────────────
 
     async submitRating(userId: string, orderId: string, dto: CreateRatingDto) {
+        const vendorProfileId = dto.vendor_profile_id ?? dto.vendor_id;
+        if (!vendorProfileId) {
+            throw new BadRequestException({
+                code: 'VALIDATION_ERROR',
+                message: 'vendor_profile_id is required.',
+            });
+        }
+
         // Verify vendor exists
         const vendor = await this.prisma.vendorProfile.findUnique({
-            where: { id: dto.vendor_id },
+            where: { id: vendorProfileId },
             select: { id: true },
         });
         if (!vendor) {
@@ -43,7 +51,7 @@ export class RatingsService {
             },
             create: {
                 user_id: userId,
-                vendor_id: dto.vendor_id,
+                vendor_id: vendorProfileId,
                 order_id: orderId,
                 rating: dto.rating,
                 review: dto.review ?? null,
@@ -55,7 +63,7 @@ export class RatingsService {
         });
 
         // Recompute vendor avg_rating + rating_count
-        await this.recomputeVendorRating(dto.vendor_id);
+        await this.recomputeVendorRating(vendorProfileId);
 
         return { success: true, rating_id: rating.id };
     }
@@ -63,6 +71,7 @@ export class RatingsService {
     // ── EP-69: Edit an existing rating ────────────────────────────────────────
 
     async editRating(userId: string, orderId: string, dto: CreateRatingDto) {
+        const incomingVendorId = dto.vendor_profile_id ?? dto.vendor_id;
         const existing = await this.prisma.vendorRating.findUnique({
             where: {
                 user_id_order_id: {
@@ -73,6 +82,13 @@ export class RatingsService {
         });
         if (!existing) {
             throw new NotFoundException({ code: 'RATING_NOT_FOUND', message: 'No rating found for this order.' });
+        }
+
+        if (incomingVendorId && existing.vendor_id !== incomingVendorId) {
+            throw new BadRequestException({
+                code: 'VENDOR_MISMATCH',
+                message: 'vendor_profile_id does not match the existing rating vendor.',
+            });
         }
 
         await this.prisma.vendorRating.update({

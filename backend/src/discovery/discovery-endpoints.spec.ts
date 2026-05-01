@@ -535,5 +535,151 @@ describe('Discovery & Admin endpoint verification (Shreyas scope)', () => {
       .set(auth(adminToken));
     expect(del.status).toBe(200);
   });
+
+  it('EP-58/59/60: favourites CRUD with contract fields', async () => {
+    const add = await request(app.getHttpServer())
+      .post('/discovery/favourites/vendors')
+      .set(auth(userToken))
+      .send({ vendor_profile_id: vendorId });
+    expect(add.status).toBe(201);
+    expect(add.body.success).toBe(true);
+
+    const list = await request(app.getHttpServer())
+      .get('/discovery/favourites/vendors')
+      .set(auth(userToken));
+    expect(list.status).toBe(200);
+    expect(list.body.success).toBe(true);
+    expect(Array.isArray(list.body.data)).toBe(true);
+    expect(list.body.data[0]).toHaveProperty('vendor_profile_id');
+
+    const remove = await request(app.getHttpServer())
+      .delete(`/discovery/favourites/vendors/${vendorId}`)
+      .set(auth(userToken));
+    expect(remove.status).toBe(200);
+    expect(remove.body.success).toBe(true);
+  });
+
+  it('EP-68/69/70/71/104: ratings endpoints with contract payloads', async () => {
+    const orderId = `${uid}-order-2`;
+    const submit = await request(app.getHttpServer())
+      .post(`/orders/${orderId}/ratings`)
+      .set(auth(userToken))
+      .send({ vendor_profile_id: vendorId, rating: 4, review: 'Good meal' });
+    expect(submit.status).toBe(201);
+    expect(submit.body.success).toBe(true);
+    expect(submit.body).toHaveProperty('rating_id');
+
+    const edit = await request(app.getHttpServer())
+      .put(`/orders/${orderId}/ratings`)
+      .set(auth(userToken))
+      .send({ vendor_profile_id: vendorId, rating: 5, review: 'Great meal' });
+    expect(edit.status).toBe(200);
+    expect(edit.body.success).toBe(true);
+
+    const mine = await request(app.getHttpServer())
+      .get('/orders/ratings/me')
+      .set(auth(userToken));
+    expect(mine.status).toBe(200);
+    expect(mine.body.success).toBe(true);
+    expect(Array.isArray(mine.body.data)).toBe(true);
+
+    const summary = await request(app.getHttpServer())
+      .get('/vendor/discovery/ratings/summary')
+      .set(
+        auth(
+          jwt.sign(
+            { sub: vendorUserId, role: Role.VENDOR, tenant_id: tenantId, is_employee: false },
+            { secret: config.getOrThrow<string>('JWT_SECRET'), expiresIn: '1h' },
+          ),
+        ),
+      );
+    expect(summary.status).toBe(200);
+    expect(summary.body.success).toBe(true);
+    expect(summary.body.data).toHaveProperty('avg_rating');
+
+    const reviews = await request(app.getHttpServer())
+      .get('/vendor/discovery/ratings/reviews')
+      .set(
+        auth(
+          jwt.sign(
+            { sub: vendorUserId, role: Role.VENDOR, tenant_id: tenantId, is_employee: false },
+            { secret: config.getOrThrow<string>('JWT_SECRET'), expiresIn: '1h' },
+          ),
+        ),
+      )
+      .query({ page: 1 });
+    expect(reviews.status).toBe(200);
+    expect(reviews.body.success).toBe(true);
+  });
+
+  it('EP-90/91/92: admin rating moderation flow', async () => {
+    const rating = await prisma.vendorRating.create({
+      data: {
+        vendor_id: vendorId,
+        user_id: userId,
+        order_id: `${uid}-order-3`,
+        rating: 1,
+        review: 'Bad food',
+      },
+    });
+
+    await prisma.ratingFlag.create({
+      data: {
+        rating_id: rating.id,
+        flagged_by: userId,
+        reason: 'Abusive language',
+      },
+    });
+
+    const flags = await request(app.getHttpServer())
+      .get('/admin/discovery/ratings/flags')
+      .set(auth(adminToken));
+    expect(flags.status).toBe(200);
+    expect(flags.body.success).toBe(true);
+    expect(Array.isArray(flags.body.data)).toBe(true);
+
+    const moderate = await request(app.getHttpServer())
+      .patch(`/admin/discovery/ratings/${rating.id}/moderate`)
+      .set(auth(adminToken))
+      .send({ is_hidden: true, hidden_reason: 'Policy violation' });
+    expect(moderate.status).toBe(200);
+    expect(moderate.body.success).toBe(true);
+
+    const adminSummary = await request(app.getHttpServer())
+      .get('/admin/discovery/ratings/summary')
+      .set(auth(adminToken))
+      .query({ vendor_id: vendorId });
+    expect(adminSummary.status).toBe(200);
+    expect(adminSummary.body.success).toBe(true);
+    expect(adminSummary.body.data).toHaveProperty('hidden_count');
+  });
+
+  it('EP-93/94: admin discovery analytics contract fields', async () => {
+    const analytics = await request(app.getHttpServer())
+      .get('/admin/discovery/analytics')
+      .set(auth(adminToken))
+      .query({
+        tenant_id: tenantId,
+        from: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+        to: new Date().toISOString().slice(0, 10),
+      });
+    expect(analytics.status).toBe(200);
+    expect(analytics.body.success).toBe(true);
+    expect(Array.isArray(analytics.body.data.top_vendors)).toBe(true);
+    if (analytics.body.data.top_vendors.length > 0) {
+      expect(analytics.body.data.top_vendors[0]).toHaveProperty('vendor_profile_id');
+    }
+
+    const exportCsv = await request(app.getHttpServer())
+      .get('/admin/discovery/analytics/export')
+      .set(auth(adminToken))
+      .query({
+        tenant_id: tenantId,
+        from: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+        to: new Date().toISOString().slice(0, 10),
+      });
+    expect(exportCsv.status).toBe(200);
+    expect(exportCsv.text).toContain('Vendor Profile ID');
+  });
 });
 

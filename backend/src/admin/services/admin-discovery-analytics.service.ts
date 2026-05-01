@@ -77,7 +77,7 @@ export class AdminDiscoveryAnalyticsService {
         const vendorMap = new Map(vendors.map((v) => [v.id, v.business_name]));
 
         const topVendors = topVendorsRaw.map((v) => ({
-            vendor_id: v.vendor_id,
+            vendor_profile_id: v.vendor_id,
             business_name: vendorMap.get(v.vendor_id) ?? 'Unknown',
             order_count: v._count.id,
         }));
@@ -128,9 +128,9 @@ export class AdminDiscoveryAnalyticsService {
 
         // Top vendors section
         lines.push('Top Vendors');
-        lines.push('Vendor ID,Business Name,Order Count');
+        lines.push('Vendor Profile ID,Business Name,Order Count');
         for (const v of data.top_vendors) {
-            lines.push(`${v.vendor_id},"${v.business_name}",${v.order_count}`);
+            lines.push(`${v.vendor_profile_id},"${v.business_name}",${v.order_count}`);
         }
 
         return lines.join('\n');

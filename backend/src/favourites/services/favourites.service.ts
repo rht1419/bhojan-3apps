@@ -3,6 +3,7 @@ import {
     Logger,
     ConflictException,
     NotFoundException,
+    BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
@@ -49,7 +50,7 @@ export class FavouritesService {
         });
 
         const result = favourites.map((f) => ({
-            vendor_id: f.vendor.id,
+            vendor_profile_id: f.vendor.id,
             business_name: f.vendor.business_name,
             logo_url: f.vendor.logo_url,
             cuisine: f.vendor.cuisine,
@@ -66,9 +67,17 @@ export class FavouritesService {
     // ── EP-59: Add vendor to favourites ───────────────────────────────────────
 
     async addFavourite(userId: string, dto: CreateFavouriteDto) {
+        const vendorProfileId = dto.vendor_profile_id ?? dto.vendor_id;
+        if (!vendorProfileId) {
+            throw new BadRequestException({
+                code: 'VALIDATION_ERROR',
+                message: 'vendor_profile_id is required.',
+            });
+        }
+
         // Check vendor exists
         const vendor = await this.prisma.vendorProfile.findUnique({
-            where: { id: dto.vendor_id },
+            where: { id: vendorProfileId },
             select: { id: true },
         });
         if (!vendor) {
@@ -80,7 +89,7 @@ export class FavouritesService {
             where: {
                 user_id_vendor_id: {
                     user_id: userId,
-                    vendor_id: dto.vendor_id,
+                    vendor_id: vendorProfileId,
                 },
             },
         });
@@ -91,7 +100,7 @@ export class FavouritesService {
         await this.prisma.userFavourite.create({
             data: {
                 user_id: userId,
-                vendor_id: dto.vendor_id,
+                vendor_id: vendorProfileId,
             },
         });
 
