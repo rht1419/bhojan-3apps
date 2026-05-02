@@ -69,6 +69,7 @@ import '../admin_app/vendors/screens/admin_create_vendor_screen.dart';
 import '../admin_app/vendors/screens/admin_vendor_detail_screen.dart';
 import '../admin_app/employees/screens/admin_employee_offboard_screen.dart';
 import '../admin_app/profile/screens/admin_profile_screen.dart';
+import '../admin_app/discovery/screens/admin_tenant_discovery_screen.dart';
 
 /// Routes that unauthenticated users are allowed to visit.
 const _publicPrefixes = [
@@ -294,6 +295,18 @@ final routerProvider = Provider<GoRouter>((ref) {
           return AdminVendorDetailScreen(
             vendorId: extra['vendorId'] as String? ?? '',
             vendorName: extra['vendorName'] as String?,
+          );
+        },
+      ),
+      // ── Admin Discovery (A-13 → A-20) ─────────────────────────────
+      GoRoute(
+        path: '/admin/tenant-discovery',
+        builder: (_, state) {
+          final extra = state.extra as Map<String, dynamic>? ?? {};
+          return AdminTenantDiscoveryScreen(
+            tenantId: extra['tenantId'] as String? ?? '',
+            tenantName: extra['tenantName'] as String? ?? 'Tenant',
+            initialTab: extra['tab'] as int? ?? 0,
           );
         },
       ),

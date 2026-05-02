@@ -146,10 +146,59 @@ class VendorProfileScreen extends ConsumerWidget {
             _buildSection(
               title: 'Operating Hours',
               children: [
-                _buildInfoRow(
-                  'Hours',
-                  operatingHoursDisplay,
-                  valueColor: hasOperatingHours ? null : Colors.grey,
+                InkWell(
+                  onTap: () => context.push('/vendor/menu/hours'),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8.0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Hours', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600)),
+                            const SizedBox(height: 4),
+                            Text(operatingHoursDisplay, style: AppTextStyles.bodyLarge.copyWith(color: hasOperatingHours ? null : Colors.grey)),
+                          ],
+                        ),
+                        const Icon(Icons.chevron_right, color: Colors.grey),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+
+            _buildSection(
+              title: 'Insights & Promos',
+              children: [
+                InkWell(
+                  onTap: () => context.go('/vendor/ratings'),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8.0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Ratings & Reviews', style: AppTextStyles.bodyLarge),
+                        const Icon(Icons.star_outline, color: Colors.grey),
+                      ],
+                    ),
+                  ),
+                ),
+                _buildDivider(),
+                InkWell(
+                  onTap: () => context.go('/vendor/promotions'),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8.0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Active Promotions', style: AppTextStyles.bodyLarge),
+                        const Icon(Icons.campaign_outlined, color: Colors.grey),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),

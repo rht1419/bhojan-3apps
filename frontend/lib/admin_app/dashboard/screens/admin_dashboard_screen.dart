@@ -233,6 +233,12 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 ),
                 const ModuleCard(title: 'Sessions', icon: Icons.devices, route: '/admin/sessions'),
                 const ModuleCard(title: 'Permissions', icon: Icons.vpn_key, route: '/admin/permissions'),
+                const ModuleCard(
+                  title: 'Discovery',
+                  icon: Icons.explore,
+                  route: '/admin/tenant-discovery',
+                  extra: {'tenantId': '', 'tenantName': 'All Tenants', 'tab': 0},
+                ),
               ],
             ),
           ],

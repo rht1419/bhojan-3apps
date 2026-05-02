@@ -62,6 +62,7 @@ class ModuleCard extends StatelessWidget {
   final IconData icon;
   final bool isLocked;
   final String? route;
+  final Object? extra;
 
   const ModuleCard({
     super.key,
@@ -69,12 +70,13 @@ class ModuleCard extends StatelessWidget {
     required this.icon,
     this.isLocked = false,
     this.route,
+    this.extra,
   });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: isLocked || route == null ? null : () => context.push(route!),
+      onTap: isLocked || route == null ? null : () => context.push(route!, extra: extra),
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
