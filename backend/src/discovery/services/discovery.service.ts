@@ -564,7 +564,10 @@ export class DiscoveryService {
     const rows = await this.prisma.promotion.findMany({
       where: {
         tenant_id: tenantId,
-        ...(siteId ? { site_id: siteId } : {}),
+        // Tenant-wide banners (site_id null) + site-specific rows for this floor
+        ...(siteId
+          ? { OR: [{ site_id: siteId }, { site_id: null }] }
+          : {}),
         is_active: true,
         start_at: { lte: new Date() },
         end_at: { gte: new Date() },

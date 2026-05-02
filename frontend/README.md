@@ -49,23 +49,34 @@ lib/
 # Install dependencies
 flutter pub get
 
+# Environment: the app loads bundled assets/app.env.example (empty placeholders in git).
+# Set Supabase + API URL via --dart-define (recommended for secrets) or edit app.env.example locally
+# without committing (not ideal for teams). Optional: copy to assets/app.env for your own notes —
+# that file is gitignored and is NOT loaded by the app unless you switch loader back to app.env.
+# Example run with defines:
+#   flutter run -d chrome --dart-define=SUPABASE_URL=https://xxx.supabase.co --dart-define=SUPABASE_ANON_KEY=eyJ...
+
 # Run on Chrome (recommended for development)
 flutter run -d chrome
 ```
 
+### Environment & API base URL
+
+| Source | Purpose |
+|--------|---------|
+| `assets/app.env.example` | Bundled template (tracked). Loaded at startup via `flutter_dotenv`. |
+| `--dart-define=...` | Overrides `API_BASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` (highest precedence; use for secrets). |
+| `assets/app.env` | **Gitignored** — optional local scratch file only; the app does not load it (prevents accidental pushes). |
+
+`AppConfig` (`lib/core/config/app_config.dart`) resolves values from **dart-define first**, then keys from `app.env.example`, then defaults (`http://localhost:3000` for API; empty Supabase until set). Menu OOS **Supabase Realtime** is enabled only when not in mock mode, Supabase URL and anon key are set, and `Supabase.initialize` has run.
+
+### Git commit author (GitHub contributors)
+
+Commits show whatever **Git user.name / user.email** is configured where the commit is created. To avoid bot or generic identities on GitHub: set your machine (and Cursor) to your org account, for example `git config user.name "TecxterRepo"` and `git config user.email "<your GitHub noreply email>"` in this repo (`git config --local ...` inside `frontend` or repo root). **Already pushed commits** keep their original author unless you rewrite history (not recommended without team agreement). Cursor Cloud Agent / automated workflows use the identity configured in that environment; change it in Cursor Settings → **Git** (or the hosting provider’s bot settings), not in application code.
+
 ### Switching Between Mock & Real API
 
-Open `lib/core/config/app_config.dart`:
-
-```dart
-class AppConfig {
-  // Set to false to connect to the real backend
-  static const bool useMockServices = false;
-
-  // Change this to your backend URL if not localhost
-  static const String apiBaseUrl = 'http://localhost:3000';
-}
-```
+Open `lib/core/config/app_config.dart` and set `useMockServices` to `true` (mock Riverpod services) or `false` (real Dio + backend). API URL and Supabase credentials still follow the table above.
 
 ---
 
@@ -73,7 +84,8 @@ class AppConfig {
 
 The Flutter app talks to a **NestJS + PostgreSQL (Supabase)** backend.
 
-> **API Contract Document:** `BHOJAN_AUTH_API_CONTRACTS v 2.md`
+> **Auth API contracts:** `BHOJAN_AUTH_API_CONTRACTS v 2.md`  
+> **Discovery / menu / Realtime (Module 2):** `BHOJAN_MODULE2_DISC_API_CONTRACTS.md`
 
 ### Base URL
 ```
@@ -272,5 +284,6 @@ All endpoints return this envelope:
 1. **CORS** — Flutter Web runs on `localhost` during development. Ensure CORS allows `http://localhost:*`
 2. **OTP Logging** — The backend logs OTPs to console: `[OTP] phone=+91... otp=XXXXXX`. Check terminal during testing.
 3. **`.env` file** — Is git-ignored. Backend devs need to create their own from `.env.example`.
-4. **Supabase trigger** — `auto_create_user_profile` must be active for user profile creation on registration.
-5. **Employee Roster** — The `employee_roster` table must be seeded before testing employee registration (EP-01 EMPLOYEE path).
+4. **Flutter env** — Bundled `assets/app.env.example` plus `--dart-define` for overrides; `assets/app.env` is gitignored (not loaded by the app).
+5. **Supabase trigger** — `auto_create_user_profile` must be active for user profile creation on registration.
+6. **Employee Roster** — The `employee_roster` table must be seeded before testing employee registration (EP-01 EMPLOYEE path).

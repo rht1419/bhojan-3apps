@@ -239,9 +239,17 @@ final routerProvider = Provider<GoRouter>((ref) {
       // ── Vendor Menu (U-20) ─────────────────────────────────────
       GoRoute(
         path: '/vendor-menu/:vendorId',
-        builder: (_, state) => VendorMenuScreen(
-          vendorId: state.pathParameters['vendorId']!,
-        ),
+        builder: (_, state) {
+          String? initialName;
+          final extra = state.extra;
+          if (extra is Map && extra['vendorName'] is String) {
+            initialName = extra['vendorName'] as String;
+          }
+          return VendorMenuScreen(
+            vendorId: state.pathParameters['vendorId']!,
+            initialBusinessName: initialName,
+          );
+        },
       ),
 
       // ── Search (U-21) ─────────────────────────────────────────

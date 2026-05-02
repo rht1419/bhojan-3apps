@@ -17,6 +17,7 @@ class FavouritesScreen extends ConsumerStatefulWidget {
 class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
   List<VendorCardModel> _vendors = [];
   bool _isLoading = true;
+  final Set<String> _removingVendorIds = {};
 
   @override
   void initState() {
@@ -114,15 +115,27 @@ class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
   }
 
   Future<void> _removeFavourite(VendorCardModel vendor) async {
-    final idx = _vendors.indexOf(vendor);
-    setState(() => _vendors.remove(vendor));
+    final id = vendor.vendorProfileId;
+    if (id.isEmpty || _removingVendorIds.contains(id)) return;
+
+    final idx = _vendors.indexWhere((v) => v.vendorProfileId == id);
+    if (idx < 0) return;
+
+    _removingVendorIds.add(id);
+    setState(() => _vendors.removeAt(idx));
     try {
       await ref
           .read(discoveryServiceProvider)
-          .removeFavourite(vendorProfileId: vendor.vendorProfileId);
+          .removeFavourite(vendorProfileId: id);
     } catch (_) {
-      // Restore on error
-      if (mounted) setState(() => _vendors.insert(idx, vendor));
+      if (mounted) {
+        setState(() {
+          final insertAt = idx.clamp(0, _vendors.length);
+          _vendors.insert(insertAt, vendor);
+        });
+      }
+    } finally {
+      _removingVendorIds.remove(id);
     }
   }
 
@@ -282,7 +295,10 @@ class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
 
   Widget _buildCard(VendorCardModel vendor) {
     return GestureDetector(
-      onTap: () => context.push('/vendor-menu/${vendor.vendorProfileId}'),
+      onTap: () => context.push(
+        '/vendor-menu/${vendor.vendorProfileId}',
+        extra: {'vendorName': vendor.businessName},
+      ),
       onLongPress: () => _confirmRemove(vendor),
       child: Container(
         margin: const EdgeInsets.only(bottom: 14),

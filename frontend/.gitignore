@@ -50,6 +50,9 @@ app.*.map.json
 backend/.env
 backend/.env.*
 
+# Flutter client secrets — copy app.env.example to app.env locally (not tracked)
+assets/app.env
+
 # Node / Backend
 node_modules/
 backend/node_modules/

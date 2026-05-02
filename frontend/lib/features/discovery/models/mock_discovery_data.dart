@@ -1,6 +1,5 @@
 import 'tenant_site_model.dart';
 import 'vendor_card_model.dart';
-import 'promotion_model.dart';
 import 'vendor_menu_model.dart';
 
 /// Mock data for discovery features during development.
@@ -102,25 +101,6 @@ class MockDiscoveryData {
       isFeatured: true,
       isFavourited: false,
       subsidyBadge: null,
-    ),
-  ];
-
-  static final List<PromotionModel> promotions = [
-    PromotionModel(
-      id: 'promo-001',
-      title: 'Daily Special',
-      imageUrl: 'assets/images/promo_banner.png',
-      ctaText: 'Fuel Your Productivity with 20% Off Lean Salads',
-      targetType: 'vendor',
-      targetId: 'v-001',
-    ),
-    PromotionModel(
-      id: 'promo-002',
-      title: 'Weekend Combo',
-      imageUrl: 'assets/images/promo_banner.png',
-      ctaText: 'Try our new South Indian Combo at Street',
-      targetType: 'vendor',
-      targetId: 'v-002',
     ),
   ];
 

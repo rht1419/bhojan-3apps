@@ -439,7 +439,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: () => context.push('/vendor-menu/${vendor.vendorProfileId}'),
+          onTap: () => context.push(
+            '/vendor-menu/${vendor.vendorProfileId}',
+            extra: {'vendorName': vendor.businessName},
+          ),
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Row(children: [
@@ -521,7 +524,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
-            onTap: () => context.push('/vendor-menu/${result.vendorId}'),
+            onTap: () => context.push(
+              '/vendor-menu/${result.vendorId}',
+              extra: {'vendorName': result.vendorName},
+            ),
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Row(children: [

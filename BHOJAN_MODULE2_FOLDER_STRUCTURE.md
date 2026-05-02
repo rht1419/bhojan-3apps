@@ -254,7 +254,7 @@ Bhojan-app/
 ├── README.md                          ✏️  Update module status table
 ├── BHOJAN_MODULE2_DISC_API_CONTRACTS.md  🆕  All Module-2 endpoint docs (EP-50 onwards)
 ├── BHOJAN_MODULE2_PRISMA_SCHEMA.md       🆕  New model definitions + migration notes
-├── bhojan-postman-collection.json        ✏️  Add Module-2 collection folder
+├── bhojan-module2-discovery-postman-collection.json  ✏️  Module 2 Postman collection
 └── .github/
     └── workflows/
         └── ci.yml                        —  No change needed

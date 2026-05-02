@@ -63,6 +63,23 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
     return ref.read(authNotifierProvider).user?.role == 'USER';
   }
 
+  Future<Set<String>> _fetchFavouriteVendorIds(
+      DiscoveryServiceInterface service) async {
+    try {
+      final favs = await service.getFavourites();
+      return favs.map((v) => v.vendorProfileId).where((id) => id.isNotEmpty).toSet();
+    } catch (_) {
+      return {};
+    }
+  }
+
+  void _applyFavouriteFlags(
+      Iterable<VendorCardModel> vendors, Set<String> favouriteIds) {
+    for (final v in vendors) {
+      v.isFavourited = favouriteIds.contains(v.vendorProfileId);
+    }
+  }
+
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
@@ -87,9 +104,12 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
         service.getPromotions(tenantId: tenantId, siteId: siteId),
       ]);
       final vendors = results[0] as List<VendorCardModel>;
+      final favouriteIds = await _fetchFavouriteVendorIds(service);
+      _applyFavouriteFlags(vendors, favouriteIds);
       List<VendorCardModel> recent = [];
       if (_isEmployee && tenantId.isNotEmpty) {
         recent = await service.getRecentVendors(tenantId: tenantId);
+        _applyFavouriteFlags(recent, favouriteIds);
       }
       if (recent.isEmpty && vendors.isNotEmpty) {
         recent = vendors.take(5).toList();
@@ -164,6 +184,8 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
         isOpen: isOpen,
         sortBy: sortBy,
       );
+      final favouriteIds = await _fetchFavouriteVendorIds(service);
+      _applyFavouriteFlags(vendors, favouriteIds);
 
       if (mounted) {
         setState(() {
@@ -174,6 +196,11 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
     } catch (e) {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  Future<void> _openFavouritesAndRefresh() async {
+    await context.push('/favourites');
+    if (mounted) await _loadData();
   }
 
   void _toggleFavourite(VendorCardModel vendor) async {
@@ -190,11 +217,15 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
         await service.removeFavourite(vendorProfileId: vendor.vendorProfileId);
       }
     } catch (_) {
-      // Revert on failure
       if (mounted) {
         setState(() {
           vendor.isFavourited = !vendor.isFavourited;
         });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not update favourites. Try again.'),
+          ),
+        );
       }
     }
   }
@@ -305,7 +336,7 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
         IconButton(
           icon: const Icon(Icons.favorite_border_rounded,
               color: AppColors.textPrimary),
-          onPressed: () => context.push('/favourites'),
+          onPressed: _openFavouritesAndRefresh,
         ),
         const SizedBox(width: 4),
       ],
@@ -435,8 +466,10 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
                 return VendorCard(
                   vendor: vendor,
                   showSubsidy: _isEmployee,
-                  onTap: () =>
-                      context.push('/vendor-menu/${vendor.vendorProfileId}'),
+                  onTap: () => context.push(
+                    '/vendor-menu/${vendor.vendorProfileId}',
+                    extra: {'vendorName': vendor.businessName},
+                  ),
                   onFavouriteTap: () => _toggleFavourite(vendor),
                 );
               }).toList(),
@@ -503,7 +536,10 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
     return Padding(
       padding: const EdgeInsets.only(right: 14),
       child: GestureDetector(
-        onTap: () => context.push('/vendor-menu/${vendor.vendorProfileId}'),
+        onTap: () => context.push(
+          '/vendor-menu/${vendor.vendorProfileId}',
+          extra: {'vendorName': vendor.businessName},
+        ),
         child: SizedBox(
           width: 72,
           child: Column(
@@ -621,7 +657,7 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
                   duration: const Duration(seconds: 2)),
             );
           }
-          if (index == 2) context.push('/favourites');
+          if (index == 2) _openFavouritesAndRefresh();
           if (index == 3) context.push('/profile');
         },
         type: BottomNavigationBarType.fixed,

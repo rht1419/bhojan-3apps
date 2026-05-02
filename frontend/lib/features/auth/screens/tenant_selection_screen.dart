@@ -6,7 +6,6 @@ import '../../../core/theme/app_text_styles.dart';
 import '../models/tenant_model.dart';
 import '../models/auth_response_models.dart';
 import '../providers/auth_provider.dart';
-import '../services/auth_service.dart';
 
 /// Screen 1 — Tenant Selection (EP-35, EP-37).
 /// Employee users must pick their company before registering.
@@ -23,6 +22,7 @@ class _TenantSelectionScreenState extends ConsumerState<TenantSelectionScreen> {
   bool _isLoading = true;
   String? _error;
   final _searchController = TextEditingController();
+  final _companyCodeController = TextEditingController();
 
   @override
   void initState() {
@@ -33,21 +33,34 @@ class _TenantSelectionScreenState extends ConsumerState<TenantSelectionScreen> {
   @override
   void dispose() {
     _searchController.dispose();
+    _companyCodeController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadTenants() async {
-    setState(() { _isLoading = true; _error = null; });
+  /// Loads tenants from EP-35. When [companyCode] is non-empty, filters server-side
+  /// via `?company_code=` (e.g. CAPG, INFY, TCS).
+  Future<void> _loadTenants({String? companyCode}) async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
     try {
       final service = ref.read(authServiceProvider);
-      final tenants = await service.getTenants();
+      final code = companyCode?.trim();
+      final tenants = await service.getTenants(
+        companyCode: code != null && code.isNotEmpty ? code : null,
+      );
       setState(() {
         _allTenants = tenants;
         _filteredTenants = tenants;
         _isLoading = false;
       });
+      _filterTenants(_searchController.text);
     } catch (e) {
-      setState(() { _error = e.toString(); _isLoading = false; });
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
     }
   }
 
@@ -56,10 +69,16 @@ class _TenantSelectionScreenState extends ConsumerState<TenantSelectionScreen> {
       _filteredTenants = _allTenants.where((t) {
         final q = query.toLowerCase();
         return t.name.toLowerCase().contains(q) ||
-               t.city.toLowerCase().contains(q) ||
-               t.location.toLowerCase().contains(q);
+            t.city.toLowerCase().contains(q) ||
+            t.location.toLowerCase().contains(q) ||
+            (t.companyCode ?? '').toLowerCase().contains(q);
       }).toList();
     });
+  }
+
+  Future<void> _applyCompanyCode() async {
+    final raw = _companyCodeController.text.trim();
+    await _loadTenants(companyCode: raw.isEmpty ? null : raw);
   }
 
   Future<void> _onTenantTap(TenantModel tenant) async {
@@ -103,22 +122,80 @@ class _TenantSelectionScreenState extends ConsumerState<TenantSelectionScreen> {
             children: [
               Text('Select your company', style: AppTextStyles.headlineMedium),
               const SizedBox(height: 8),
-              Text('Find your company to access employee benefits.', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade700)),
-              const SizedBox(height: 24),
-
-              // Search bar
+              Text(
+                'Search by company name or city, then tap your employer.',
+                style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade700),
+              ),
+              const SizedBox(height: 20),
               TextField(
                 controller: _searchController,
                 onChanged: _filterTenants,
                 decoration: InputDecoration(
-                  hintText: 'Search companies...',
+                  hintText: 'Search companies…',
                   prefixIcon: const Icon(Icons.search),
                   filled: true,
                   fillColor: AppColors.white,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 8),
+              Theme(
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(
+                    'Have a company code?',
+                    style: AppTextStyles.labelLarge.copyWith(color: AppColors.textPrimary),
+                  ),
+                  subtitle: Text(
+                    'Optional — narrows the list from your employer',
+                    style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade600, fontWeight: FontWeight.w400),
+                  ),
+                  childrenPadding: const EdgeInsets.only(bottom: 8),
+                  children: [
+                    TextField(
+                      controller: _companyCodeController,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: InputDecoration(
+                        labelText: 'Company code',
+                        hintText: 'e.g. CAPG, INFY, TCS',
+                        filled: true,
+                        fillColor: AppColors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        suffixIcon: IconButton(
+                          tooltip: 'Look up by code',
+                          icon: const Icon(Icons.search),
+                          onPressed: _isLoading ? null : _applyCompanyCode,
+                        ),
+                      ),
+                      onSubmitted: (_) => _applyCompanyCode(),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Examples: Capgemini CAPG · Infosys INFY · TCS TCS · Wipro WIPR · '
+                      'HCL HCL · Accenture ACCN · IBM IBM · Cognizant CTS · '
+                      'Tech Mahindra TECHM · LTIMindtree LTIM',
+                      style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade600, height: 1.35),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: _isLoading
+                            ? null
+                            : () async {
+                                _companyCodeController.clear();
+                                await _loadTenants();
+                              },
+                        child: const Text('Show all companies'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
 
               // List
               Expanded(
@@ -192,6 +269,16 @@ class _TenantCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(tenant.name, style: AppTextStyles.labelLarge),
+                  if (tenant.companyCode != null && tenant.companyCode!.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      tenant.companyCode!,
+                      style: AppTextStyles.labelMedium.copyWith(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 4),
                   Text('${tenant.city} · ${tenant.location}', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600)),
                 ],

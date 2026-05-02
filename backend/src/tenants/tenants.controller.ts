@@ -6,6 +6,7 @@ import {
   Delete,
   Param,
   Body,
+  Query,
   HttpCode,
   HttpStatus,
   UseGuards,
@@ -103,8 +104,8 @@ export class TenantsController {
 
   // EP-35
   @Get()
-  findAll() {
-    return this.service.findAllActive();
+  findAll(@Query('company_code') companyCode?: string) {
+    return this.service.findAllActive(companyCode);
   }
 
   // EP-36

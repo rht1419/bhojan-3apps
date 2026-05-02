@@ -119,16 +119,11 @@ cd ../frontend
 flutter pub get
 ```
 
-### 4.2 Verify API mode
+### 4.2 Verify API mode and env
 
-Open:
+Open `frontend/lib/core/config/app_config.dart` and set `useMockServices = false` when using the real backend.
 
-- `frontend/lib/core/config/app_config.dart`
-
-Set:
-
-- `useMockServices = false`
-- `apiBaseUrl = 'http://localhost:3000'` (or your backend URL)
+API base URL and Supabase keys come from **`assets/app.env.example`** (bundled) and from **`--dart-define`** (wins over the file). Pass defines in your IDE run configuration or on the CLI so secrets are not committed. See `frontend/README.md` → Environment.
 
 ### 4.3 Run frontend
 

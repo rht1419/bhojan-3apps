@@ -5,6 +5,8 @@ import {
   Param,
   Query,
   ParseIntPipe,
+  ParseBoolPipe,
+  ParseFloatPipe,
   DefaultValuePipe,
   UseGuards,
 } from '@nestjs/common';
@@ -28,7 +30,7 @@ export class DiscoveryController {
     @Query('tenant_id') tenantId: string,
     @Query('site_id') siteId: string,
     @Query('food_type') foodType?: FoodType,
-    @Query('is_open') isOpen?: boolean,
+    @Query('is_open', new ParseBoolPipe({ optional: true })) isOpen?: boolean,
     @Query('sort_by') sortBy?: 'rating' | 'display_order',
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page?: number,
   ) {
@@ -58,9 +60,10 @@ export class DiscoveryController {
     @Query('q') q: string,
     @Query('site_id') siteId?: string,
     @Query('category_id') categoryId?: string,
-    @Query('min_rating') minRating?: number,
-    @Query('veg_only') vegOnly?: boolean,
-    @Query('is_open') isOpen?: boolean,
+    @Query('min_rating', new ParseFloatPipe({ optional: true }))
+    minRating?: number,
+    @Query('veg_only', new ParseBoolPipe({ optional: true })) vegOnly?: boolean,
+    @Query('is_open', new ParseBoolPipe({ optional: true })) isOpen?: boolean,
     @Query('sort_by')
     sortBy?: 'price_asc' | 'price_desc' | 'low_calorie' | 'high_protein',
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page?: number,
@@ -135,7 +138,7 @@ export class SiteVendorController {
     @Param('siteId') siteId: string,
     @CurrentUser() user: JwtPayload,
     @Query('food_type') foodType?: FoodType,
-    @Query('is_open') isOpen?: boolean,
+    @Query('is_open', new ParseBoolPipe({ optional: true })) isOpen?: boolean,
     @Query('sort_by') sortBy?: 'rating',
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page?: number,
   ) {

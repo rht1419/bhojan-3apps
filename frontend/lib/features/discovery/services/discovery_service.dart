@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/tenant_site_model.dart';
@@ -9,10 +10,6 @@ import '../models/promotion_model.dart';
 import '../models/search_result_model.dart';
 import '../models/user_rating_model.dart';
 import '../models/mock_discovery_data.dart';
-
-/// `true` = mock discovery (default). Set `--dart-define=USE_MOCK=false` for real API.
-const bool kUseMockDiscovery =
-    bool.fromEnvironment('USE_MOCK', defaultValue: true);
 
 /// Abstract interface for discovery-related API calls.
 abstract class DiscoveryServiceInterface {
@@ -46,7 +43,7 @@ abstract class DiscoveryServiceInterface {
   /// EP-56: POST /discovery/promotions/:id/click
   Future<void> trackPromotionClick({required String promotionId});
 
-  /// EP-59: POST /discovery/favourites/vendors — body uses `vendor_id` (vendor profile UUID).
+  /// EP-59: POST /discovery/favourites/vendors — body `vendor_profile_id` (vendor profile UUID).
   Future<void> addFavourite({required String vendorProfileId});
 
   /// EP-60: DELETE /discovery/favourites/vendors/:vendor_id
@@ -145,7 +142,8 @@ class MockDiscoveryService implements DiscoveryServiceInterface {
     required String siteId,
   }) async {
     await Future.delayed(const Duration(milliseconds: 400));
-    return MockDiscoveryData.promotions.toList();
+    // Banners come from DB (EP-55) only; mock mode does not inject fake promos.
+    return [];
   }
 
   @override
@@ -370,7 +368,14 @@ class RealDiscoveryService implements DiscoveryServiceInterface {
       queryParameters: {'tenant_id': tenantId, 'site_id': siteId},
     );
     final data = _unwrapData(response.data);
-    final list = data is List ? data : <dynamic>[];
+    final List<dynamic> list;
+    if (data is List) {
+      list = data;
+    } else if (data is Map<String, dynamic> && data['data'] is List) {
+      list = data['data'] as List<dynamic>;
+    } else {
+      list = [];
+    }
     return list
         .map((json) => PromotionModel.fromJson(json as Map<String, dynamic>))
         .toList();
@@ -385,7 +390,7 @@ class RealDiscoveryService implements DiscoveryServiceInterface {
   Future<void> addFavourite({required String vendorProfileId}) async {
     await _apiClient.dio.post(
       ApiEndpoints.favouriteVendors,
-      data: {'vendor_id': vendorProfileId},
+      data: {'vendor_profile_id': vendorProfileId},
     );
   }
 
@@ -553,9 +558,10 @@ class RealDiscoveryService implements DiscoveryServiceInterface {
   }
 }
 
-/// Provider for DiscoveryService — toggled with `--dart-define=USE_MOCK=false`.
+/// Provider for DiscoveryService — follows [AppConfig.useMockServices] so mock
+/// favourites and real DELETE cannot diverge.
 final discoveryServiceProvider = Provider<DiscoveryServiceInterface>((ref) {
-  if (kUseMockDiscovery) {
+  if (AppConfig.useMockServices) {
     return MockDiscoveryService();
   }
   final apiClient = ref.watch(apiClientProvider);

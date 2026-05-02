@@ -63,7 +63,7 @@ abstract class AuthServiceInterface {
   Future<String> initiateSso(String email);
 
   // ── EP-35 Get Tenants ─────────────────────────────────────────────
-  Future<List<TenantModel>> getTenants();
+  Future<List<TenantModel>> getTenants({String? companyCode});
 
   // ── EP-37 Validate Tenant ─────────────────────────────────────────
   Future<TenantValidateResponse> validateTenant(TenantValidateRequest request);

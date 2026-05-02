@@ -248,15 +248,18 @@ class MockAuthService implements AuthServiceInterface {
   // ── EP-35 ─────────────────────────────────────────────────────────
 
   @override
-  Future<List<TenantModel>> getTenants() async {
+  Future<List<TenantModel>> getTenants({String? companyCode}) async {
     await _delay();
-    return [
-      TenantModel(id: 'uuid-1', name: 'Infosys', city: 'Bangalore', location: 'Electronic City', logoUrl: null, hasActiveCafeteria: true),
-      TenantModel(id: 'uuid-2', name: 'Capgemini', city: 'Bangalore', location: 'Manyata Tech Park', logoUrl: null, hasActiveCafeteria: true),
-      TenantModel(id: 'uuid-3', name: 'Wipro', city: 'Bangalore', location: 'Sarjapur Road', logoUrl: null, hasActiveCafeteria: true),
-      TenantModel(id: 'uuid-4', name: 'TCS', city: 'Mumbai', location: 'Andheri East', logoUrl: null, hasActiveCafeteria: true),
-      TenantModel(id: 'uuid-5', name: 'HCL', city: 'Noida', location: 'Sector 126', logoUrl: null, hasActiveCafeteria: false),
+    final all = [
+      TenantModel(id: 'uuid-1', name: 'Infosys', companyCode: 'INFY', city: 'Bangalore', location: 'Electronic City', logoUrl: null, hasActiveCafeteria: true),
+      TenantModel(id: 'uuid-2', name: 'Capgemini', companyCode: 'CAPG', city: 'Bangalore', location: 'Manyata Tech Park', logoUrl: null, hasActiveCafeteria: true),
+      TenantModel(id: 'uuid-3', name: 'Wipro', companyCode: 'WIPR', city: 'Bangalore', location: 'Sarjapur Road', logoUrl: null, hasActiveCafeteria: true),
+      TenantModel(id: 'uuid-4', name: 'TCS', companyCode: 'TCS', city: 'Mumbai', location: 'Andheri East', logoUrl: null, hasActiveCafeteria: true),
+      TenantModel(id: 'uuid-5', name: 'HCL', companyCode: 'HCL', city: 'Noida', location: 'Sector 126', logoUrl: null, hasActiveCafeteria: false),
     ];
+    final q = companyCode?.trim().toUpperCase();
+    if (q == null || q.isEmpty) return all;
+    return all.where((t) => (t.companyCode ?? '').toUpperCase() == q).toList();
   }
 
   // ── EP-37 ─────────────────────────────────────────────────────────

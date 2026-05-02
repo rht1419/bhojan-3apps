@@ -15,13 +15,18 @@ export class TenantsService {
     private redis: RedisService,
   ) {}
 
-  // EP-35 — GET /tenants
-  async findAllActive() {
+  // EP-35 — GET /tenants (optional ?company_code=CAPG filters to one tenant)
+  async findAllActive(companyCode?: string) {
+    const normalized = companyCode?.trim().toUpperCase();
     const tenants = await this.prisma.tenant.findMany({
-      where: { is_active: true },
+      where: {
+        is_active: true,
+        ...(normalized ? { company_code: normalized } : {}),
+      },
       select: {
         id: true,
         name: true,
+        company_code: true,
         logo_url: true,
         settings: {
           select: {
@@ -36,6 +41,7 @@ export class TenantsService {
     return tenants.map((t) => ({
       id: t.id,
       name: t.name,
+      company_code: t.company_code,
       logo_url: t.logo_url,
       has_active_cafeteria: !!(
         t.settings?.meal_window_start && t.settings?.meal_window_end

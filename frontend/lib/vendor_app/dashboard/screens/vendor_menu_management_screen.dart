@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/realtime/menu_oos_realtime.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../features/discovery/models/vendor_menu_model.dart';
 import '../../../features/discovery/models/mock_discovery_data.dart';
+import '../../auth/providers/vendor_auth_provider.dart';
 import '../../menu/providers/vendor_menu_provider.dart';
 
 class VendorMenuManagementScreen extends ConsumerStatefulWidget {
@@ -18,10 +20,11 @@ class VendorMenuManagementScreen extends ConsumerStatefulWidget {
 
 class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagementScreen>
     with SingleTickerProviderStateMixin {
-  late TabController _tabController;
   List<MenuCategoryModel> _categories = [];
   bool _isLoading = true;
   final Map<String, bool> _expandedCategories = {};
+  MenuOosRealtimeSubscription? _menuOosSub;
+  String? _menuOosProfileId;
 
   @override
   void initState() {
@@ -31,7 +34,45 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
 
   @override
   void dispose() {
+    final oos = _menuOosSub;
+    _menuOosSub = null;
+    oos?.cancel();
     super.dispose();
+  }
+
+  void _detachMenuOos() {
+    _menuOosProfileId = null;
+    final oos = _menuOosSub;
+    _menuOosSub = null;
+    oos?.cancel();
+  }
+
+  void _applyMenuOosToCategories(String itemId, bool isAvailable) {
+    if (!mounted) return;
+    setState(() {
+      for (final cat in _categories) {
+        for (final item in cat.items) {
+          if (item.id == itemId) {
+            item.isAvailable = isAvailable;
+            return;
+          }
+        }
+      }
+    });
+  }
+
+  void _tryAttachMenuOos() {
+    if (!AppConfig.supabaseRealtimeEnabled) return;
+    final profileId = ref.read(vendorAuthNotifierProvider).profile?.id;
+    if (profileId == null || profileId.isEmpty) return;
+    if (_isLoading) return;
+    if (_menuOosProfileId == profileId && _menuOosSub != null) return;
+    _detachMenuOos();
+    _menuOosProfileId = profileId;
+    _menuOosSub = MenuOosRealtimeSubscription.subscribe(
+      vendorProfileId: profileId,
+      onAvailability: _applyMenuOosToCategories,
+    );
   }
 
   List<MenuCategoryModel> _categoriesFromApi(
@@ -84,6 +125,7 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
           }
           _isLoading = false;
         });
+        _tryAttachMenuOos();
         return;
       }
       final api = ref.read(vendorMenuApiProvider);
@@ -97,6 +139,7 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
         }
         _isLoading = false;
       });
+      _tryAttachMenuOos();
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
@@ -349,6 +392,15 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(vendorAuthNotifierProvider, (prev, next) {
+      final id = next.profile?.id;
+      if (id == null || id.isEmpty) {
+        _detachMenuOos();
+        return;
+      }
+      _tryAttachMenuOos();
+    });
+
     return Scaffold(
       backgroundColor: AppColors.neutral,
       appBar: AppBar(

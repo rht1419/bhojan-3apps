@@ -2,8 +2,8 @@ import {
     Injectable,
     Logger,
     ConflictException,
-    NotFoundException,
     BadRequestException,
+    NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
@@ -121,20 +121,18 @@ export class FavouritesService {
                 },
             },
         });
-        if (!existing) {
-            throw new NotFoundException({ code: 'FAVOURITE_NOT_FOUND', message: 'Vendor is not in your favourites.' });
+        // Idempotent: duplicate DELETEs (double tap / retry) must not 404.
+        if (existing) {
+            await this.prisma.userFavourite.delete({
+                where: {
+                    user_id_vendor_id: {
+                        user_id: userId,
+                        vendor_id: vendorId,
+                    },
+                },
+            });
         }
 
-        await this.prisma.userFavourite.delete({
-            where: {
-                user_id_vendor_id: {
-                    user_id: userId,
-                    vendor_id: vendorId,
-                },
-            },
-        });
-
-        // Invalidate cache
         await this.redis.del(`favourites:${userId}`);
 
         return { success: true };

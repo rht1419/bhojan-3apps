@@ -4,10 +4,14 @@ import { CreateCategoryDto } from '../dto/create-category.dto.js';
 import { CreateMenuItemDto } from '../dto/create-menu-item.dto.js';
 import { UpdateMenuItemDto } from '../dto/update-menu-item.dto.js';
 import { ToggleAvailabilityDto } from '../dto/toggle-availability.dto.js';
+import { MenuRealtimeService } from './menu-realtime.service.js';
 
 @Injectable()
 export class VendorMenuService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly menuRealtime: MenuRealtimeService,
+  ) {}
 
   private async getVendorProfileId(userId: string): Promise<string> {
     const vp = await this.prisma.vendorProfile.findUnique({ where: { user_id: userId } });
@@ -57,16 +61,24 @@ export class VendorMenuService {
   // EP-65
   async updateItem(userId: string, itemId: string, dto: UpdateMenuItemDto) {
     await this.assertOwnsItem(userId, itemId);
-    return this.prisma.menuItem.update({ where: { id: itemId }, data: dto });
+    const existing = await this.prisma.menuItem.findUniqueOrThrow({ where: { id: itemId } });
+    const updated = await this.prisma.menuItem.update({ where: { id: itemId }, data: dto });
+    if (dto.is_available !== undefined && dto.is_available !== existing.is_available) {
+      this.menuRealtime.broadcastMenuOos(existing.vendor_id, itemId, updated.is_available);
+    }
+    return updated;
   }
 
   // EP-66
   async toggleAvailability(userId: string, itemId: string, dto: ToggleAvailabilityDto) {
     await this.assertOwnsItem(userId, itemId);
-    return this.prisma.menuItem.update({
+    const existing = await this.prisma.menuItem.findUniqueOrThrow({ where: { id: itemId } });
+    const updated = await this.prisma.menuItem.update({
       where: { id: itemId },
       data: { is_available: dto.is_available },
     });
+    this.menuRealtime.broadcastMenuOos(existing.vendor_id, itemId, updated.is_available);
+    return updated;
   }
 
   // EP-67

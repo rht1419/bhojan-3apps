@@ -11,6 +11,8 @@ datasource db {
 model Tenant {
   id                     String                @id @default(uuid())
   name                   String
+  /// Short code for employee onboarding (e.g. CAPG, INFY). Uppercase in API/seed.
+  company_code           String?               @unique
   domain                 String                @unique
   schema_name            String?
   logo_url               String?

@@ -29,6 +29,9 @@ class _LocationSelectionScreenState
 
   // GUEST only
   TenantModel? _selectedCompany;
+  final TextEditingController _guestCompanyCodeController =
+      TextEditingController();
+  bool _guestTenantsLoading = false;
 
   // Common
   String? _selectedCity;
@@ -64,6 +67,7 @@ class _LocationSelectionScreenState
 
   @override
   void dispose() {
+    _guestCompanyCodeController.dispose();
     _animController.dispose();
     super.dispose();
   }
@@ -78,13 +82,76 @@ class _LocationSelectionScreenState
     return ref.read(authNotifierProvider).user?.tenantId;
   }
 
+  /// EP-35 for guest company list; optional `?company_code=` when [companyCode] is non-empty.
+  /// If the user searched by code and exactly one tenant is returned, that company is selected
+  /// and sites load automatically (no extra tap on the dropdown).
+  Future<void> _loadGuestTenants({String? companyCode}) async {
+    setState(() {
+      _guestTenantsLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final authService = ref.read(authServiceProvider);
+      final raw = companyCode?.trim();
+      final usedCode = raw != null && raw.isNotEmpty;
+      final list = await authService.getTenants(
+        companyCode: usedCode ? raw : null,
+      );
+      if (!mounted) return;
+
+      final TenantModel? nextSelection;
+      if (usedCode && list.length == 1) {
+        nextSelection = list.first;
+      } else if (_selectedCompany != null) {
+        final match = list.where((t) => t.id == _selectedCompany!.id).toList();
+        nextSelection = match.isEmpty ? null : match.first;
+      } else {
+        nextSelection = null;
+      }
+
+      final prevId = _selectedCompany?.id;
+      final nextId = nextSelection?.id;
+      final shouldReloadSites = nextSelection != null &&
+          (prevId != nextId || (usedCode && list.length == 1));
+
+      setState(() {
+        _tenants = list;
+        _guestTenantsLoading = false;
+        _selectedCompany = nextSelection;
+        if (nextSelection == null) {
+          _allSites = [];
+          _selectedCity = null;
+          _selectedSite = null;
+        } else if (shouldReloadSites) {
+          _allSites = [];
+          _selectedCity = null;
+          _selectedSite = null;
+        }
+      });
+
+      if (shouldReloadSites) {
+        await _loadSites(nextSelection.id);
+        if (mounted) setState(() {});
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _guestTenantsLoading = false;
+        _errorMessage = 'Could not load companies. Try again.';
+      });
+    }
+  }
+
+  Future<void> _applyGuestCompanyCode() async {
+    final raw = _guestCompanyCodeController.text.trim();
+    await _loadGuestTenants(companyCode: raw.isEmpty ? null : raw);
+  }
+
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
       if (_isGuest) {
-        // Load tenants for company dropdown (EP-35)
-        final authService = ref.read(authServiceProvider);
-        _tenants = await authService.getTenants();
+        await _loadGuestTenants();
       }
 
       var tenantId = _activeTenantId;
@@ -106,9 +173,38 @@ class _LocationSelectionScreenState
   Future<void> _loadSites(String tenantId) async {
     final discoveryService = ref.read(discoveryServiceProvider);
     _allSites = await discoveryService.getSites(tenantId: tenantId);
-    _selectedCity = null;
+    final cities = _uniqueCityLabels();
+    if (cities.length == 1) {
+      _selectedCity = cities.first;
+    } else {
+      _selectedCity = null;
+    }
     _selectedSite = null;
     setState(() {});
+  }
+
+  String _cityLabel(TenantSiteModel site) {
+    final c = site.city?.trim();
+    return (c != null && c.isNotEmpty) ? c : 'Other';
+  }
+
+  List<String> _uniqueCityLabels() {
+    final labels = <String>{};
+    for (final s in _allSites) {
+      labels.add(_cityLabel(s));
+    }
+    final list = labels.toList()..sort();
+    return list;
+  }
+
+  List<TenantSiteModel> _sitesForCity(String? city) {
+    if (city == null) return [];
+    return _allSites.where((s) => _cityLabel(s) == city).toList()
+      ..sort((a, b) {
+        final o = a.displayOrder.compareTo(b.displayOrder);
+        if (o != 0) return o;
+        return a.name.compareTo(b.name);
+      });
   }
 
   bool get _canProceed {
@@ -130,7 +226,7 @@ class _LocationSelectionScreenState
       tenantName: tenantName,
       siteId: _selectedSite!.id,
       siteName: _selectedSite!.name,
-      city: _selectedCity!,
+      city: _selectedSite!.city ?? _selectedCity!,
     );
 
     await ref.read(locationNotifierProvider.notifier).setLocation(
@@ -282,19 +378,18 @@ class _LocationSelectionScreenState
 
                     const SizedBox(height: 24),
 
-                    // ── Title ──────────────────────────────
+                    // ── Title (no "Welcome back" — same flow from home) ──
                     Text(
-                      'Welcome back.',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 32,
+                      'Select your city & building',
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.headlineMedium.copyWith(
                         fontWeight: FontWeight.w800,
                         color: AppColors.textPrimary,
-                        height: 1.1,
                       ),
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Select your office location to view today\'s\ncurated menus.',
+                      'Choose where you usually order so we can show the right menus.',
                       textAlign: TextAlign.center,
                       style: AppTextStyles.bodyMedium.copyWith(
                         color: Colors.grey.shade600,
@@ -304,41 +399,14 @@ class _LocationSelectionScreenState
 
                     const SizedBox(height: 28),
 
-                    // ── Search Hint Bar ────────────────────
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: Colors.grey.shade200),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.search_rounded,
-                              color: Colors.grey.shade400, size: 22),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Search office buildings or locations...',
-                            style: AppTextStyles.bodyMedium.copyWith(
-                              color: Colors.grey.shade400,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 24),
-
                     // ── Company Dropdown (GUEST only) ─────
                     if (_isGuest) ...[
                       _buildCompanyDropdown(),
                       const SizedBox(height: 20),
                     ],
 
-                    // ── Site Cards List ────────────────────
                     if (_allSites.isNotEmpty)
-                      _buildSiteCardsList()
+                      _buildCityBuildingSelectors()
                     else if (!_isGuest || _selectedCompany != null)
                       _buildEmptyState(),
 
@@ -383,6 +451,112 @@ class _LocationSelectionScreenState
     );
   }
 
+  // ── City & building (matches site list / EP-96) ───────────────────
+
+  Widget _buildCityBuildingSelectors() {
+    final cities = _uniqueCityLabels();
+    final cityValue =
+        _selectedCity != null && cities.contains(_selectedCity!)
+            ? _selectedCity
+            : null;
+    final buildings = _sitesForCity(cityValue);
+
+    InputDecoration deco(String label) {
+      return InputDecoration(
+        labelText: label,
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Colors.grey.shade200),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Colors.grey.shade200),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(
+            color: AppColors.primary.withValues(alpha: 0.5),
+            width: 1.5,
+          ),
+        ),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<String>(
+          value: cityValue,
+          decoration: deco('City'),
+          hint: const Text('Select city'),
+          isExpanded: true,
+          icon: Icon(Icons.keyboard_arrow_down_rounded,
+              color: Colors.grey.shade400),
+          items: cities
+              .map(
+                (c) => DropdownMenuItem<String>(
+                  value: c,
+                  child: Text(c, style: AppTextStyles.bodyMedium),
+                ),
+              )
+              .toList(),
+          onChanged: (c) {
+            setState(() {
+              _selectedCity = c;
+              _selectedSite = null;
+            });
+          },
+        ),
+        const SizedBox(height: 16),
+        DropdownButtonFormField<TenantSiteModel>(
+          value: buildings.contains(_selectedSite) ? _selectedSite : null,
+          decoration: deco('Building'),
+          hint: Text(
+            cityValue == null ? 'Select a city first' : 'Select building',
+            style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade400),
+          ),
+          isExpanded: true,
+          icon: Icon(Icons.keyboard_arrow_down_rounded,
+              color: Colors.grey.shade400),
+          items: buildings
+              .map(
+                (site) => DropdownMenuItem<TenantSiteModel>(
+                  value: site,
+                  child: Text(
+                    site.name,
+                    style: AppTextStyles.bodyMedium,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              )
+              .toList(),
+          onChanged: cityValue == null
+              ? null
+              : (site) => setState(() => _selectedSite = site),
+        ),
+        const SizedBox(height: 16),
+        CheckboxListTile(
+          value: _setAsDefault,
+          onChanged: (v) => setState(() => _setAsDefault = v ?? false),
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: Text(
+            'Set this location as your default location.',
+            style: AppTextStyles.bodyMedium.copyWith(
+              color: AppColors.textPrimary,
+              height: 1.35,
+            ),
+          ),
+          activeColor: AppColors.primary,
+        ),
+      ],
+    );
+  }
+
   // ── Company Dropdown (GUEST) ──────────────────────────────────────
 
   Widget _buildCompanyDropdown() {
@@ -397,292 +571,159 @@ class _LocationSelectionScreenState
           ),
         ),
         const SizedBox(height: 8),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: _selectedCompany != null
-                  ? AppColors.primary.withValues(alpha: 0.3)
-                  : Colors.grey.shade200,
+        Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text(
+              'Have a company code?',
+              style: AppTextStyles.labelLarge.copyWith(
+                color: AppColors.textPrimary,
+              ),
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.03),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
+            subtitle: Text(
+              'Optional — narrows the list (same as employee sign-up)',
+              style: AppTextStyles.labelMedium.copyWith(
+                color: Colors.grey.shade600,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+            childrenPadding: const EdgeInsets.only(bottom: 8),
+            children: [
+              TextField(
+                controller: _guestCompanyCodeController,
+                textCapitalization: TextCapitalization.characters,
+                enabled: !_guestTenantsLoading,
+                decoration: InputDecoration(
+                  labelText: 'Company code',
+                  hintText: 'e.g. CAPG, INFY',
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: Colors.grey.shade200),
+                  ),
+                  suffixIcon: IconButton(
+                    tooltip: 'Look up by code',
+                    icon: const Icon(Icons.search),
+                    onPressed:
+                        _guestTenantsLoading ? null : _applyGuestCompanyCode,
+                  ),
+                ),
+                onSubmitted: (_) => _applyGuestCompanyCode(),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: _guestTenantsLoading
+                      ? null
+                      : () async {
+                          _guestCompanyCodeController.clear();
+                          await _loadGuestTenants();
+                        },
+                  child: const Text('Show all companies'),
+                ),
               ),
             ],
           ),
-          child: DropdownButtonFormField<TenantModel>(
-            value: _selectedCompany,
-            decoration: InputDecoration(
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              border: InputBorder.none,
-              prefixIcon: Container(
-                margin: const EdgeInsets.only(left: 12, right: 8),
-                child: Icon(
-                  Icons.business_rounded,
-                  color: _selectedCompany != null
-                      ? AppColors.primary
-                      : Colors.grey.shade400,
-                  size: 22,
+        ),
+        const SizedBox(height: 12),
+        Stack(
+          children: [
+            Opacity(
+              opacity: _guestTenantsLoading ? 0.45 : 1,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: _selectedCompany != null
+                        ? AppColors.primary.withValues(alpha: 0.3)
+                        : Colors.grey.shade200,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.03),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: DropdownButtonFormField<TenantModel>(
+                  value: _selectedCompany,
+                  decoration: InputDecoration(
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 14),
+                    border: InputBorder.none,
+                    prefixIcon: Container(
+                      margin: const EdgeInsets.only(left: 12, right: 8),
+                      child: Icon(
+                        Icons.business_rounded,
+                        color: _selectedCompany != null
+                            ? AppColors.primary
+                            : Colors.grey.shade400,
+                        size: 22,
+                      ),
+                    ),
+                    prefixIconConstraints: const BoxConstraints(minWidth: 40),
+                  ),
+                  hint: Text(
+                    'Select your company',
+                    style: AppTextStyles.bodyMedium
+                        .copyWith(color: Colors.grey.shade400),
+                  ),
+                  isExpanded: true,
+                  icon: Icon(Icons.keyboard_arrow_down_rounded,
+                      color: Colors.grey.shade400),
+                  dropdownColor: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  items: _tenants.map((tenant) {
+                    return DropdownMenuItem<TenantModel>(
+                      value: tenant,
+                      child: Text(
+                        tenant.name,
+                        style: AppTextStyles.bodyMedium.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: _guestTenantsLoading
+                      ? null
+                      : (tenant) async {
+                          setState(() {
+                            _selectedCompany = tenant;
+                            _allSites = [];
+                            _selectedCity = null;
+                            _selectedSite = null;
+                          });
+                          if (tenant != null) {
+                            setState(() => _isLoading = true);
+                            await _loadSites(tenant.id);
+                            if (mounted) {
+                              setState(() => _isLoading = false);
+                            }
+                          }
+                        },
                 ),
               ),
-              prefixIconConstraints: const BoxConstraints(minWidth: 40),
             ),
-            hint: Text(
-              'Select your company',
-              style: AppTextStyles.bodyMedium
-                  .copyWith(color: Colors.grey.shade400),
-            ),
-            isExpanded: true,
-            icon: Icon(Icons.keyboard_arrow_down_rounded,
-                color: Colors.grey.shade400),
-            dropdownColor: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            items: _tenants.map((tenant) {
-              return DropdownMenuItem<TenantModel>(
-                value: tenant,
-                child: Text(
-                  tenant.name,
-                  style: AppTextStyles.bodyMedium.copyWith(
-                    fontWeight: FontWeight.w500,
+            if (_guestTenantsLoading)
+              const Positioned.fill(
+                child: Center(
+                  child: SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: AppColors.primary,
+                    ),
                   ),
                 ),
-              );
-            }).toList(),
-            onChanged: (tenant) async {
-              setState(() {
-                _selectedCompany = tenant;
-                _allSites = [];
-                _selectedCity = null;
-                _selectedSite = null;
-              });
-              if (tenant != null) {
-                setState(() => _isLoading = true);
-                await _loadSites(tenant.id);
-                setState(() => _isLoading = false);
-              }
-            },
-          ),
+              ),
+          ],
         ),
       ],
-    );
-  }
-
-  // ── Site Cards List ───────────────────────────────────────────────
-
-  Widget _buildSiteCardsList() {
-    // Group sites by city
-    final sitesGroupedByCity = <String, List<TenantSiteModel>>{};
-    for (final site in _allSites) {
-      final city = site.city ?? 'Other';
-      sitesGroupedByCity.putIfAbsent(city, () => []).add(site);
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: sitesGroupedByCity.entries.map((entry) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // City header
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12, top: 4),
-              child: Row(
-                children: [
-                  Icon(Icons.location_city_rounded,
-                      size: 18, color: Colors.grey.shade500),
-                  const SizedBox(width: 6),
-                  Text(
-                    entry.key,
-                    style: AppTextStyles.labelMedium.copyWith(
-                      color: Colors.grey.shade500,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // Site cards
-            ...entry.value.map((site) => _buildSiteCard(site)),
-            const SizedBox(height: 8),
-          ],
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildSiteCard(TenantSiteModel site) {
-    final isSelected = _selectedSite?.id == site.id;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOutCubic,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected ? AppColors.primary : Colors.grey.shade200,
-            width: isSelected ? 2 : 1,
-          ),
-          boxShadow: [
-            if (isSelected)
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.12),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
-              )
-            else
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.03),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-          ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: () {
-              setState(() {
-                _selectedSite = site;
-                _selectedCity = site.city;
-              });
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  // Site Icon
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? AppColors.primary.withValues(alpha: 0.08)
-                          : Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(
-                      Icons.apartment_rounded,
-                      color:
-                          isSelected ? AppColors.primary : Colors.grey.shade500,
-                      size: 26,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  // Site Details
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                site.name,
-                                style: AppTextStyles.labelLarge.copyWith(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                            if (isSelected)
-                              Container(
-                                padding: const EdgeInsets.all(2),
-                                decoration: const BoxDecoration(
-                                  color: AppColors.primary,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.check_rounded,
-                                  size: 14,
-                                  color: Colors.white,
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          <String>[
-                            if (site.building != null)
-                              'Building ${site.building!}',
-                            if (site.floor != null) site.floor!,
-                            if (site.city != null) site.city!,
-                          ].where((s) => s.isNotEmpty).join(' · '),
-                          style: AppTextStyles.bodyMedium.copyWith(
-                            color: Colors.grey.shade500,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        // Default toggle or vendor count
-                        Row(
-                          children: [
-                            if (isSelected) ...[
-                              SizedBox(
-                                height: 24,
-                                child: Switch(
-                                  value: _setAsDefault,
-                                  onChanged: (v) =>
-                                      setState(() => _setAsDefault = v),
-                                  activeColor: AppColors.primary,
-                                  materialTapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Default Location',
-                                style: AppTextStyles.labelMedium.copyWith(
-                                  color: _setAsDefault
-                                      ? AppColors.primary
-                                      : Colors.grey.shade500,
-                                  fontWeight: _setAsDefault
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ] else ...[
-                              Container(
-                                height: 24,
-                                child: Switch(
-                                  value: false,
-                                  onChanged: null,
-                                  materialTapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Set as default',
-                                style: AppTextStyles.labelMedium.copyWith(
-                                  color: Colors.grey.shade400,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -758,15 +799,13 @@ class _LocationSelectionScreenState
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            'Confirm & Continue',
+                            'Proceed',
                             style: GoogleFonts.manrope(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.3,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          const Icon(Icons.arrow_forward_rounded, size: 20),
                         ],
                       ),
               ),

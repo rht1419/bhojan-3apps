@@ -69,31 +69,7 @@ class _OnboardingCarouselScreenState extends State<OnboardingCarouselScreen> {
         bottom: false,
         child: Column(
           children: [
-            // Top Tenant Dropdown Display
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16.0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: Colors.orange.shade100,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const Icon(Icons.business, color: Colors.deepOrange, size: 16),
-                  ),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'Capgemini',
-                    style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(width: 4),
-                  const Icon(Icons.keyboard_arrow_down, color: Colors.white, size: 20),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 20),
 
             Expanded(
               child: Container(

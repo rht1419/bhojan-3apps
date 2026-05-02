@@ -115,85 +115,35 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     ],
                   ),
                   
-                  const SizedBox(height: 56),
-                  
-                  // Company Code Form Label
-                  Row(
-                    children: [
-                      const Text(
-                        'Enter your company code', 
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.black87,
-                        )
-                      ),
-                      const SizedBox(width: 6),
-                      Icon(Icons.info, size: 16, color: Colors.amber.shade600),
-                    ],
+                  const SizedBox(height: 28),
+                  Text(
+                    'Order smarter at your workplace cafeteria.',
+                    textAlign: TextAlign.center,
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      color: Colors.grey.shade700,
+                      height: 1.45,
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  
-                  // Input Field and QR Button
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade50,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.grey.shade200),
-                          ),
-                          child: TextField(
-                            decoration: InputDecoration(
-                              hintText: 'Company Code/Email',
-                              hintStyle: TextStyle(color: Colors.grey.shade400, fontWeight: FontWeight.w500),
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                              border: InputBorder.none,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Container(
-                        height: 54, 
-                        width: 54,
-                        decoration: BoxDecoration(
-                          color: AppColors.primary.withOpacity(0.08),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: IconButton(
-                          icon: const Icon(Icons.qr_code_scanner, color: AppColors.primary),
-                          onPressed: () {},
-                        ),
-                      ),
-                    ],
-                  ),
-                  
-                  const SizedBox(height: 40),
-                  
-                  // Next Button
+                  const SizedBox(height: 36),
                   SizedBox(
                     height: 56,
                     child: ElevatedButton(
-                       onPressed: () {
-                         context.push('/carousel');
-                       },
-                       style: ElevatedButton.styleFrom(
-                         backgroundColor: AppColors.primary,
-                         elevation: 0,
-                         shape: RoundedRectangleBorder(
-                           borderRadius: BorderRadius.circular(12),
-                         ),
-                       ),
-                       child: const Text(
-                         'Next', 
-                         style: TextStyle(
-                           fontSize: 18, 
-                           fontWeight: FontWeight.bold,
-                           color: Colors.white,
-                         )
-                       ),
+                      onPressed: () => context.push('/carousel'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text(
+                        'Get started',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
                     ),
                   ),
 

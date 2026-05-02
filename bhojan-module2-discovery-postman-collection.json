@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Bhojan Module 2 - Shreyas Endpoints",
-    "description": "Ready-to-run Postman collection for Module 2 Discovery/Admin endpoints implemented by Shreyas.",
+    "name": "Bhojan Module 2 — Discovery & Admin",
+    "description": "Postman collection for Module 2 discovery and admin API endpoints (see BHOJAN_MODULE2_DISC_API_CONTRACTS.md).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -22,6 +22,22 @@
       "item": [
         {
           "name": "EP-35 Get All Tenants",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const tenants = body?.data?.data || body?.data || [];",
+                  "if (Array.isArray(tenants) && tenants.length > 0 && tenants[0]?.id) {",
+                  "  pm.collectionVariables.set('tenant_id', tenants[0].id);",
+                  "  pm.test('tenant_id auto-saved', function () { pm.expect(pm.collectionVariables.get('tenant_id')).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "url": "{{base_url}}/tenants"
@@ -29,6 +45,22 @@
         },
         {
           "name": "EP-96 Get Tenant Sites",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const sites = body?.data?.data || body?.data || [];",
+                  "if (Array.isArray(sites) && sites.length > 0 && sites[0]?.id) {",
+                  "  pm.collectionVariables.set('site_id', sites[0].id);",
+                  "  pm.test('site_id auto-saved', function () { pm.expect(pm.collectionVariables.get('site_id')).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "url": "{{base_url}}/tenants/{{tenant_id}}/sites"
@@ -40,13 +72,28 @@
       "name": "01 - Default Tenant / Location",
       "item": [
         {
-          "name": "EP-95 Get Default Tenant",
+          "name": "EP-95b Get Default Tenant",
           "request": {
             "method": "GET",
             "header": [
               { "key": "Authorization", "value": "Bearer {{guest_access_token}}" }
             ],
             "url": "{{base_url}}/discovery/default-tenant"
+          }
+        },
+        {
+          "name": "EP-95 Set Default Tenant",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{guest_access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_id\": \"{{tenant_id}}\"\n}"
+            },
+            "url": "{{base_url}}/auth/profile/default-tenant"
           }
         },
         {
@@ -108,6 +155,22 @@
         },
         {
           "name": "EP-97 Get Site Vendors",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const vendors = body?.data?.data?.vendors || body?.data?.vendors || [];",
+                  "if (Array.isArray(vendors) && vendors.length > 0 && vendors[0]?.vendor_profile_id) {",
+                  "  pm.collectionVariables.set('vendor_profile_id', vendors[0].vendor_profile_id);",
+                  "  pm.test('vendor_profile_id auto-saved', function () { pm.expect(pm.collectionVariables.get('vendor_profile_id')).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [
@@ -118,6 +181,29 @@
         },
         {
           "name": "EP-51 Get Discovery Menu (by vendor_profile_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const data = body?.data?.data || body?.data || [];",
+                  "const categories = Array.isArray(data) ? data : (data?.categories || []);",
+                  "let itemId = null;",
+                  "if (Array.isArray(categories)) {",
+                  "  for (const c of categories) {",
+                  "    if (Array.isArray(c?.items) && c.items.length > 0 && c.items[0]?.id) { itemId = c.items[0].id; break; }",
+                  "  }",
+                  "}",
+                  "if (itemId) {",
+                  "  pm.collectionVariables.set('menu_item_id', itemId);",
+                  "  pm.test('menu_item_id auto-saved', function () { pm.expect(pm.collectionVariables.get('menu_item_id')).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [
@@ -145,7 +231,7 @@
           }
         },
         {
-          "name": "EP-54 Search",
+          "name": "EP-52 Search",
           "request": {
             "method": "GET",
             "header": [
@@ -192,7 +278,7 @@
           }
         },
         {
-          "name": "EP-57 Get Recent Vendors (USER only)",
+          "name": "EP-54 Get Recent Vendors (USER only)",
           "request": {
             "method": "GET",
             "header": [
@@ -209,7 +295,7 @@
           }
         },
         {
-          "name": "Negative - Recent Vendors with GUEST token (expect 403)",
+          "name": "Negative - EP-54 with GUEST token (expect 403)",
           "request": {
             "method": "GET",
             "header": [
@@ -232,6 +318,22 @@
       "item": [
         {
           "name": "EP-99 Create Site",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const id = body?.data?.id || body?.data?.data?.id || null;",
+                  "if (id) {",
+                  "  pm.collectionVariables.set('site_id', id);",
+                  "  pm.test('site_id updated from create', function () { pm.expect(pm.collectionVariables.get('site_id')).to.eql(id); });",
+                  "}"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
@@ -297,6 +399,22 @@
         },
         {
           "name": "EP-74 Create Mapping",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const id = body?.data?.id || body?.data?.data?.id || null;",
+                  "if (id) {",
+                  "  pm.collectionVariables.set('mapping_id', id);",
+                  "  pm.test('mapping_id auto-saved', function () { pm.expect(pm.collectionVariables.get('mapping_id')).to.eql(id); });",
+                  "}"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
@@ -374,6 +492,22 @@
         },
         {
           "name": "EP-86 Create Promotion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const id = body?.data?.id || body?.data?.data?.id || null;",
+                  "if (id) {",
+                  "  pm.collectionVariables.set('promotion_id', id);",
+                  "  pm.test('promotion_id auto-saved', function () { pm.expect(pm.collectionVariables.get('promotion_id')).to.eql(id); });",
+                  "}"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [

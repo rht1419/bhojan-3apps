@@ -206,10 +206,15 @@ class RealAuthService implements AuthServiceInterface {
   // ── EP-35 ─────────────────────────────────────────────────────────
 
   @override
-  Future<List<TenantModel>> getTenants() async {
-    final response = await _api.get(ApiEndpoints.tenants);
+  Future<List<TenantModel>> getTenants({String? companyCode}) async {
+    final q = companyCode?.trim();
+    final response = await _api.get(
+      ApiEndpoints.tenants,
+      queryParameters:
+          q != null && q.isNotEmpty ? {'company_code': q.toUpperCase()} : null,
+    );
     final list = response.data['data'] as List;
-    return list.map((e) => TenantModel.fromJson(e)).toList();
+    return list.map((e) => TenantModel.fromJson(e as Map<String, dynamic>)).toList();
   }
 
   // ── EP-37 ─────────────────────────────────────────────────────────

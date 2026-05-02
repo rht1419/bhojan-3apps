@@ -11,7 +11,7 @@ import { globalValidationPipe } from '../common/pipes/validation.pipe.js';
 import { ResponseInterceptor } from '../common/interceptors/response.interceptor.js';
 import { HttpExceptionFilter } from '../common/filters/http-exception.filter.js';
 
-describe('Discovery & Admin endpoint verification (Shreyas scope)', () => {
+describe('Discovery & Admin endpoint verification (Module 2)', () => {
   jest.setTimeout(180000);
 
   let app: INestApplication;
@@ -366,6 +366,16 @@ describe('Discovery & Admin endpoint verification (Shreyas scope)', () => {
     const res = await request(app.getHttpServer())
       .get(`/tenants/${tenantId}/sites/${siteId}/vendors`)
       .set(auth(userToken));
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(Array.isArray(res.body.data.data.vendors)).toBe(true);
+  });
+
+  it('EP-97: site vendors with is_open=true parses as boolean', async () => {
+    const res = await request(app.getHttpServer())
+      .get(`/tenants/${tenantId}/sites/${siteId}/vendors`)
+      .set(auth(userToken))
+      .query({ is_open: 'true' });
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(Array.isArray(res.body.data.data.vendors)).toBe(true);

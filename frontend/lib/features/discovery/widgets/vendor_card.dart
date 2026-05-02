@@ -200,7 +200,7 @@ class VendorCard extends StatelessWidget {
               ),
             ),
           ),
-        // Favourite heart
+        // Favourite: outline heart when off, filled red heart when saved (EP-59)
         Positioned(
           top: 12,
           right: 12,
@@ -219,11 +219,16 @@ class VendorCard extends StatelessWidget {
                 ],
               ),
               child: Icon(
-                vendor.isFavourited ? Icons.favorite : Icons.favorite_border,
-                size: 18,
+                vendor.isFavourited
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                size: vendor.isFavourited ? 20 : 18,
                 color: vendor.isFavourited
-                    ? Colors.red.shade400
+                    ? const Color(0xFFE53935)
                     : Colors.grey.shade600,
+                semanticLabel: vendor.isFavourited
+                    ? 'In favourites, tap to remove'
+                    : 'Add to favourites',
               ),
             ),
           ),

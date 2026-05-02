@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/config/app_config.dart';
+import '../../../core/realtime/menu_oos_realtime.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -15,7 +17,14 @@ import '../widgets/discovery_remote_image.dart';
 
 class VendorMenuScreen extends ConsumerStatefulWidget {
   final String vendorId;
-  const VendorMenuScreen({super.key, required this.vendorId});
+  /// When EP-51 returns categories only, list entry passes name via route `extra`.
+  final String? initialBusinessName;
+
+  const VendorMenuScreen({
+    super.key,
+    required this.vendorId,
+    this.initialBusinessName,
+  });
 
   @override
   ConsumerState<VendorMenuScreen> createState() => _VendorMenuScreenState();
@@ -27,7 +36,10 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
   bool _isFavourited = false;
   int _activeCategoryIndex = 0;
   final ScrollController _scrollController = ScrollController();
+  final TextEditingController _menuSearchController = TextEditingController();
   final List<GlobalKey> _categoryKeys = [];
+  String _menuSearchQuery = '';
+  MenuOosRealtimeSubscription? _menuOosSub;
 
   @override
   void initState() {
@@ -37,11 +49,140 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
 
   @override
   void dispose() {
+    final oos = _menuOosSub;
+    _menuOosSub = null;
+    oos?.cancel();
     _scrollController.dispose();
+    _menuSearchController.dispose();
     super.dispose();
   }
 
+  void _detachMenuOos() {
+    final oos = _menuOosSub;
+    _menuOosSub = null;
+    oos?.cancel();
+  }
+
+  void _attachMenuOosIfReady() {
+    _detachMenuOos();
+    if (!AppConfig.supabaseRealtimeEnabled) return;
+    _menuOosSub = MenuOosRealtimeSubscription.subscribe(
+      vendorProfileId: widget.vendorId,
+      onAvailability: _applyMenuOos,
+    );
+  }
+
+  void _applyMenuOos(String itemId, bool isAvailable) {
+    if (!mounted || _menu == null) return;
+    setState(() {
+      for (final cat in _menu!.categories) {
+        for (final item in cat.items) {
+          if (item.id == itemId) {
+            item.isAvailable = isAvailable;
+            return;
+          }
+        }
+      }
+    });
+  }
+
+  /// Client-side filter (EP-51 menu is loaded once; search is local).
+  List<MenuCategoryModel> _filteredCategories(VendorMenuModel menu) {
+    final q = _menuSearchQuery.trim().toLowerCase();
+    if (q.isEmpty) return menu.categories;
+    return menu.categories
+        .map((cat) {
+          final items = cat.items.where((it) {
+            final name = it.name.toLowerCase();
+            final desc = (it.description ?? '').toLowerCase();
+            return name.contains(q) || desc.contains(q);
+          }).toList();
+          return MenuCategoryModel(
+            id: cat.id,
+            name: cat.name,
+            displayOrder: cat.displayOrder,
+            items: items,
+          );
+        })
+        .where((c) => c.items.isNotEmpty)
+        .toList();
+  }
+
+  void _onMenuSearchChanged(String value) {
+    setState(() {
+      _menuSearchQuery = value;
+      if (_menu == null) return;
+      final filtered = _filteredCategories(_menu!);
+      _categoryKeys
+        ..clear()
+        ..addAll(List.generate(filtered.length, (_) => GlobalKey()));
+      if (filtered.isEmpty) {
+        _activeCategoryIndex = 0;
+      } else if (_activeCategoryIndex >= filtered.length) {
+        _activeCategoryIndex = filtered.length - 1;
+      }
+    });
+  }
+
   bool get _isEmployee => ref.read(authNotifierProvider).user?.role == 'USER';
+
+  String _resolveBusinessName(VendorMenuModel menu) {
+    final raw = menu.businessName.trim();
+    if (raw.isNotEmpty && raw != 'Menu') return menu.businessName;
+    final initial = widget.initialBusinessName?.trim();
+    if (initial != null && initial.isNotEmpty) return initial;
+    return raw.isEmpty ? 'Vendor' : menu.businessName;
+  }
+
+  VendorMenuModel _withResolvedName(VendorMenuModel menu) {
+    final name = _resolveBusinessName(menu);
+    return VendorMenuModel(
+      vendorId: menu.vendorId,
+      businessName: name,
+      bannerUrl: menu.bannerUrl,
+      logoUrl: menu.logoUrl,
+      cuisine: menu.cuisine,
+      avgRating: menu.avgRating,
+      ratingCount: menu.ratingCount,
+      isOpen: menu.isOpen,
+      closingTime: menu.closingTime,
+      subsidyPerMeal: menu.subsidyPerMeal,
+      categories: menu.categories,
+    );
+  }
+
+  Future<void> _refreshFavouriteFlag() async {
+    try {
+      final service = ref.read(discoveryServiceProvider);
+      final favs = await service.getFavourites();
+      final ids = favs.map((v) => v.vendorProfileId).where((id) => id.isNotEmpty).toSet();
+      if (mounted) setState(() => _isFavourited = ids.contains(widget.vendorId));
+    } catch (_) {
+      if (mounted) setState(() => _isFavourited = false);
+    }
+  }
+
+  Future<void> _toggleMenuFavourite() async {
+    final next = !_isFavourited;
+    setState(() => _isFavourited = next);
+    try {
+      final service = ref.read(discoveryServiceProvider);
+      if (next) {
+        await service.addFavourite(vendorProfileId: widget.vendorId);
+      } else {
+        await service.removeFavourite(vendorProfileId: widget.vendorId);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isFavourited = !next);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not update favourites. Try again.'),
+          ),
+        );
+      }
+    }
+  }
 
   Future<void> _loadMenu() async {
     setState(() => _isLoading = true);
@@ -50,22 +191,31 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
       final user = ref.read(authNotifierProvider).user;
       final loc = ref.read(locationNotifierProvider).savedLocation;
       final tenantId = discoveryTenantId(user, loc);
-      final menu = await service.getVendorMenu(
+      final menuRaw = await service.getVendorMenu(
         vendorProfileId: widget.vendorId,
         tenantId: tenantId,
       );
+      final menu = _withResolvedName(menuRaw);
       if (mounted) {
         setState(() {
           _menu = menu;
           _isLoading = false;
+          _menuSearchQuery = '';
+          _menuSearchController.clear();
           _categoryKeys.clear();
           for (var _ in menu.categories) {
             _categoryKeys.add(GlobalKey());
           }
+          _activeCategoryIndex = 0;
         });
+        await _refreshFavouriteFlag();
+        _attachMenuOosIfReady();
       }
     } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        _detachMenuOos();
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -155,6 +305,7 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
 
   Widget _buildContent() {
     final menu = _menu!;
+    final categories = _filteredCategories(menu);
     return CustomScrollView(
       controller: _scrollController,
       slivers: [
@@ -181,7 +332,7 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
           ),
           actions: [
             IconButton(
-              onPressed: () => setState(() => _isFavourited = !_isFavourited),
+              onPressed: _toggleMenuFavourite,
               icon: Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
@@ -193,11 +344,12 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
                           blurRadius: 8)
                     ]),
                 child: Icon(
-                    _isFavourited ? Icons.favorite : Icons.favorite_border,
-                    size: 20,
-                    color: _isFavourited
-                        ? Colors.red.shade400
-                        : Colors.grey.shade600),
+                  _isFavourited ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                  size: 20,
+                  color: _isFavourited
+                      ? const Color(0xFFE53935)
+                      : Colors.grey.shade600,
+                ),
               ),
             ),
             const SizedBox(width: 8),
@@ -237,30 +389,60 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
                             Colors.transparent,
                             Colors.black.withValues(alpha: 0.5)
                           ])))),
-              // Logo overlay
+              // Logo + vendor name on hero (readable on gradient)
               Positioned(
                 bottom: 16,
                 left: 16,
-                child: Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      boxShadow: [
-                        BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.15),
-                            blurRadius: 8)
-                      ]),
-                  child: Center(
+                right: 16,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.15),
+                                blurRadius: 8)
+                          ]),
+                      child: Center(
+                          child: Text(
+                              menu.businessName.isNotEmpty
+                                  ? menu.businessName.substring(0, 1)
+                                  : '?',
+                              style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primary))),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
                       child: Text(
-                          menu.businessName.isNotEmpty
-                              ? menu.businessName.substring(0, 1)
-                              : '?',
-                          style: GoogleFonts.plusJakartaSans(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primary))),
+                        menu.businessName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          height: 1.15,
+                          shadows: const [
+                            Shadow(
+                                color: Color(0x80000000),
+                                blurRadius: 10,
+                                offset: Offset(0, 1)),
+                            Shadow(
+                                color: Color(0x66000000),
+                                blurRadius: 4,
+                                offset: Offset(0, 2)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ]),
@@ -269,18 +451,33 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
         // Vendor Info
         SliverToBoxAdapter(child: _buildVendorInfo(menu)),
         // Search bar
-        SliverToBoxAdapter(child: _buildSearchHint(menu)),
+        SliverToBoxAdapter(child: _buildMenuSearchBar(menu)),
+        if (categories.isEmpty && _menuSearchQuery.trim().isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 32, 24, 48),
+              child: Center(
+                child: Text(
+                  'No dishes match "${_menuSearchQuery.trim()}".\nTry another name.',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.bodyMedium
+                      .copyWith(color: Colors.grey.shade600, height: 1.4),
+                ),
+              ),
+            ),
+          ),
         // Category tabs (sticky)
-        SliverPersistentHeader(
-            pinned: true,
-            delegate: _CategoryTabDelegate(
-              categories: menu.categories,
-              activeIndex: _activeCategoryIndex,
-              onTap: _scrollToCategory,
-            )),
+        if (categories.isNotEmpty)
+          SliverPersistentHeader(
+              pinned: true,
+              delegate: _CategoryTabDelegate(
+                categories: categories,
+                activeIndex: _activeCategoryIndex,
+                onTap: _scrollToCategory,
+              )),
         // Menu items
-        ...List.generate(menu.categories.length, (catIdx) {
-          final cat = menu.categories[catIdx];
+        ...List.generate(categories.length, (catIdx) {
+          final cat = categories[catIdx];
           return SliverToBoxAdapter(
             key: _categoryKeys.length > catIdx ? _categoryKeys[catIdx] : null,
             child: _buildCategorySection(cat),
@@ -372,23 +569,49 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
     );
   }
 
-  Widget _buildSearchHint(VendorMenuModel menu) {
+  Widget _buildMenuSearchBar(VendorMenuModel menu) {
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-            color: AppColors.neutral,
+      child: TextField(
+        controller: _menuSearchController,
+        onChanged: _onMenuSearchChanged,
+        textInputAction: TextInputAction.search,
+        style: AppTextStyles.bodyMedium.copyWith(fontSize: 14),
+        decoration: InputDecoration(
+          hintText: 'Search ${menu.businessName} menu…',
+          hintStyle: AppTextStyles.bodyMedium
+              .copyWith(color: Colors.grey.shade400, fontSize: 13),
+          prefixIcon:
+              Icon(Icons.search_rounded, color: Colors.grey.shade400, size: 22),
+          suffixIcon: _menuSearchQuery.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Clear',
+                  icon: Icon(Icons.close_rounded, color: Colors.grey.shade500),
+                  onPressed: () {
+                    _menuSearchController.clear();
+                    _onMenuSearchChanged('');
+                  },
+                ),
+          filled: true,
+          fillColor: AppColors.neutral,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+          border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.grey.shade200)),
-        child: Row(children: [
-          Icon(Icons.search_rounded, color: Colors.grey.shade400, size: 20),
-          const SizedBox(width: 10),
-          Text('Search ${menu.businessName} menu...',
-              style: AppTextStyles.bodyMedium
-                  .copyWith(color: Colors.grey.shade400, fontSize: 13)),
-        ]),
+            borderSide: BorderSide(color: Colors.grey.shade200),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: Colors.grey.shade200),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide:
+                const BorderSide(color: AppColors.primary, width: 1.2),
+          ),
+        ),
       ),
     );
   }
@@ -648,5 +871,8 @@ class _CategoryTabDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(covariant _CategoryTabDelegate oldDelegate) =>
-      oldDelegate.activeIndex != activeIndex;
+      oldDelegate.activeIndex != activeIndex ||
+      oldDelegate.categories.length != categories.length ||
+      oldDelegate.categories.map((c) => c.name).join('\u0001') !=
+          categories.map((c) => c.name).join('\u0001');
 }

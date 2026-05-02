@@ -100,7 +100,8 @@ Full menu for a vendor scoped to a tenant. Applies per-tenant constraints (`menu
 | `tenant_id` | `uuid` | ✅ |
 
 **Redis Cache:** `menu:{vendor_id}:{tenant_id}` — TTL 300s
-**Supabase Realtime:** Client subscribes to `channel=menu:{vendor_id}` for live OOS events.
+**Supabase Realtime:** Client subscribes to channel `menu:{vendor_profile_id}` (same UUID as the `vendor_profile_id` query param) for live OOS events. Broadcast event name: `oos`. Payload: `{ "vendor_id": "<vendor_profiles.id>", "item_id": "<uuid>", "is_available": <boolean> }` (`vendor_id` is the vendor profile UUID; see `menu-realtime.service.ts`).
+**Flutter env:** Bundled `frontend/assets/app.env.example` is loaded at runtime; set `SUPABASE_URL` + `SUPABASE_ANON_KEY` (public anon key from Supabase Dashboard) there for non-secret defaults, or prefer `--dart-define=SUPABASE_URL` / `--dart-define=SUPABASE_ANON_KEY` (overrides file). Local `assets/app.env` is gitignored and not loaded. Realtime is off until both URL and anon key resolve non-empty and `Supabase.initialize` succeeds.
 
 **Response `200`:**
 ```json
@@ -430,7 +431,7 @@ Toggle item availability. Triggers a Supabase Realtime broadcast so user apps se
 
 **Side-effects:**
 - `UPDATE menu_items SET is_available = ?`
-- Supabase Realtime broadcast: `channel=menu:{vendor_id}` → `{ item_id, is_available }`
+- Supabase Realtime broadcast: `channel=menu:{vendor_id}` (see ID semantics), event `oos`, payload `{ vendor_id, item_id, is_available }`
 - Invalidates Redis `menu:{vendor_id}:*`
 - Audit log: `ITEM_AVAILABILITY_CHANGED`
 
@@ -1278,3 +1279,4 @@ Admin soft-deletes a site (`is_active = false`). Existing vendor mappings are pr
 | 2026-04-30 | 1.4 | Field name alignment pass (cross-checked against Prisma schema): `subsidy_amount` → `subsidy_per_meal` (EP-50); all vendor list responses now use `vendor_profile_id` instead of `id`/`vendor_id` (EP-50, EP-54, EP-58, EP-59, EP-72, EP-73, EP-74, EP-79, EP-97, EP-93); EP-50 `sort_by` extended with `display_order` option; EP-51 items now include `vendor_profile_id` and renamed `max_qty` → `max_qty_per_item`; EP-74 body now includes optional `site_id`; EP-97 subsidy_badge example corrected to GUEST (applicable:false, amount:0); added `tenant_sites:{tenant_id}` to Redis key reference table; added cache invalidation note on EP-99. |
 | 2026-05-01 | 1.5 | Implementation audit pass (cross-checked against running service + Playwright test suite — 54/54 passing): (1) EP-51 query param corrected `vendor_id` → `vendor_profile_id`; (2) EP-51 items response: removed `vendor_profile_id` (service never returns it — use query param); (3) EP-56 response corrected `200` → `201` (NestJS POST default); (4) Added `GET /discovery/default-tenant` as EP-95b (read companion to EP-95 PATCH — existed in controller, was undocumented); (5) EP-97 `subsidy_badge.label` corrected to `null` for GUEST (was incorrectly shown as `"₹0 subsidy"`); (6) EP-98 body field corrected `vendor_id` → `vendor_profile_id`; (7) Redis key corrected `discovery_promotions:{tenant_id}` → `discovery_promotions:{tenant_id}:{site_id\|'all'}`; (8) Code bug fixed: `discovery.service.ts` was returning `max_qty` instead of `max_qty_per_item` for menu item constraints (v1.4 had already renamed this in the contract). |
 | 2026-05-01 | 1.6 | **Employee tenant lock:** `PATCH /auth/profile/default-tenant` (EP-95) and `PATCH /auth/profile/default-location` (EP-98) return **403** with `EMPLOYEE_TENANT_LOCKED` when `is_employee = true` and the request `tenant_id` does not match the user’s bound roster `tenant_id`. Non-employees unchanged. |
+| 2026-05-02 | 1.7 | EP-51 / EP-66: Documented Supabase Realtime channel `menu:{vendor_profile_id}`, broadcast event `oos`, full payload (`vendor_id`, `item_id`, `is_available`). Added Flutter client env reference (bundled `assets/app.env.example`, `--dart-define` overrides; `assets/app.env` gitignored / not loaded). |

@@ -1,3 +1,5 @@
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
 /// App-wide configuration flags.
 /// Flip [useMockServices] to false when connecting to the staging/real API.
 class AppConfig {
@@ -5,10 +7,41 @@ class AppConfig {
   /// When false, they inject RealXxxService implementations backed by Dio.
   static const bool useMockServices = false;
 
-  /// API base URL — switch per environment.
-  /// Mock mode ignores this; real mode uses it as the Dio baseUrl.
-  static const String apiBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://localhost:3000',
-  );
+  /// API base URL — `--dart-define=API_BASE_URL` wins, then [assets/app.env.example] `API_BASE_URL`, else localhost.
+  static String get apiBaseUrl {
+    const fromDart = String.fromEnvironment('API_BASE_URL', defaultValue: '');
+    if (fromDart.isNotEmpty) return fromDart;
+    if (dotenv.isInitialized) {
+      final v = dotenv.maybeGet('API_BASE_URL')?.trim();
+      if (v != null && v.isNotEmpty) return v;
+    }
+    return 'http://localhost:3000';
+  }
+
+  /// Supabase project URL — `--dart-define=SUPABASE_URL` wins, then [assets/app.env.example].
+  static String get supabaseUrl {
+    const fromDart = String.fromEnvironment('SUPABASE_URL', defaultValue: '');
+    if (fromDart.isNotEmpty) return fromDart;
+    if (!dotenv.isInitialized) return '';
+    return dotenv.maybeGet('SUPABASE_URL')?.trim() ?? '';
+  }
+
+  /// Supabase anon key — `--dart-define=SUPABASE_ANON_KEY` wins, then [assets/app.env.example].
+  static String get supabaseAnonKey {
+    const fromDart =
+        String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: '');
+    if (fromDart.isNotEmpty) return fromDart;
+    if (!dotenv.isInitialized) return '';
+    return dotenv.maybeGet('SUPABASE_ANON_KEY')?.trim() ?? '';
+  }
+
+  /// Set to `true` in [main] after a successful [Supabase.initialize]. Enables menu OOS realtime.
+  static bool supabaseClientInitialized = false;
+
+  /// Menu broadcast `menu:{vendor_id}` / event `oos` (Module 2 DISC) when Supabase is ready and not in mock mode.
+  static bool get supabaseRealtimeEnabled =>
+      !useMockServices &&
+      supabaseUrl.isNotEmpty &&
+      supabaseAnonKey.isNotEmpty &&
+      supabaseClientInitialized;
 }
