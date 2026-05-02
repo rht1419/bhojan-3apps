@@ -43,9 +43,20 @@ export class HttpExceptionFilter implements ExceptionFilter {
       this.logger.error(`Unhandled exception on ${request.method} ${request.url}`, exception);
     }
 
+    const errBody =
+      exception instanceof HttpException && typeof exception.getResponse() === 'object' && exception.getResponse() !== null
+        ? (exception.getResponse() as Record<string, unknown>)
+        : null;
+    const fallback = errBody && typeof errBody['fallback'] === 'string' ? errBody['fallback'] : undefined;
+
     response.status(status).json({
       success: false,
-      error: { code, message, ...(details?.length && { details }) },
+      error: {
+        code,
+        message,
+        ...(details?.length && { details }),
+        ...(fallback !== undefined && { fallback }),
+      },
     });
   }
 

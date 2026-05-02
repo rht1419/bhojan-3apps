@@ -29,6 +29,8 @@ model Tenant {
   vendor_mappings        TenantVendorMapping[]
   promotions             Promotion[]
   menu_constraints       MenuConstraint[]
+  sso_config             TenantSsoConfig?
+  sso_deactivation_events SsoDeactivationEvent[]
 
   @@map("tenants")
 }
@@ -56,6 +58,36 @@ model TenantSettings {
   tenant                 Tenant       @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
 
   @@map("tenant_settings")
+}
+
+model TenantSsoConfig {
+  id             String      @id @default(uuid())
+  tenant_id      String      @unique
+  provider       SSOProvider
+  client_id      String
+  client_secret  String
+  discovery_url  String
+  attribute_map  Json        @default("{}")
+  is_active      Boolean     @default(true)
+  created_at     DateTime    @default(now())
+  updated_at     DateTime    @updatedAt
+  tenant         Tenant      @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
+  @@map("tenant_sso_configs")
+}
+
+model SsoDeactivationEvent {
+  id              String   @id @default(uuid())
+  user_id         String
+  tenant_id       String
+  trigger         String
+  idp_error       String?
+  notified_admins Boolean  @default(false)
+  created_at      DateTime @default(now())
+  user            User     @relation(fields: [user_id], references: [id])
+  tenant          Tenant   @relation(fields: [tenant_id], references: [id])
+
+  @@map("sso_deactivation_events")
 }
 
 model User {
@@ -113,6 +145,7 @@ model User {
   rating_flags            RatingFlag[]            @relation("FlaggedByUser")
   ratings_moderated       VendorRating[]          @relation("RatingModeratedBy")
   promotion_events        PromotionEvent[]
+  sso_deactivation_events SsoDeactivationEvent[]
 
   @@index([phone, is_active, is_deleted])
   @@index([tenant_id, role])
@@ -394,6 +427,10 @@ enum Role {
 enum SSOProvider {
   GOOGLE
   MICROSOFT
+  AZURE_AD
+  OKTA
+  GOOGLE_WORKSPACE
+  OIDC_GENERIC
 }
 
 enum UploadStatus {
@@ -450,6 +487,7 @@ enum AppModule {
   MENU_MGMT
   RATINGS
   PROMOTIONS
+  SSO
 }
 
 enum AuditModule {
@@ -466,6 +504,7 @@ enum AuditModule {
   RATINGS
   PROMOTIONS
   TENANT
+  SSO
 }
 
 enum VendorDocType {
@@ -537,6 +576,13 @@ enum AuditAction {
   PROMOTION_CREATED
   PROMOTION_UPDATED
   PROMOTION_DELETED
+  SSO_LOGIN_INITIATED
+  SSO_LOGIN_SUCCESS
+  SSO_LOGIN_FAILED
+  SSO_CONFIG_CREATED
+  SSO_CONFIG_UPDATED
+  SSO_CONFIG_DELETED
+  ACCOUNT_DEACTIVATED_SSO
 }
 
 // ─────────────────────────────────────────────────────────────

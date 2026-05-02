@@ -192,6 +192,17 @@ class RealAuthService implements AuthServiceInterface {
     return AuthTokenResponse.fromJson(data);
   }
 
+  // ── EP-SSO-01 ─────────────────────────────────────────────────────
+
+  @override
+  Future<String> initiateSso(String email) async {
+    final response = await _api.post(
+      ApiEndpoints.ssoInit,
+      data: {'email': email},
+    );
+    return response.data['data']['redirectUrl'] as String;
+  }
+
   // ── EP-35 ─────────────────────────────────────────────────────────
 
   @override

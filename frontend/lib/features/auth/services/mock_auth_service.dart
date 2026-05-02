@@ -237,6 +237,14 @@ class MockAuthService implements AuthServiceInterface {
     );
   }
 
+  // ── EP-SSO-01 ─────────────────────────────────────────────────────
+
+  @override
+  Future<String> initiateSso(String email) async {
+    await Future.delayed(const Duration(seconds: 1));
+    return 'https://mock-idp.bhojan.dev/sso?email=$email';
+  }
+
   // ── EP-35 ─────────────────────────────────────────────────────────
 
   @override

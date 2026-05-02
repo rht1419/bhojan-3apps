@@ -375,6 +375,21 @@ export class AuthService {
     };
   }
 
+  /**
+   * Issues access + refresh tokens and persists a Session row — same path as OTP/password login.
+   * Used by OIDC SSO callback after the user is authenticated.
+   */
+  issueSessionAfterAuthentication(
+    userId: string,
+    role: Role,
+    tenantId: string | null,
+    isEmployee: boolean,
+    ip?: string,
+    device?: string,
+  ): Promise<{ accessToken: string; refreshToken: string }> {
+    return this.createSession(userId, role, tenantId, isEmployee, ip, device);
+  }
+
   // ── Shared helpers ─────────────────────────────────────────────────────────
 
   private async findActiveUser(where: { id?: string; phone?: string; email?: string }) {
