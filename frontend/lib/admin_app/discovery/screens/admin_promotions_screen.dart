@@ -32,7 +32,15 @@ class _PromoState extends ConsumerState<AdminPromotionsScreen> with AutomaticKee
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    try { _promos = await _svc.getPromotions(widget.tenantId); } catch (_) {}
+    try {
+      _promos = await _svc.getPromotions(widget.tenantId);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+        );
+      }
+    }
     if (mounted) setState(() => _loading = false);
   }
 
@@ -44,6 +52,13 @@ class _PromoState extends ConsumerState<AdminPromotionsScreen> with AutomaticKee
     final t = TextEditingController(text: promo?.title ?? '');
     final cta = TextEditingController(text: promo?.ctaText ?? '');
     final order = TextEditingController(text: '${promo?.displayOrder ?? 0}');
+    final imageUrl = TextEditingController(
+      text: promo?.bannerImageUrl ?? 'https://via.placeholder.com/800x200',
+    );
+    final start = promo?.startAt ?? DateTime.now();
+    final end = promo?.endAt ?? DateTime.now().add(const Duration(days: 14));
+    final startCtrl = TextEditingController(text: start.toUtc().toIso8601String());
+    final endCtrl = TextEditingController(text: end.toUtc().toIso8601String());
     String targetType = promo?.targetType ?? 'VENDOR';
     final editing = promo != null;
     showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: Colors.white,
@@ -57,7 +72,11 @@ class _PromoState extends ConsumerState<AdminPromotionsScreen> with AutomaticKee
             const SizedBox(height: 20),
             Text(editing ? 'Edit Promotion' : 'Create Promotion', style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 20),
-            _tf('Title *', t, 'Promotion title'), _tf('CTA Text', cta, 'e.g. Order Now'),
+            _tf('Title *', t, 'Promotion title'),
+            _tf('CTA Text', cta, 'e.g. Order Now'),
+            if (!editing) _tf('Image URL *', imageUrl, 'https://...'),
+            if (!editing) _tf('Start (ISO8601) *', startCtrl, '2026-05-01T00:00:00.000Z'),
+            if (!editing) _tf('End (ISO8601) *', endCtrl, '2026-05-15T23:59:59.999Z'),
             DropdownButtonFormField<String>(value: targetType,
               decoration: InputDecoration(labelText: 'Target Type', border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
               items: ['VENDOR', 'CATEGORY', 'MENU_ITEM'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
@@ -68,8 +87,23 @@ class _PromoState extends ConsumerState<AdminPromotionsScreen> with AutomaticKee
               onPressed: busy ? null : () async {
                 if (t.text.trim().isEmpty) return; ss(() => busy = true);
                 try {
-                  final data = {'title': t.text.trim(), 'cta_text': cta.text.trim(), 'target_type': targetType, 'tenant_id': widget.tenantId, 'display_order': int.tryParse(order.text) ?? 0, 'is_active': true};
-                  if (editing) { await _svc.updatePromotion(promo.id, data); } else { await _svc.createPromotion(data); }
+                  if (!editing && imageUrl.text.trim().isEmpty) return;
+                  final data = <String, dynamic>{
+                    'title': t.text.trim(),
+                    'cta_text': cta.text.trim(),
+                    'target_type': targetType,
+                    'tenant_id': widget.tenantId,
+                    'display_order': int.tryParse(order.text) ?? 0,
+                  };
+                  if (editing && promo != null) {
+                    data['is_active'] = true;
+                    await _svc.updatePromotion(promo.id, data);
+                  } else {
+                    data['image_url'] = imageUrl.text.trim();
+                    data['start_at'] = startCtrl.text.trim();
+                    data['end_at'] = endCtrl.text.trim();
+                    await _svc.createPromotion(data);
+                  }
                   if (!mounted) return; Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(editing ? 'Updated' : 'Created'), backgroundColor: AppColors.success)); _load();
                 } catch (e) { ss(() => busy = false); }

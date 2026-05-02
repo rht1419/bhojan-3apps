@@ -39,7 +39,13 @@ class _CfgState extends ConsumerState<AdminDiscoveryConfigScreen> with Automatic
       final cfg = await _svc.getDiscoveryConfig(widget.tenantId);
       _enabled = cfg.discoveryEnabled; _subsidyType = cfg.subsidyType;
       _windows = List.from(cfg.orderingWindows); _meals.clear(); _meals.addAll(cfg.allowedMealTypes);
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+        );
+      }
+    }
     if (mounted) setState(() => _loading = false);
   }
 

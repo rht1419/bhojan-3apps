@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,12 +19,13 @@ import '../features/profile/screens/forgot_password_screen.dart';
 import '../features/profile/screens/change_contact_screen.dart';
 import '../features/profile/screens/upgrade_to_employee_screen.dart';
 import '../features/profile/screens/delete_account_screen.dart';
-import '../features/home/screens/home_screen.dart';
 import '../features/discovery/screens/location_selection_screen.dart';
 import '../features/discovery/screens/vendor_home_screen.dart';
 import '../features/discovery/screens/vendor_menu_screen.dart';
 import '../features/discovery/screens/search_screen.dart';
 import '../features/discovery/screens/favourites_screen.dart';
+import '../features/discovery/screens/rate_order_screen.dart';
+import '../features/discovery/screens/my_reviews_screen.dart';
 import '../features/discovery/providers/location_provider.dart';
 
 // ── Vendor App Imports ──────────────────────────────────────────────
@@ -82,11 +84,19 @@ const _publicPrefixes = [
   '/vendor/registration-status', '/vendor/activate', '/vendor/login',
   '/vendor/pending', '/vendor/session-expired', '/vendor/access-denied',
   // Admin public routes
-  '/admin/login', '/admin/verify-otp', '/admin/sso-loading', '/admin/sso-error', '/admin/session-expired',
+  '/admin/login', '/admin/verify-otp', '/admin/sso-loading', '/admin/sso-error',
+  '/admin/session-expired',
 ];
 
 bool _isPublicRoute(String location) {
   return _publicPrefixes.any((p) => location.startsWith(p));
+}
+
+bool _needsSavedOfficeLocation(String location) {
+  return location == '/home' ||
+      location == '/search' ||
+      location == '/favourites' ||
+      location.startsWith('/vendor-menu');
 }
 
 // ── Router Provider ─────────────────────────────────────────────────
@@ -99,12 +109,23 @@ final _authListenableProvider = Provider<ValueNotifier<AuthState>>((ref) {
   return notifier;
 });
 
+/// Re-run redirects when persisted office/site hydrates after auth.
+final _routerRefreshListenableProvider = Provider<Listenable>((ref) {
+  final authNs = ref.watch(_authListenableProvider);
+  final locTick = ValueNotifier<int>(0);
+  ref.listen(locationNotifierProvider, (_, __) {
+    locTick.value++;
+  });
+  ref.onDispose(locTick.dispose);
+  return Listenable.merge([authNs, locTick]);
+});
+
 final routerProvider = Provider<GoRouter>((ref) {
-  final authListenable = ref.watch(_authListenableProvider);
+  final refresh = ref.watch(_routerRefreshListenableProvider);
 
   return GoRouter(
     initialLocation: '/welcome',
-    refreshListenable: authListenable,
+    refreshListenable: refresh,
     redirect: (context, state) {
       final authState = ref.read(authNotifierProvider);
 
@@ -112,31 +133,54 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (state.matchedLocation.startsWith('/admin/')) return null;
 
       // During startup/loading transitions, stay on current route (no flash to login)
-      if (authState.status == AuthStatus.initial || authState.status == AuthStatus.loading) return null;
+      if (authState.status == AuthStatus.initial ||
+          authState.status == AuthStatus.loading) {
+        return null;
+      }
 
       final isAuth = authState.status == AuthStatus.authenticated;
       final isPublic = _isPublicRoute(state.matchedLocation);
 
-      if (isAuth && isPublic && !state.matchedLocation.startsWith('/forgot-password')) {
-        // Check if user has a saved location — if not, send to location selection (U-18)
+      if (isAuth &&
+          isPublic &&
+          !state.matchedLocation.startsWith('/forgot-password')) {
+        // Allow /location-select so users can view or change office/site.
+        if (state.matchedLocation == '/location-select') {
+          return null;
+        }
         final locationState = ref.read(locationNotifierProvider);
         if (!locationState.hasLocation) {
           return '/location-select';
         }
         return '/home';
       }
+
+      if (isAuth && _needsSavedOfficeLocation(state.matchedLocation)) {
+        final locationState = ref.read(locationNotifierProvider);
+        if (!locationState.hasLocation) {
+          return '/location-select';
+        }
+      }
+
       if (!isAuth && !isPublic) return '/welcome';
       return null;
     },
     routes: [
       // ── Onboarding ────────────────────────────────────────────
       GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
-      GoRoute(path: '/carousel', builder: (_, __) => const OnboardingCarouselScreen()),
+      GoRoute(
+          path: '/carousel',
+          builder: (_, __) => const OnboardingCarouselScreen()),
 
       // ── Registration ──────────────────────────────────────────
-      GoRoute(path: '/sign-up-type', builder: (_, __) => const SignUpTypeScreen()),
-      GoRoute(path: '/tenant-select', builder: (_, __) => const TenantSelectionScreen()),
-      GoRoute(path: '/register/guest', builder: (_, __) => const GuestRegisterScreen()),
+      GoRoute(
+          path: '/sign-up-type', builder: (_, __) => const SignUpTypeScreen()),
+      GoRoute(
+          path: '/tenant-select',
+          builder: (_, __) => const TenantSelectionScreen()),
+      GoRoute(
+          path: '/register/guest',
+          builder: (_, __) => const GuestRegisterScreen()),
       GoRoute(
         path: '/register/employee',
         builder: (_, state) {
@@ -166,13 +210,19 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // ── Login ─────────────────────────────────────────────────
       GoRoute(path: '/login-otp', builder: (_, __) => const LoginScreen()),
-      GoRoute(path: '/login-password', builder: (_, __) => const LoginPasswordScreen()),
+      GoRoute(
+          path: '/login-password',
+          builder: (_, __) => const LoginPasswordScreen()),
 
       // ── Password Reset ────────────────────────────────────────
-      GoRoute(path: '/forgot-password', builder: (_, __) => const ForgotPasswordScreen()),
+      GoRoute(
+          path: '/forgot-password',
+          builder: (_, __) => const ForgotPasswordScreen()),
 
       // ── Location Selection (U-18) ────────────────────────────
-      GoRoute(path: '/location-select', builder: (_, __) => const LocationSelectionScreen()),
+      GoRoute(
+          path: '/location-select',
+          builder: (_, __) => const LocationSelectionScreen()),
 
       // ── Home / Vendor List (U-19) ──────────────────────────────
       GoRoute(path: '/home', builder: (_, __) => const VendorHomeScreen()),
@@ -189,18 +239,42 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/search', builder: (_, __) => const SearchScreen()),
 
       // ── Favourites (U-24) ───────────────────────────────────
-      GoRoute(path: '/favourites', builder: (_, __) => const FavouritesScreen()),
+      GoRoute(
+          path: '/favourites', builder: (_, __) => const FavouritesScreen()),
+
+      // ── Ratings / reviews (U-25, U-26) ───────────────────────────
+      GoRoute(
+        path: '/rate-order',
+        builder: (_, state) => RateOrderScreen(
+          initialOrderId: state.uri.queryParameters['orderId'],
+        ),
+      ),
+      GoRoute(
+        path: '/my-reviews',
+        builder: (_, __) => const MyReviewsScreen(),
+      ),
 
       // ── Profile ───────────────────────────────────────────────
       GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
-      GoRoute(path: '/profile/edit', builder: (_, __) => const EditProfileScreen()),
-      GoRoute(path: '/change-contact', builder: (_, __) => const ChangeContactScreen()),
-      GoRoute(path: '/upgrade-to-employee', builder: (_, __) => const UpgradeToEmployeeScreen()),
-      GoRoute(path: '/delete-account', builder: (_, __) => const DeleteAccountScreen()),
+      GoRoute(
+          path: '/profile/edit', builder: (_, __) => const EditProfileScreen()),
+      GoRoute(
+          path: '/change-contact',
+          builder: (_, __) => const ChangeContactScreen()),
+      GoRoute(
+          path: '/upgrade-to-employee',
+          builder: (_, __) => const UpgradeToEmployeeScreen()),
+      GoRoute(
+          path: '/delete-account',
+          builder: (_, __) => const DeleteAccountScreen()),
 
       // ── Vendor App Routes ──────────────────────────────────────
-      GoRoute(path: '/vendor/welcome', builder: (_, __) => const VendorWelcomeScreen()),
-      GoRoute(path: '/vendor/register', builder: (_, __) => const VendorRegisterScreen()),
+      GoRoute(
+          path: '/vendor/welcome',
+          builder: (_, __) => const VendorWelcomeScreen()),
+      GoRoute(
+          path: '/vendor/register',
+          builder: (_, __) => const VendorRegisterScreen()),
       GoRoute(
         path: '/vendor/verify-phone',
         builder: (_, state) {
@@ -211,7 +285,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           );
         },
       ),
-      GoRoute(path: '/vendor/registration-status', builder: (_, __) => const VendorRegistrationStatusScreen()),
+      GoRoute(
+          path: '/vendor/registration-status',
+          builder: (_, __) => const VendorRegistrationStatusScreen()),
       GoRoute(
         path: '/vendor/activate',
         builder: (_, state) {
@@ -220,7 +296,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           return VendorActivateScreen(activationToken: token);
         },
       ),
-      GoRoute(path: '/vendor/login', builder: (_, __) => const VendorLoginScreen()),
+      GoRoute(
+          path: '/vendor/login', builder: (_, __) => const VendorLoginScreen()),
       GoRoute(
         path: '/vendor/pending',
         builder: (_, state) {
@@ -231,29 +308,48 @@ final routerProvider = Provider<GoRouter>((ref) {
           );
         },
       ),
-      GoRoute(path: '/vendor/loading', builder: (_, __) => const VendorLoadingScreen()),
-      GoRoute(path: '/vendor/session-expired', builder: (_, __) => const VendorSessionExpiredScreen()),
-      GoRoute(path: '/vendor/access-denied', builder: (_, __) => const VendorAccessDeniedScreen()),
+      GoRoute(
+          path: '/vendor/loading',
+          builder: (_, __) => const VendorLoadingScreen()),
+      GoRoute(
+          path: '/vendor/session-expired',
+          builder: (_, __) => const VendorSessionExpiredScreen()),
+      GoRoute(
+          path: '/vendor/access-denied',
+          builder: (_, __) => const VendorAccessDeniedScreen()),
 
       ShellRoute(
         builder: (context, state, child) => VendorShellScreen(child: child),
         routes: [
-          GoRoute(path: '/vendor/dashboard', builder: (_, __) => const VendorDashboardScreen()),
           GoRoute(
-            path: '/vendor/menu-management', 
+              path: '/vendor/dashboard',
+              builder: (_, __) => const VendorDashboardScreen()),
+          GoRoute(
+            path: '/vendor/menu-management',
             builder: (_, __) => const VendorMenuManagementScreen(),
           ),
-          GoRoute(path: '/vendor/search', builder: (_, __) => const VendorSearchScreen()),
-          GoRoute(path: '/vendor/ratings', builder: (_, __) => const VendorRatingsScreen()),
-          GoRoute(path: '/vendor/promotions', builder: (_, __) => const VendorPromotionsScreen()),
-          GoRoute(path: '/vendor/profile', builder: (_, __) => const VendorProfileScreen()),
-          GoRoute(path: '/vendor/profile/edit', builder: (_, __) => const VendorEditProfileScreen()),
+          GoRoute(
+              path: '/vendor/search',
+              builder: (_, __) => const VendorSearchScreen()),
+          GoRoute(
+              path: '/vendor/ratings',
+              builder: (_, __) => const VendorRatingsScreen()),
+          GoRoute(
+              path: '/vendor/promotions',
+              builder: (_, __) => const VendorPromotionsScreen()),
+          GoRoute(
+              path: '/vendor/profile',
+              builder: (_, __) => const VendorProfileScreen()),
+          GoRoute(
+              path: '/vendor/profile/edit',
+              builder: (_, __) => const VendorEditProfileScreen()),
         ],
       ),
       // Item form should be a full screen route (not inside the shell bottom nav)
       GoRoute(
         path: '/vendor/menu/item-form',
-        builder: (_, state) => VendorItemFormScreen(itemId: state.uri.queryParameters['id']),
+        builder: (_, state) =>
+            VendorItemFormScreen(itemId: state.uri.queryParameters['id']),
       ),
       GoRoute(
         path: '/vendor/menu/hours',
@@ -261,33 +357,70 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
 
       // ── Admin App Routes ───────────────────────────────────────
-      GoRoute(path: '/admin/login', builder: (_, __) => const AdminLoginScreen()),
-      GoRoute(path: '/admin/verify-otp', builder: (_, __) => const AdminVerifyOtpScreen()),
-      GoRoute(path: '/admin/select-role', builder: (_, __) => const AdminRoleSelectionScreen()),
-      GoRoute(path: '/admin/sso-loading', builder: (_, __) => const AdminSsoLoadingScreen()),
-      GoRoute(path: '/admin/sso-error', builder: (_, __) => const AdminSsoErrorScreen()),
-      GoRoute(path: '/admin/session-expired', builder: (_, __) => const AdminSessionExpiredScreen()),
+      GoRoute(
+          path: '/admin/login', builder: (_, __) => const AdminLoginScreen()),
+      GoRoute(
+          path: '/admin/verify-otp',
+          builder: (_, __) => const AdminVerifyOtpScreen()),
+      GoRoute(
+          path: '/admin/select-role',
+          builder: (_, __) => const AdminRoleSelectionScreen()),
+      GoRoute(
+          path: '/admin/sso-loading',
+          builder: (_, __) => const AdminSsoLoadingScreen()),
+      GoRoute(
+          path: '/admin/sso-error',
+          builder: (_, __) => const AdminSsoErrorScreen()),
+      GoRoute(
+          path: '/admin/session-expired',
+          builder: (_, __) => const AdminSessionExpiredScreen()),
 
       ShellRoute(
         builder: (context, state, child) => AdminShellScreen(child: child),
         routes: [
-          GoRoute(path: '/admin/dashboard', builder: (_, __) => const AdminDashboardScreen()),
-          GoRoute(path: '/admin/vendors', builder: (_, __) => const AdminVendorListScreen()),
-          GoRoute(path: '/admin/logs', builder: (_, __) => const AdminAuditLogsScreen()),
-          GoRoute(path: '/admin/profile', builder: (_, __) => const AdminProfileScreen()),
+          GoRoute(
+              path: '/admin/dashboard',
+              builder: (_, __) => const AdminDashboardScreen()),
+          GoRoute(
+              path: '/admin/vendors',
+              builder: (_, __) => const AdminVendorListScreen()),
+          GoRoute(
+              path: '/admin/logs',
+              builder: (_, __) => const AdminAuditLogsScreen()),
+          GoRoute(
+              path: '/admin/profile',
+              builder: (_, __) => const AdminProfileScreen()),
         ],
       ),
 
       // Admin inner routes (no bottom nav)
-      GoRoute(path: '/admin/switch-tenant', builder: (_, __) => const AdminTenantSwitchScreen()),
-      GoRoute(path: '/admin/analytics', builder: (_, __) => const AdminAnalyticsScreen()),
-      GoRoute(path: '/admin/employees/upload', builder: (_, __) => const AdminBulkUploadScreen()),
-      GoRoute(path: '/admin/employees/offboard', builder: (_, __) => const AdminEmployeeOffboardScreen()),
-      GoRoute(path: '/admin/delegation', builder: (_, __) => const AdminDelegationScreen()),
-      GoRoute(path: '/admin/sessions', builder: (_, __) => const AdminActiveSessionsScreen()),
-      GoRoute(path: '/admin/permissions', builder: (_, __) => const AdminPermissionMatrixScreen()),
-      GoRoute(path: '/admin/audit', builder: (_, __) => const AdminAuditLogsScreen()),
-      GoRoute(path: '/admin/vendors/create', builder: (_, __) => const AdminCreateVendorScreen()),
+      GoRoute(
+          path: '/admin/switch-tenant',
+          builder: (_, __) => const AdminTenantSwitchScreen()),
+      GoRoute(
+          path: '/admin/analytics',
+          builder: (_, __) => const AdminAnalyticsScreen()),
+      GoRoute(
+          path: '/admin/employees/upload',
+          builder: (_, __) => const AdminBulkUploadScreen()),
+      GoRoute(
+          path: '/admin/employees/offboard',
+          builder: (_, __) => const AdminEmployeeOffboardScreen()),
+      GoRoute(
+          path: '/admin/delegation',
+          builder: (_, __) => const AdminDelegationScreen()),
+      GoRoute(
+          path: '/admin/sessions',
+          builder: (_, __) => const AdminActiveSessionsScreen()),
+      GoRoute(
+          path: '/admin/permissions',
+          builder: (_, __) => const AdminPermissionMatrixScreen()),
+      GoRoute(
+          path: '/admin/audit',
+          builder: (_, __) => const AdminAuditLogsScreen()),
+      GoRoute(
+          path: '/admin/vendors/create',
+          builder: (_, __) => const AdminCreateVendorScreen()),
       GoRoute(
         path: '/admin/vendors/detail',
         builder: (_, state) {

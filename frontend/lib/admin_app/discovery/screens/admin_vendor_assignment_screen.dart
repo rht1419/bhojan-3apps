@@ -38,47 +38,173 @@ class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> with Autom
       final r = await Future.wait([_svc.getAssignments(widget.tenantId), _svc.getSites(widget.tenantId)]);
       _all = r[0] as List<TenantVendorMapping>;
       _sites = r[1] as List<TenantSite>;
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+        );
+      }
+    }
     if (mounted) setState(() => _loading = false);
   }
 
   List<TenantVendorMapping> get _filtered => _filter == 'All' ? _all : _all.where((m) => m.siteName == _filter).toList();
 
-  void _showAssignSheet() {
-    final searchCtrl = TextEditingController();
+  Future<void> _showAssignSheet() async {
+    List<Map<String, dynamic>> unassigned;
+    try {
+      unassigned = await _svc.getUnassignedVendors(widget.tenantId);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    if (unassigned.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No unassigned vendors for this tenant.')),
+      );
+      return;
+    }
+
+    String? selectedVendorId = unassigned.first['vendor_id']?.toString();
     String? selectedSite = _sites.isNotEmpty ? _sites.first.id : null;
-    showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (ctx) {
         bool busy = false;
-        return StatefulBuilder(builder: (ctx, ss) => Padding(
-          padding: EdgeInsets.only(left: 24, right: 24, top: 24, bottom: MediaQuery.of(ctx).viewInsets.bottom + 24),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)))),
-            const SizedBox(height: 20),
-            Text('Assign Vendor', style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 16),
-            TextFormField(controller: searchCtrl, decoration: InputDecoration(hintText: 'Search vendor name...', prefixIcon: const Icon(Icons.search),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: Colors.grey.shade300)))),
-            const SizedBox(height: 12),
-            if (_sites.isNotEmpty) DropdownButtonFormField<String>(value: selectedSite, decoration: InputDecoration(labelText: 'Site', border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
-              items: _sites.map((s) => DropdownMenuItem(value: s.id, child: Text(s.name))).toList(), onChanged: (v) => ss(() => selectedSite = v)),
-            const SizedBox(height: 16),
-            SizedBox(width: double.infinity, height: 50, child: ElevatedButton(
-              onPressed: busy ? null : () async {
-                if (searchCtrl.text.trim().isEmpty) return;
-                ss(() => busy = true);
-                try {
-                  await _svc.assignVendor({'tenant_id': widget.tenantId, 'vendor_name': searchCtrl.text.trim(), 'site_id': selectedSite});
-                  if (!mounted) return; Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Assigned'), backgroundColor: AppColors.success)); _load();
-                } catch (e) { ss(() => busy = false); }
-              },
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-              child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : const Text('Assign', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            )),
-          ]),
-        ));
+        return StatefulBuilder(
+          builder: (ctx, ss) => Padding(
+            padding: EdgeInsets.only(
+              left: 24,
+              right: 24,
+              top: 24,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  'Assign vendor',
+                  style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  value: selectedVendorId,
+                  decoration: InputDecoration(
+                    labelText: 'Vendor',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  items: unassigned
+                      .map(
+                        (v) => DropdownMenuItem<String>(
+                          value: v['vendor_id']?.toString(),
+                          child: Text(v['business_name']?.toString() ?? ''),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: busy
+                      ? null
+                      : (v) => ss(() => selectedVendorId = v),
+                ),
+                if (_sites.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: selectedSite,
+                    decoration: InputDecoration(
+                      labelText: 'Site (optional)',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    items: _sites
+                        .map((s) => DropdownMenuItem(value: s.id, child: Text(s.name)))
+                        .toList(),
+                    onChanged: busy ? null : (v) => ss(() => selectedSite = v),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: busy || selectedVendorId == null
+                        ? null
+                        : () async {
+                            ss(() => busy = true);
+                            try {
+                              final body = <String, dynamic>{
+                                'tenant_id': widget.tenantId,
+                                'vendor_profile_id': selectedVendorId,
+                              };
+                              if (selectedSite != null) {
+                                body['site_id'] = selectedSite;
+                              }
+                              await _svc.assignVendor(body);
+                              if (!context.mounted) return;
+                              Navigator.pop(ctx);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Assigned'),
+                                  backgroundColor: AppColors.success,
+                                ),
+                              );
+                              _load();
+                            } catch (e) {
+                              ss(() => busy = false);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('$e'),
+                                    backgroundColor: AppColors.error,
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: busy
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : const Text(
+                            'Assign',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
       },
     );
   }
@@ -88,7 +214,19 @@ class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> with Autom
     title: const Text('Remove Vendor?'), content: Text('Remove ${m.businessName}?'),
     actions: [
       TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-      ElevatedButton(onPressed: () async { Navigator.pop(ctx); try { await _svc.removeAssignment(m.id); _load(); } catch (_) {} },
+      ElevatedButton(onPressed: () async {
+        Navigator.pop(ctx);
+        try {
+          await _svc.removeAssignment(m.id);
+          _load();
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+            );
+          }
+        }
+      },
         style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white), child: const Text('Remove')),
     ],
   ));
@@ -132,11 +270,33 @@ class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> with Autom
       Column(mainAxisSize: MainAxisSize.min, children: [
         Row(mainAxisSize: MainAxisSize.min, children: [
           Text('Featured', style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
-          Switch(value: m.isFeatured, activeColor: AppColors.primary, onChanged: (v) async { try { await _svc.updateAssignment(m.id, {'is_featured': v}); _load(); } catch (_) {} }, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
+          Switch(value: m.isFeatured, activeColor: AppColors.primary, onChanged: (v) async {
+            try {
+              await _svc.updateAssignment(m.id, {'is_featured': v});
+              _load();
+            } catch (e) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+                );
+              }
+            }
+          }, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
         ]),
         Row(mainAxisSize: MainAxisSize.min, children: [
           Text('Visible', style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
-          Switch(value: m.isVisible, activeColor: AppColors.success, onChanged: (v) async { try { await _svc.updateAssignment(m.id, {'is_visible': v}); _load(); } catch (_) {} }, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
+          Switch(value: m.isVisible, activeColor: AppColors.success, onChanged: (v) async {
+            try {
+              await _svc.updateAssignment(m.id, {'is_visible': v});
+              _load();
+            } catch (e) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+                );
+              }
+            }
+          }, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
         ]),
       ]),
       IconButton(icon: Icon(Icons.close, color: Colors.red.shade400, size: 20), onPressed: () => _remove(m)),

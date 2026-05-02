@@ -53,4 +53,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   async keys(pattern: string): Promise<string[]> {
     return this.client.keys(pattern);
   }
+
+  /** Vendor list cache (EP-97): `site_vendors:{tenantId}:{siteId}`; legacy `site_vendors:{siteId}`. */
+  async delSiteVendorList(siteId: string): Promise<void> {
+    await this.del(`site_vendors:${siteId}`);
+    const keys = await this.keys(`site_vendors:*:${siteId}`);
+    if (keys.length) await this.del(...keys);
+  }
 }

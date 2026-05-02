@@ -560,7 +560,8 @@ describe('Discovery & Admin endpoint verification (Shreyas scope)', () => {
   });
 
   it('EP-68/69/70/71/104: ratings endpoints with contract payloads', async () => {
-    const orderId = `${uid}-order-2`;
+    // order_id must be a UUID — RatingsController uses ParseUUIDPipe on :order_id
+    const orderId = randomUUID();
     const submit = await request(app.getHttpServer())
       .post(`/orders/${orderId}/ratings`)
       .set(auth(userToken))

@@ -3,8 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../menu/providers/vendor_menu_provider.dart';
 
 class VendorOperatingHoursScreen extends ConsumerStatefulWidget {
   const VendorOperatingHoursScreen({super.key});
@@ -49,72 +51,91 @@ class _VendorOperatingHoursScreenState extends ConsumerState<VendorOperatingHour
     _loadSchedules();
   }
 
+  static TimeOfDay _parseIstHm(String? s) {
+    if (s == null || s.length < 4) return const TimeOfDay(hour: 9, minute: 0);
+    final parts = s.split(':');
+    if (parts.length < 2) return const TimeOfDay(hour: 9, minute: 0);
+    final h = int.tryParse(parts[0]) ?? 9;
+    final m = int.tryParse(parts[1]) ?? 0;
+    return TimeOfDay(hour: h.clamp(0, 23), minute: m.clamp(0, 59));
+  }
+
+  static String _formatIstHm(TimeOfDay t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
   Future<void> _loadSchedules() async {
     setState(() => _isLoading = true);
-    await Future.delayed(const Duration(milliseconds: 400)); // Mock API delay
-    
-    // In a real app, we'd fetch UTC times from the backend and convert to IST
-    // For now we'll stick to our initial mock data.
-    
+    if (AppConfig.useMockServices) {
+      await Future.delayed(const Duration(milliseconds: 300));
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
+    try {
+      final rows = await ref.read(vendorMenuApiProvider).getHours();
+      for (final row in rows) {
+        final dow = (row['day_of_week'] as num?)?.toInt();
+        if (dow == null || dow < 0 || dow > 6) continue;
+        final s = _schedules[dow];
+        s.isClosed = row['is_closed'] as bool? ?? false;
+        s.openTime = _parseIstHm(row['open_time_ist']?.toString());
+        s.closeTime = _parseIstHm(row['close_time_ist']?.toString());
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not load hours: $e', style: GoogleFonts.manrope()),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
+      }
+    }
     if (mounted) setState(() => _isLoading = false);
   }
 
-  // --- Time Conversion Logic (IST to UTC and back) ---
-  // Note: These simulate backend interaction. IST = UTC + 5:30.
-  String _istToUtc(TimeOfDay istTime) {
-    // Convert IST to total minutes from midnight
-    int istMinutes = istTime.hour * 60 + istTime.minute;
-    // UTC is 5 hours and 30 minutes behind IST
-    int utcMinutes = istMinutes - (5 * 60 + 30);
-    // Handle day wrap-around
-    if (utcMinutes < 0) {
-      utcMinutes += 24 * 60;
-    }
-    
-    int utcH = utcMinutes ~/ 60;
-    int utcM = utcMinutes % 60;
-    return '${utcH.toString().padLeft(2, '0')}:${utcM.toString().padLeft(2, '0')}';
-  }
-
-  TimeOfDay _utcToIst(String utcStr) {
-    final parts = utcStr.split(':');
-    if (parts.length != 2) return const TimeOfDay(hour: 9, minute: 0);
-    
-    int utcH = int.tryParse(parts[0]) ?? 0;
-    int utcM = int.tryParse(parts[1]) ?? 0;
-    
-    int utcMinutes = utcH * 60 + utcM;
-    int istMinutes = utcMinutes + (5 * 60 + 30);
-    if (istMinutes >= 24 * 60) {
-      istMinutes -= 24 * 60;
-    }
-    
-    return TimeOfDay(hour: istMinutes ~/ 60, minute: istMinutes % 60);
-  }
-
-  void _saveHours() async {
+  Future<void> _saveHours() async {
     setState(() => _isSaving = true);
 
-    // Mock API Call preparation (EP-67)
     final payload = _schedules.map((schedule) {
-      return {
+      return <String, dynamic>{
         'day_of_week': schedule.dayOfWeek,
-        'open_time': schedule.isClosed ? null : _istToUtc(schedule.openTime),
-        'close_time': schedule.isClosed ? null : _istToUtc(schedule.closeTime),
         'is_closed': schedule.isClosed,
+        if (!schedule.isClosed) ...{
+          'open_time_ist': _formatIstHm(schedule.openTime),
+          'close_time_ist': _formatIstHm(schedule.closeTime),
+        },
       };
     }).toList();
 
-    debugPrint('Payload to send to EP-67: $payload');
+    if (AppConfig.useMockServices) {
+      await Future.delayed(const Duration(milliseconds: 400));
+      if (mounted) {
+        setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Hours saved (mock).'), backgroundColor: AppColors.primary),
+        );
+        context.pop();
+      }
+      return;
+    }
 
-    await Future.delayed(const Duration(milliseconds: 800));
-
-    if (mounted) {
+    try {
+      await ref.read(vendorMenuApiProvider).saveHours(payload);
+      if (!mounted) return;
       setState(() => _isSaving = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Hours saved.'), backgroundColor: AppColors.primary),
       );
       context.pop();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not save hours: $e', style: GoogleFonts.manrope()),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
     }
   }
 

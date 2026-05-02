@@ -9,11 +9,13 @@ import '../../auth/providers/auth_provider.dart';
 import '../models/vendor_card_model.dart';
 import '../models/promotion_model.dart';
 import '../providers/location_provider.dart';
+import '../utils/discovery_context.dart';
 import '../providers/vendor_list_provider.dart';
 import '../services/discovery_service.dart';
 import '../widgets/vendor_card.dart';
 import '../widgets/promotion_carousel.dart';
 import '../widgets/filter_chip_row.dart';
+import '../widgets/discovery_remote_image.dart';
 
 class VendorHomeScreen extends ConsumerStatefulWidget {
   const VendorHomeScreen({super.key});
@@ -25,6 +27,7 @@ class VendorHomeScreen extends ConsumerStatefulWidget {
 class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
   VendorFilter _activeFilter = VendorFilter.all;
   List<VendorCardModel> _vendors = [];
+  List<VendorCardModel> _recentVendors = [];
   List<PromotionModel> _promotions = [];
   bool _isLoading = true;
   bool _isRefreshing = false;
@@ -44,13 +47,16 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
     return 'Select Location';
   }
 
-  String? get _tenantId {
+  String get _tenantId {
+    final user = ref.read(authNotifierProvider).user;
     final loc = ref.read(locationNotifierProvider).savedLocation;
-    return loc?.tenantId ?? ref.read(authNotifierProvider).user?.tenantId;
+    return discoveryTenantId(user, loc);
   }
 
-  String? get _siteId {
-    return ref.read(locationNotifierProvider).savedLocation?.siteId;
+  String get _siteId {
+    final user = ref.read(authNotifierProvider).user;
+    final loc = ref.read(locationNotifierProvider).savedLocation;
+    return discoverySiteId(user, loc);
   }
 
   bool get _isEmployee {
@@ -61,18 +67,39 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
     setState(() => _isLoading = true);
     try {
       final service = ref.read(discoveryServiceProvider);
-      final tenantId = _tenantId ?? '';
-      final siteId = _siteId ?? '';
+      final tenantId = _tenantId;
+      final siteId = _siteId;
+
+      if (tenantId.isEmpty || siteId.isEmpty) {
+        if (mounted) {
+          setState(() {
+            _vendors = [];
+            _promotions = [];
+            _recentVendors = [];
+            _isLoading = false;
+          });
+        }
+        return;
+      }
 
       final results = await Future.wait([
         service.getVendors(tenantId: tenantId, siteId: siteId),
         service.getPromotions(tenantId: tenantId, siteId: siteId),
       ]);
+      final vendors = results[0] as List<VendorCardModel>;
+      List<VendorCardModel> recent = [];
+      if (_isEmployee && tenantId.isNotEmpty) {
+        recent = await service.getRecentVendors(tenantId: tenantId);
+      }
+      if (recent.isEmpty && vendors.isNotEmpty) {
+        recent = vendors.take(5).toList();
+      }
 
       if (mounted) {
         setState(() {
-          _vendors = results[0] as List<VendorCardModel>;
+          _vendors = vendors;
           _promotions = results[1] as List<PromotionModel>;
+          _recentVendors = recent;
           _isLoading = false;
         });
       }
@@ -118,9 +145,21 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
           break;
       }
 
+      final tid = _tenantId;
+      final sid = _siteId;
+      if (tid.isEmpty || sid.isEmpty) {
+        if (mounted) {
+          setState(() {
+            _vendors = [];
+            _isLoading = false;
+          });
+        }
+        return;
+      }
+
       final vendors = await service.getVendors(
-        tenantId: _tenantId ?? '',
-        siteId: _siteId ?? '',
+        tenantId: tid,
+        siteId: sid,
         foodType: foodType,
         isOpen: isOpen,
         sortBy: sortBy,
@@ -146,9 +185,9 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
     try {
       final service = ref.read(discoveryServiceProvider);
       if (vendor.isFavourited) {
-        await service.addFavourite(vendorId: vendor.vendorProfileId);
+        await service.addFavourite(vendorProfileId: vendor.vendorProfileId);
       } else {
-        await service.removeFavourite(vendorId: vendor.vendorProfileId);
+        await service.removeFavourite(vendorProfileId: vendor.vendorProfileId);
       }
     } catch (_) {
       // Revert on failure
@@ -164,6 +203,16 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(locationNotifierProvider, (prev, next) {
+      final prevSite = prev?.savedLocation?.siteId;
+      final nextSite = next.savedLocation?.siteId;
+      final prevTenant = prev?.savedLocation?.tenantId;
+      final nextTenant = next.savedLocation?.tenantId;
+      if (prevSite != nextSite || prevTenant != nextTenant) {
+        _loadData();
+      }
+    });
+
     return Scaffold(
       backgroundColor: AppColors.neutral,
       body: SafeArea(
@@ -208,7 +257,8 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
                 color: AppColors.primary.withValues(alpha: 0.08),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.location_on_rounded, color: AppColors.primary, size: 20),
+              child: const Icon(Icons.location_on_rounded,
+                  color: AppColors.primary, size: 20),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -237,7 +287,8 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: AppColors.textPrimary),
+                      const Icon(Icons.keyboard_arrow_down_rounded,
+                          size: 20, color: AppColors.textPrimary),
                     ],
                   ),
                 ],
@@ -252,7 +303,8 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
           onPressed: () => context.push('/search'),
         ),
         IconButton(
-          icon: const Icon(Icons.favorite_border_rounded, color: AppColors.textPrimary),
+          icon: const Icon(Icons.favorite_border_rounded,
+              color: AppColors.textPrimary),
           onPressed: () => context.push('/favourites'),
         ),
         const SizedBox(width: 4),
@@ -273,31 +325,37 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
           const SizedBox(height: 20),
           // Filter chips skeleton
           Row(
-            children: List.generate(4, (i) => Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: _shimmerBox(width: 80, height: 36, radius: 20),
-            )),
+            children: List.generate(
+                4,
+                (i) => Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: _shimmerBox(width: 80, height: 36, radius: 20),
+                    )),
           ),
           const SizedBox(height: 24),
           // Vendor card skeletons
-          ...List.generate(3, (_) => Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Column(
-              children: [
-                _shimmerBox(width: double.infinity, height: 160, radius: 18),
-                const SizedBox(height: 12),
-                _shimmerBox(width: 200, height: 20, radius: 8),
-                const SizedBox(height: 6),
-                _shimmerBox(width: 140, height: 14, radius: 8),
-              ],
-            ),
-          )),
+          ...List.generate(
+              3,
+              (_) => Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Column(
+                      children: [
+                        _shimmerBox(
+                            width: double.infinity, height: 160, radius: 18),
+                        const SizedBox(height: 12),
+                        _shimmerBox(width: 200, height: 20, radius: 8),
+                        const SizedBox(height: 6),
+                        _shimmerBox(width: 140, height: 14, radius: 8),
+                      ],
+                    ),
+                  )),
         ],
       ),
     );
   }
 
-  Widget _shimmerBox({required double width, required double height, double radius = 12}) {
+  Widget _shimmerBox(
+      {required double width, required double height, double radius = 12}) {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.3, end: 1.0),
       duration: const Duration(milliseconds: 1200),
@@ -377,7 +435,8 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
                 return VendorCard(
                   vendor: vendor,
                   showSubsidy: _isEmployee,
-                  onTap: () => context.push('/vendor-menu/${vendor.vendorProfileId}'),
+                  onTap: () =>
+                      context.push('/vendor-menu/${vendor.vendorProfileId}'),
                   onFavouriteTap: () => _toggleFavourite(vendor),
                 );
               }).toList(),
@@ -405,8 +464,7 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
   // ── Order Again (U-27) ─────────────────────────────────────────────
 
   Widget _buildRecentlyOrdered() {
-    // Mock recent vendors — use first 5 vendors (EP-57)
-    final recentVendors = _vendors.take(5).toList();
+    final recentVendors = _recentVendors;
     if (recentVendors.isEmpty) return const SizedBox.shrink();
 
     return Column(
@@ -460,20 +518,30 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
                 ),
                 child: ClipOval(
                   child: vendor.logoUrl != null || vendor.bannerUrl != null
-                      ? Image.asset(
-                          vendor.logoUrl ?? vendor.bannerUrl!,
+                      ? discoveryRemoteOrAssetImage(
+                          vendor.logoUrl ?? vendor.bannerUrl,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Center(
+                          error: (_, __, ___) => Center(
                             child: Text(
-                              vendor.businessName[0],
-                              style: GoogleFonts.plusJakartaSans(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.primary),
+                              vendor.businessName.isNotEmpty
+                                  ? vendor.businessName[0]
+                                  : '?',
+                              style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primary),
                             ),
                           ),
                         )
                       : Center(
                           child: Text(
-                            vendor.businessName[0],
-                            style: GoogleFonts.plusJakartaSans(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.primary),
+                            vendor.businessName.isNotEmpty
+                                ? vendor.businessName[0]
+                                : '?',
+                            style: GoogleFonts.plusJakartaSans(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primary),
                           ),
                         ),
                 ),
@@ -505,7 +573,8 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
       child: Center(
         child: Column(
           children: [
-            Icon(Icons.storefront_rounded, size: 56, color: Colors.grey.shade300),
+            Icon(Icons.storefront_rounded,
+                size: 56, color: Colors.grey.shade300),
             const SizedBox(height: 12),
             Text(
               'No cafeterias found',
@@ -517,7 +586,8 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
             const SizedBox(height: 4),
             Text(
               'Try changing your location or filters',
-              style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade400),
+              style: AppTextStyles.labelMedium
+                  .copyWith(color: Colors.grey.shade400),
             ),
           ],
         ),
@@ -544,7 +614,11 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
         onTap: (index) {
           if (index == 1) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Order History coming soon!', style: GoogleFonts.manrope()), backgroundColor: AppColors.primary, duration: const Duration(seconds: 2)),
+              SnackBar(
+                  content: Text('Order History coming soon!',
+                      style: GoogleFonts.manrope()),
+                  backgroundColor: AppColors.primary,
+                  duration: const Duration(seconds: 2)),
             );
           }
           if (index == 2) context.push('/favourites');
@@ -555,23 +629,33 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
         elevation: 0,
         selectedItemColor: AppColors.primary,
         unselectedItemColor: Colors.grey.shade400,
-        selectedLabelStyle: GoogleFonts.manrope(fontSize: 11, fontWeight: FontWeight.w700),
-        unselectedLabelStyle: GoogleFonts.manrope(fontSize: 11, fontWeight: FontWeight.w500),
+        selectedLabelStyle:
+            GoogleFonts.manrope(fontSize: 11, fontWeight: FontWeight.w700),
+        unselectedLabelStyle:
+            GoogleFonts.manrope(fontSize: 11, fontWeight: FontWeight.w500),
         items: const [
           BottomNavigationBarItem(
-            icon: Padding(padding: EdgeInsets.only(bottom: 2), child: Icon(Icons.home_rounded)),
+            icon: Padding(
+                padding: EdgeInsets.only(bottom: 2),
+                child: Icon(Icons.home_rounded)),
             label: 'HOME',
           ),
           BottomNavigationBarItem(
-            icon: Padding(padding: EdgeInsets.only(bottom: 2), child: Icon(Icons.receipt_long_rounded)),
+            icon: Padding(
+                padding: EdgeInsets.only(bottom: 2),
+                child: Icon(Icons.receipt_long_rounded)),
             label: 'ORDERS',
           ),
           BottomNavigationBarItem(
-            icon: Padding(padding: EdgeInsets.only(bottom: 2), child: Icon(Icons.favorite_rounded)),
+            icon: Padding(
+                padding: EdgeInsets.only(bottom: 2),
+                child: Icon(Icons.favorite_rounded)),
             label: 'SAVED',
           ),
           BottomNavigationBarItem(
-            icon: Padding(padding: EdgeInsets.only(bottom: 2), child: Icon(Icons.person_outline_rounded)),
+            icon: Padding(
+                padding: EdgeInsets.only(bottom: 2),
+                child: Icon(Icons.person_outline_rounded)),
             label: 'PROFILE',
           ),
         ],

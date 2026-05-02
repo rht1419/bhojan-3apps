@@ -22,7 +22,8 @@ class FilterChipRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4),
         children: [
           _buildChip('All', VendorFilter.all, null),
-          _buildChip('Open Now', VendorFilter.openNow, Icons.access_time_rounded),
+          _buildChip(
+              'Open Now', VendorFilter.openNow, Icons.access_time_rounded),
           _buildChip('Veg', VendorFilter.veg, Icons.eco_rounded),
           _buildChip('Non-Veg', VendorFilter.nonVeg, null),
           _buildChip('Top Rated', VendorFilter.topRated, Icons.star_rounded),

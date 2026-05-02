@@ -95,7 +95,7 @@ class RealAuthService implements AuthServiceInterface {
     } catch (_) {
       // Proceed to clear even if API fails.
     }
-    await _storage.clearAll();
+    // Storage is cleared by AuthNotifier.logout via clearAuthSession.
   }
 
   // ── EP-06 ─────────────────────────────────────────────────────────

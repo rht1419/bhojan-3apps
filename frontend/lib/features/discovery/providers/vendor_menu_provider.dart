@@ -20,13 +20,13 @@ class VendorMenuParams {
   int get hashCode => Object.hash(vendorId, tenantId);
 }
 
-/// Provider that fetches a vendor's full menu (EP-53).
+/// Provider that fetches a vendor's full menu (EP-51).
 final vendorMenuProvider =
     FutureProvider.family<VendorMenuModel, VendorMenuParams>(
   (ref, params) async {
     final service = ref.read(discoveryServiceProvider);
     return await service.getVendorMenu(
-      vendorId: params.vendorId,
+      vendorProfileId: params.vendorId,
       tenantId: params.tenantId,
     );
   },

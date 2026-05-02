@@ -34,9 +34,21 @@ class _RatingsState extends ConsumerState<AdminRatingsModerationScreen> with Aut
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final r = await Future.wait([_svc.getReviews(flagged: true), _svc.getReviews(), _svc.getReviews(hidden: true)]);
-      _flagged = r[0]; _all = r[1]; _hidden = r[2];
-    } catch (_) {}
+      final r = await Future.wait([
+        _svc.getReviews(flagged: true),
+        _svc.getReviews(),
+        _svc.getReviews(hidden: true),
+      ]);
+      _flagged = r[0];
+      _all = r[1];
+      _hidden = r[2];
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+        );
+      }
+    }
     if (mounted) setState(() => _loading = false);
   }
 
@@ -123,7 +135,18 @@ class _RatingsState extends ConsumerState<AdminRatingsModerationScreen> with Aut
       const SizedBox(height: 10),
       if (_tab != 2 && !r.isHidden) ElevatedButton.icon(onPressed: () => _showHideSheet(r), icon: const Icon(Icons.visibility_off, size: 16), label: const Text('Hide'),
         style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), textStyle: const TextStyle(fontSize: 13))),
-      if (_tab == 2 && r.isHidden) ElevatedButton.icon(onPressed: () async { try { await _svc.moderateReview(r.id, false); _load(); } catch (_) {} },
+      if (_tab == 2 && r.isHidden) ElevatedButton.icon(onPressed: () async {
+        try {
+          await _svc.moderateReview(r.id, false);
+          _load();
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+            );
+          }
+        }
+      },
         icon: const Icon(Icons.visibility, size: 16), label: const Text('Unhide'),
         style: ElevatedButton.styleFrom(backgroundColor: AppColors.success, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), textStyle: const TextStyle(fontSize: 13))),
     ]),

@@ -29,7 +29,11 @@ class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
     try {
       final service = ref.read(discoveryServiceProvider);
       final vendors = await service.getFavourites();
-      if (mounted) setState(() { _vendors = vendors; _isLoading = false; });
+      if (mounted)
+        setState(() {
+          _vendors = vendors;
+          _isLoading = false;
+        });
     } catch (_) {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -41,31 +45,67 @@ class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
       backgroundColor: Colors.transparent,
       builder: (_) => Container(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-        decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+        decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)))),
+          Center(
+              child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(2)))),
           const SizedBox(height: 20),
-          Text('Remove from Saved?', style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+          Text('Remove from Saved?',
+              style: GoogleFonts.plusJakartaSans(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary)),
           const SizedBox(height: 8),
-          Text('${vendor.businessName} will be removed from your saved vendors.',
-            textAlign: TextAlign.center,
-            style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500, fontSize: 14)),
+          Text(
+              '${vendor.businessName} will be removed from your saved vendors.',
+              textAlign: TextAlign.center,
+              style: AppTextStyles.bodyMedium
+                  .copyWith(color: Colors.grey.shade500, fontSize: 14)),
           const SizedBox(height: 20),
           Row(children: [
             Expanded(
-              child: SizedBox(height: 48, child: OutlinedButton(
-                onPressed: () => Navigator.pop(context),
-                style: OutlinedButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), side: BorderSide(color: Colors.grey.shade300)),
-                child: Text('Cancel', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-              )),
+              child: SizedBox(
+                  height: 48,
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: OutlinedButton.styleFrom(
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                        side: BorderSide(color: Colors.grey.shade300)),
+                    child: Text('Cancel',
+                        style: GoogleFonts.plusJakartaSans(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary)),
+                  )),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: SizedBox(height: 48, child: ElevatedButton(
-                onPressed: () { Navigator.pop(context); _removeFavourite(vendor); },
-                style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade600, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), elevation: 0),
-                child: Text('Remove', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white)),
-              )),
+              child: SizedBox(
+                  height: 48,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      _removeFavourite(vendor);
+                    },
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red.shade600,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                        elevation: 0),
+                    child: Text('Remove',
+                        style: GoogleFonts.plusJakartaSans(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white)),
+                  )),
             ),
           ]),
         ]),
@@ -77,7 +117,9 @@ class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
     final idx = _vendors.indexOf(vendor);
     setState(() => _vendors.remove(vendor));
     try {
-      await ref.read(discoveryServiceProvider).removeFavourite(vendorId: vendor.vendorProfileId);
+      await ref
+          .read(discoveryServiceProvider)
+          .removeFavourite(vendorProfileId: vendor.vendorProfileId);
     } catch (_) {
       // Restore on error
       if (mounted) setState(() => _vendors.insert(idx, vendor));
@@ -92,13 +134,20 @@ class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
         backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
-        title: Text('Saved', style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.primary)),
+        title: Text('Saved',
+            style: GoogleFonts.plusJakartaSans(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: AppColors.primary)),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18, color: AppColors.textPrimary),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded,
+              size: 18, color: AppColors.textPrimary),
           onPressed: () => context.pop(),
         ),
       ),
-      body: _isLoading ? _buildShimmer() : (_vendors.isEmpty ? _buildEmpty() : _buildList()),
+      body: _isLoading
+          ? _buildShimmer()
+          : (_vendors.isEmpty ? _buildEmpty() : _buildList()),
     );
   }
 
@@ -107,16 +156,20 @@ class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
   Widget _buildShimmer() {
     return ListView(
       padding: const EdgeInsets.all(16),
-      children: List.generate(3, (_) => Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _shimmerBox(double.infinity, 160, 16),
-          const SizedBox(height: 10),
-          _shimmerBox(180, 18, 6),
-          const SizedBox(height: 6),
-          _shimmerBox(120, 14, 6),
-        ]),
-      )),
+      children: List.generate(
+          3,
+          (_) => Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _shimmerBox(double.infinity, 160, 16),
+                      const SizedBox(height: 10),
+                      _shimmerBox(180, 18, 6),
+                      const SizedBox(height: 6),
+                      _shimmerBox(120, 14, 6),
+                    ]),
+              )),
     );
   }
 
@@ -127,7 +180,12 @@ class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
       curve: Curves.easeInOut,
       builder: (_, v, __) => Opacity(
         opacity: v < 0.65 ? v : 1.3 - v,
-        child: Container(width: w, height: h, decoration: BoxDecoration(color: Colors.grey.shade200, borderRadius: BorderRadius.circular(r))),
+        child: Container(
+            width: w,
+            height: h,
+            decoration: BoxDecoration(
+                color: Colors.grey.shade200,
+                borderRadius: BorderRadius.circular(r))),
       ),
       onEnd: () {},
     );
@@ -142,39 +200,65 @@ class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           // Heart illustration
           Container(
-            width: 120, height: 120,
+            width: 120,
+            height: 120,
             decoration: BoxDecoration(
               color: AppColors.primary.withValues(alpha: 0.06),
               borderRadius: BorderRadius.circular(28),
             ),
             child: Stack(alignment: Alignment.center, children: [
-              Icon(Icons.favorite_rounded, size: 52, color: AppColors.primary.withValues(alpha: 0.2)),
+              Icon(Icons.favorite_rounded,
+                  size: 52, color: AppColors.primary.withValues(alpha: 0.2)),
               Positioned(
-                top: 20, right: 20,
+                top: 20,
+                right: 20,
                 child: Container(
                   padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 8)]),
-                  child: Icon(Icons.favorite_rounded, size: 18, color: AppColors.primary),
+                  decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.06),
+                            blurRadius: 8)
+                      ]),
+                  child: Icon(Icons.favorite_rounded,
+                      size: 18, color: AppColors.primary),
                 ),
               ),
             ]),
           ),
           const SizedBox(height: 28),
-          Text('No saved vendors yet', style: GoogleFonts.plusJakartaSans(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+          Text('No saved vendors yet',
+              style: GoogleFonts.plusJakartaSans(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary)),
           const SizedBox(height: 10),
           Text(
             'Keep track of your favorite healthy spots and go-to meals. Tap the heart icon on any vendor to save them for quick access later.',
             textAlign: TextAlign.center,
-            style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500, fontSize: 14, height: 1.5),
+            style: AppTextStyles.bodyMedium.copyWith(
+                color: Colors.grey.shade500, fontSize: 14, height: 1.5),
           ),
           const SizedBox(height: 28),
           SizedBox(
-            width: double.infinity, height: 52,
+            width: double.infinity,
+            height: 52,
             child: ElevatedButton.icon(
               onPressed: () => context.go('/home'),
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)), elevation: 0),
-              icon: const Icon(Icons.search_rounded, color: Colors.white, size: 20),
-              label: Text('Explore vendors', style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white)),
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                  elevation: 0),
+              icon: const Icon(Icons.search_rounded,
+                  color: Colors.white, size: 20),
+              label: Text('Explore vendors',
+                  style: GoogleFonts.plusJakartaSans(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white)),
             ),
           ),
         ]),
@@ -202,50 +286,91 @@ class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
       onLongPress: () => _confirmRemove(vendor),
       child: Container(
         margin: const EdgeInsets.only(bottom: 14),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 12, offset: const Offset(0, 4))]),
+        decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: [
+              BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4))
+            ]),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           // Banner
           Stack(children: [
             ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(18)),
               child: SizedBox(
-                width: double.infinity, height: 160,
+                width: double.infinity,
+                height: 160,
                 child: vendor.bannerUrl != null
-                    ? Image.asset(vendor.bannerUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _bannerFallback())
+                    ? Image.asset(vendor.bannerUrl!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => _bannerFallback())
                     : _bannerFallback(),
               ),
             ),
             // Rating badge
             Positioned(
-              bottom: 10, left: 10,
+              bottom: 10,
+              left: 10,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 4)]),
+                decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: [
+                      BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.08),
+                          blurRadius: 4)
+                    ]),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.star_rounded, size: 14, color: Colors.amber.shade700),
+                  Icon(Icons.star_rounded,
+                      size: 14, color: Colors.amber.shade700),
                   const SizedBox(width: 3),
-                  Text(vendor.avgRating.toStringAsFixed(1), style: GoogleFonts.manrope(fontSize: 12, fontWeight: FontWeight.w700)),
+                  Text(vendor.avgRating.toStringAsFixed(1),
+                      style: GoogleFonts.manrope(
+                          fontSize: 12, fontWeight: FontWeight.w700)),
                 ]),
               ),
             ),
             // Open/Closed badge
             Positioned(
-              bottom: 10, left: 60,
+              bottom: 10,
+              left: 60,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(color: vendor.isOpen ? AppColors.primary : Colors.red.shade600, borderRadius: BorderRadius.circular(8)),
-                child: Text(vendor.isOpen ? 'OPEN' : 'CLOSED', style: GoogleFonts.manrope(fontSize: 10, fontWeight: FontWeight.w700, color: Colors.white, letterSpacing: 0.5)),
+                decoration: BoxDecoration(
+                    color:
+                        vendor.isOpen ? AppColors.primary : Colors.red.shade600,
+                    borderRadius: BorderRadius.circular(8)),
+                child: Text(vendor.isOpen ? 'OPEN' : 'CLOSED',
+                    style: GoogleFonts.manrope(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                        letterSpacing: 0.5)),
               ),
             ),
             // Heart (filled)
             Positioned(
-              top: 10, right: 10,
+              top: 10,
+              right: 10,
               child: GestureDetector(
                 onTap: () => _confirmRemove(vendor),
                 child: Container(
                   padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 6)]),
-                  child: Icon(Icons.favorite_rounded, size: 20, color: Colors.red.shade400),
+                  decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.92),
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.08),
+                            blurRadius: 6)
+                      ]),
+                  child: Icon(Icons.favorite_rounded,
+                      size: 20, color: Colors.red.shade400),
                 ),
               ),
             ),
@@ -253,19 +378,33 @@ class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
           // Info
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(vendor.businessName, style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(vendor.businessName,
+                  style: GoogleFonts.plusJakartaSans(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary)),
               const SizedBox(height: 4),
               Text(
                 '${vendor.cuisine ?? "Multi-Cuisine"} · 15-20 min',
-                style: GoogleFonts.manrope(fontSize: 12, color: Colors.grey.shade500),
+                style: GoogleFonts.manrope(
+                    fontSize: 12, color: Colors.grey.shade500),
               ),
-              if (vendor.subsidyBadge != null && vendor.subsidyBadge!.subsidyPerMeal > 0) ...[
+              if (vendor.subsidyBadge != null &&
+                  vendor.subsidyBadge!.subsidyPerMeal > 0) ...[
                 const SizedBox(height: 6),
                 Row(children: [
-                  Icon(Icons.discount_rounded, size: 14, color: AppColors.primary),
+                  Icon(Icons.discount_rounded,
+                      size: 14, color: AppColors.primary),
                   const SizedBox(width: 4),
-                  Text('₹${vendor.subsidyBadge!.subsidyPerMeal.toInt()} SUBSIDY', style: GoogleFonts.manrope(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.primary, letterSpacing: 0.3)),
+                  Text(
+                      '₹${vendor.subsidyBadge!.subsidyPerMeal.toInt()} SUBSIDY',
+                      style: GoogleFonts.manrope(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                          letterSpacing: 0.3)),
                 ]),
               ],
             ]),
@@ -278,7 +417,9 @@ class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
   Widget _bannerFallback() {
     return Container(
       color: AppColors.primary.withValues(alpha: 0.06),
-      child: Center(child: Icon(Icons.restaurant_rounded, size: 40, color: AppColors.primary.withValues(alpha: 0.2))),
+      child: Center(
+          child: Icon(Icons.restaurant_rounded,
+              size: 40, color: AppColors.primary.withValues(alpha: 0.2))),
     );
   }
 }

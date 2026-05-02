@@ -163,9 +163,11 @@ export class AdminVendorService {
       select: {
         id: true,
         vendor_id: true,
+        site_id: true,
         display_order: true,
         is_featured: true,
         is_visible: true,
+        site: { select: { id: true, name: true } },
         vendor: {
           select: {
             business_name: true,
@@ -180,6 +182,8 @@ export class AdminVendorService {
     return mappings.map((m) => ({
       mapping_id: m.id,
       vendor_id: m.vendor_id,
+      site_id: m.site_id,
+      site_name: m.site?.name ?? null,
       business_name: m.vendor.business_name,
       cuisine: m.vendor.cuisine,
       logo_url: m.vendor.logo_url,
@@ -407,7 +411,7 @@ export class AdminVendorService {
 
   private async invalidateVendorListCache(_tenantId: string, siteId?: string) {
     if (siteId) {
-      await this.redis.del(`site_vendors:${siteId}`);
+      await this.redis.delSiteVendorList(siteId);
     }
   }
 

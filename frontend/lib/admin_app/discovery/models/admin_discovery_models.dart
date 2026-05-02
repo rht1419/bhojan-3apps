@@ -36,9 +36,9 @@ class TenantSite {
       building: json['building'] as String?,
       floor: json['floor'] as String?,
       address: json['address'] as String?,
-      displayOrder: json['display_order'] as int? ?? 0,
+      displayOrder: (json['display_order'] as num?)?.toInt() ?? 0,
       isActive: json['is_active'] as bool? ?? true,
-      vendorCount: json['vendor_count'] as int? ?? 0,
+      vendorCount: (json['vendor_count'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -105,16 +105,18 @@ class TenantVendorMapping {
 
   factory TenantVendorMapping.fromJson(Map<String, dynamic> json) {
     return TenantVendorMapping(
-      id: json['id']?.toString() ?? '',
+      id: json['mapping_id']?.toString() ?? json['id']?.toString() ?? '',
       tenantId: json['tenant_id']?.toString() ?? '',
-      vendorProfileId: json['vendor_profile_id']?.toString() ?? '',
+      vendorProfileId: json['vendor_profile_id']?.toString() ??
+          json['vendor_id']?.toString() ??
+          '',
       siteId: json['site_id'] as String?,
       businessName: json['business_name']?.toString() ?? json['vendor_name']?.toString() ?? '',
       logoUrl: json['logo_url'] as String?,
       siteName: json['site_name'] as String?,
       isFeatured: json['is_featured'] as bool? ?? false,
       isVisible: json['is_visible'] as bool? ?? true,
-      displayOrder: json['display_order'] as int? ?? 0,
+      displayOrder: (json['display_order'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -143,6 +145,36 @@ class DiscoveryConfig {
       allowedMealTypes: (json['allowed_meal_types'] as List? ?? [])
           .map((m) => m.toString())
           .toList(),
+    );
+  }
+
+  /// EP-36 `GET /tenants/:id/settings` — maps JSON fields to this model.
+  factory DiscoveryConfig.fromTenantSettings(Map<String, dynamic> json) {
+    final ow = json['ordering_windows'];
+    List<OrderingWindow> windows = [];
+    if (ow is List) {
+      windows = ow.map((e) {
+        if (e is Map<String, dynamic>) {
+          return OrderingWindow(
+            mealType: e['meal_type']?.toString() ??
+                e['slot']?.toString() ??
+                'LUNCH',
+            fromTime: e['from_time']?.toString() ??
+                e['from']?.toString() ??
+                '11:00',
+            toTime:
+                e['to_time']?.toString() ?? e['to']?.toString() ?? '14:00',
+          );
+        }
+        return OrderingWindow(mealType: 'LUNCH', fromTime: '11:00', toTime: '14:00');
+      }).toList();
+    }
+    final meals = json['allowed_meal_types'];
+    return DiscoveryConfig(
+      discoveryEnabled: json['is_discovery_enabled'] as bool? ?? true,
+      subsidyType: json['subsidy_type']?.toString() ?? 'FLAT',
+      orderingWindows: windows,
+      allowedMealTypes: meals is List ? meals.map((m) => m.toString()).toList() : const [],
     );
   }
 
@@ -255,7 +287,8 @@ class AdminPromotion {
     return AdminPromotion(
       id: json['id']?.toString() ?? '',
       title: json['title']?.toString() ?? '',
-      bannerImageUrl: json['banner_image_url'] as String?,
+      bannerImageUrl: json['banner_image_url'] as String? ??
+          json['image_url'] as String?,
       ctaText: json['cta_text'] as String?,
       targetType: json['target_type'] as String?,
       targetId: json['target_id'] as String?,
@@ -263,9 +296,11 @@ class AdminPromotion {
       siteName: json['site_name'] as String?,
       startAt: json['start_at'] != null ? DateTime.tryParse(json['start_at'].toString()) : null,
       endAt: json['end_at'] != null ? DateTime.tryParse(json['end_at'].toString()) : null,
-      displayOrder: json['display_order'] as int? ?? 0,
+      displayOrder: (json['display_order'] as num?)?.toInt() ?? 0,
       isActive: json['is_active'] as bool? ?? true,
-      clickCount: json['click_count'] as int? ?? 0,
+      clickCount: (json['click_count'] as num?)?.toInt() ??
+          (json['event_count'] as num?)?.toInt() ??
+          0,
     );
   }
 
@@ -308,12 +343,29 @@ class AdminReview {
       id: json['id']?.toString() ?? '',
       vendorName: json['vendor_name']?.toString() ?? '',
       userName: json['user_name'] as String?,
-      rating: json['rating'] as int? ?? 0,
+      rating: (json['rating'] as num?)?.toInt() ?? 0,
       reviewText: json['review_text'] as String?,
       createdAt: json['created_at'] != null ? DateTime.tryParse(json['created_at'].toString()) : null,
       isHidden: json['is_hidden'] as bool? ?? false,
       hideReason: json['hide_reason'] as String?,
-      flagCount: json['flag_count'] as int? ?? 0,
+      flagCount: (json['flag_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// Row from `GET /admin/discovery/ratings/flags`.
+  factory AdminReview.fromFlagRow(Map<String, dynamic> json) {
+    return AdminReview(
+      id: json['rating_id']?.toString() ?? '',
+      vendorName: json['vendor_name']?.toString() ?? '',
+      userName: json['flagged_by']?.toString(),
+      rating: (json['rating'] as num?)?.toInt() ?? 0,
+      reviewText: json['review']?.toString(),
+      createdAt: json['flagged_at'] != null
+          ? DateTime.tryParse(json['flagged_at'].toString())
+          : null,
+      isHidden: false,
+      hideReason: json['reason']?.toString(),
+      flagCount: 1,
     );
   }
 }
@@ -352,6 +404,28 @@ class DiscoveryAnalytics {
           .toList(),
       ratingDistribution: (json['rating_distribution'] as Map? ?? {})
           .map((k, v) => MapEntry(int.parse(k.toString()), v as int)),
+    );
+  }
+
+  /// EP-93 aggregate payload from `GET /admin/discovery/analytics`.
+  factory DiscoveryAnalytics.fromBackendMap(Map<String, dynamic> json) {
+    final top = json['top_vendors'] as List? ?? [];
+    final popularity = top.map((v) {
+      final m = v as Map<String, dynamic>;
+      return VendorPopularity(
+        vendorName: m['business_name']?.toString() ?? '',
+        favouriteCount: (m['order_count'] as num?)?.toInt() ?? 0,
+      );
+    }).toList();
+
+    return DiscoveryAnalytics(
+      totalFavourites: (json['favourites_added'] as num?)?.toInt() ?? 0,
+      promotionClicks: (json['promotion_clicks'] as num?)?.toInt() ?? 0,
+      avgRating: 0,
+      topSearchTerm: '',
+      vendorPopularity: popularity,
+      dailyClicks: const [],
+      ratingDistribution: const {},
     );
   }
 }

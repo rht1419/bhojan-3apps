@@ -1,5 +1,5 @@
-/// Models for the Vendor Menu Screen (U-20).
-/// Matches EP-53 GET /discovery/menu response shape.
+// Models for the Vendor Menu Screen (U-20).
+// EP-51 GET /discovery/menu returns a category array; EP-53 is item detail.
 
 class VendorMenuModel {
   final String vendorId;
@@ -28,22 +28,54 @@ class VendorMenuModel {
     this.categories = const [],
   });
 
+  /// EP-51 returns a JSON array of categories only; use [fromDiscoveryMenuList] instead.
   factory VendorMenuModel.fromJson(Map<String, dynamic> json) {
     return VendorMenuModel(
-      vendorId:       json['vendor_id'] as String,
-      businessName:   json['business_name'] as String,
-      bannerUrl:      json['banner_url'] as String?,
-      logoUrl:        json['logo_url'] as String?,
-      cuisine:        json['cuisine'] as String?,
-      avgRating:      (json['avg_rating'] as num?)?.toDouble() ?? 0.0,
-      ratingCount:    json['rating_count'] as int? ?? 0,
-      isOpen:         json['is_open'] as bool? ?? true,
-      closingTime:    json['closing_time'] as String?,
+      vendorId:
+          json['vendor_profile_id'] as String? ?? json['vendor_id'] as String,
+      businessName: json['business_name'] as String,
+      bannerUrl: json['banner_url'] as String?,
+      logoUrl: json['logo_url'] as String?,
+      cuisine: json['cuisine'] as String?,
+      avgRating: (json['avg_rating'] as num?)?.toDouble() ?? 0.0,
+      ratingCount: json['rating_count'] as int? ?? 0,
+      isOpen: json['is_open'] as bool? ?? true,
+      closingTime: json['closing_time'] as String?,
       subsidyPerMeal: (json['subsidy_per_meal'] as num?)?.toDouble(),
       categories: (json['categories'] as List<dynamic>?)
-              ?.map((c) => MenuCategoryModel.fromJson(c as Map<String, dynamic>))
+              ?.map(
+                  (c) => MenuCategoryModel.fromJson(c as Map<String, dynamic>))
               .toList() ??
           [],
+    );
+  }
+
+  /// Parses GET /discovery/menu body: list of `{ category_name, display_order, items }`.
+  factory VendorMenuModel.fromDiscoveryMenuList(
+    List<dynamic> raw,
+    String vendorProfileId, {
+    String businessName = '',
+  }) {
+    final categories = <MenuCategoryModel>[];
+    for (var i = 0; i < raw.length; i++) {
+      final m = raw[i] as Map<String, dynamic>;
+      final name =
+          m['category_name'] as String? ?? m['name'] as String? ?? 'Menu';
+      final items = (m['items'] as List<dynamic>?)
+              ?.map((j) => MenuItemModel.fromJson(j as Map<String, dynamic>))
+              .toList() ??
+          [];
+      categories.add(MenuCategoryModel(
+        id: 'cat_$i',
+        name: name,
+        displayOrder: m['display_order'] as int? ?? i,
+        items: items,
+      ));
+    }
+    return VendorMenuModel(
+      vendorId: vendorProfileId,
+      businessName: businessName.isEmpty ? 'Menu' : businessName,
+      categories: categories,
     );
   }
 }
@@ -63,9 +95,9 @@ class MenuCategoryModel {
 
   factory MenuCategoryModel.fromJson(Map<String, dynamic> json) {
     return MenuCategoryModel(
-      id:           json['id'] as String,
-      name:         json['name'] as String,
-      displayOrder: json['display_order'] as int? ?? 0,
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      displayOrder: (json['display_order'] as num?)?.toInt() ?? 0,
       items: (json['items'] as List<dynamic>?)
               ?.map((i) => MenuItemModel.fromJson(i as Map<String, dynamic>))
               .toList() ??
@@ -103,17 +135,23 @@ class MenuItemModel {
 
   bool get hasVariants => variants.isNotEmpty;
 
+  static double _parseMoney(dynamic v) {
+    if (v is num) return v.toDouble();
+    if (v is String) return double.tryParse(v) ?? 0;
+    return 0;
+  }
+
   factory MenuItemModel.fromJson(Map<String, dynamic> json) {
     return MenuItemModel(
-      id:          json['id'] as String,
-      name:        json['name'] as String,
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
       description: json['description'] as String?,
-      basePrice:   (json['base_price'] as num).toDouble(),
-      foodType:    json['food_type'] as String? ?? 'VEG',
-      imageUrl:    json['image_url'] as String?,
+      basePrice: _parseMoney(json['base_price']),
+      foodType: json['food_type']?.toString() ?? 'VEG',
+      imageUrl: json['image_url'] as String?,
       isAvailable: json['is_available'] as bool? ?? true,
-      isActive:    json['is_active'] as bool? ?? true,
-      attributes:  json['attributes'] != null
+      isActive: json['is_active'] as bool? ?? true,
+      attributes: json['attributes'] != null
           ? ItemAttributes.fromJson(json['attributes'] as Map<String, dynamic>)
           : null,
       variants: (json['variants'] as List<dynamic>?)
@@ -143,10 +181,10 @@ class ItemAttributes {
 
   factory ItemAttributes.fromJson(Map<String, dynamic> json) {
     return ItemAttributes(
-      caloriesKcal: json['calories_kcal'] as int?,
-      proteinG:     json['protein_g'] as int?,
-      isHealthy:    json['is_healthy'] as bool?,
-      spiceLevel:   json['spice_level'] as int?,
+      caloriesKcal: (json['calories_kcal'] as num?)?.toInt(),
+      proteinG: (json['protein_g'] as num?)?.toInt(),
+      isHealthy: json['is_healthy'] as bool?,
+      spiceLevel: (json['spice_level'] as num?)?.toInt(),
     );
   }
 }
@@ -164,9 +202,11 @@ class ItemVariantModel {
 
   factory ItemVariantModel.fromJson(Map<String, dynamic> json) {
     return ItemVariantModel(
-      id:              json['id'] as String,
-      name:            json['name'] as String,
-      priceAdjustment: (json['price_adjustment'] as num?)?.toDouble() ?? 0,
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      priceAdjustment: (json['price_adjustment'] as num?)?.toDouble() ??
+          (json['price_delta'] as num?)?.toDouble() ??
+          0,
     );
   }
 }
@@ -184,9 +224,9 @@ class ItemAddonModel {
 
   factory ItemAddonModel.fromJson(Map<String, dynamic> json) {
     return ItemAddonModel(
-      id:    json['id'] as String,
-      name:  json['name'] as String,
-      price: (json['price'] as num).toDouble(),
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      price: MenuItemModel._parseMoney(json['price']),
     );
   }
 }

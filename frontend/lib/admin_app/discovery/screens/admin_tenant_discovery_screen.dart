@@ -44,7 +44,32 @@ class _State extends State<AdminTenantDiscoveryScreen> with SingleTickerProvider
   void dispose() { _tabs.dispose(); super.dispose(); }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    if (widget.tenantId.isEmpty) {
+      return Scaffold(
+        backgroundColor: AppColors.neutral,
+        appBar: AppBar(
+          backgroundColor: AppColors.tertiary,
+          iconTheme: const IconThemeData(color: Colors.white),
+          title: Text(
+            'Discovery',
+            style: AppTextStyles.headlineSmall.copyWith(color: Colors.white, fontSize: 18),
+          ),
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'No tenant is selected. Super admins should switch to a tenant (or use an ops admin account scoped to one tenant) before managing discovery, sites, and vendors.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.grey.shade700, height: 1.4),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Scaffold(
     backgroundColor: AppColors.neutral,
     appBar: AppBar(
       backgroundColor: AppColors.tertiary,
@@ -78,4 +103,5 @@ class _State extends State<AdminTenantDiscoveryScreen> with SingleTickerProvider
       ],
     ),
   );
+  }
 }

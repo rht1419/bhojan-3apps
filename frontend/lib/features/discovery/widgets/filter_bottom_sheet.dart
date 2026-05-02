@@ -39,13 +39,16 @@ class _FilterSheetState extends State<_FilterSheet> {
   }
 
   void _reset() => setState(() {
-    _foodType = null;
-    _isOpenOnly = false;
-    _sortBy = null;
-  });
+        _foodType = null;
+        _isOpenOnly = false;
+        _sortBy = null;
+      });
 
   void _apply() {
-    Navigator.pop(context, FilterState(foodType: _foodType, isOpenOnly: _isOpenOnly, sortBy: _sortBy));
+    Navigator.pop(
+        context,
+        FilterState(
+            foodType: _foodType, isOpenOnly: _isOpenOnly, sortBy: _sortBy));
   }
 
   @override
@@ -60,19 +63,30 @@ class _FilterSheetState extends State<_FilterSheet> {
         // Handle
         Center(
           child: Container(
-            width: 40, height: 4,
-            decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+                color: Colors.grey.shade300,
+                borderRadius: BorderRadius.circular(2)),
           ),
         ),
         const SizedBox(height: 16),
 
         // Title + Reset
         Row(children: [
-          Text('Filters', style: GoogleFonts.plusJakartaSans(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+          Text('Filters',
+              style: GoogleFonts.plusJakartaSans(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary)),
           const Spacer(),
           GestureDetector(
             onTap: _reset,
-            child: Text('Reset', style: GoogleFonts.manrope(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.primary)),
+            child: Text('Reset',
+                style: GoogleFonts.manrope(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primary)),
           ),
         ]),
         const SizedBox(height: 24),
@@ -117,10 +131,15 @@ class _FilterSheetState extends State<_FilterSheet> {
             onPressed: _apply,
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
               elevation: 0,
             ),
-            child: Text('Apply Filters', style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+            child: Text('Apply Filters',
+                style: GoogleFonts.plusJakartaSans(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white)),
           ),
         ),
       ]),
@@ -130,7 +149,11 @@ class _FilterSheetState extends State<_FilterSheet> {
   Widget _sectionTitle(String title) {
     return Align(
       alignment: Alignment.centerLeft,
-      child: Text(title, style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+      child: Text(title,
+          style: GoogleFonts.plusJakartaSans(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary)),
     );
   }
 
@@ -144,10 +167,22 @@ class _FilterSheetState extends State<_FilterSheet> {
         decoration: BoxDecoration(
           color: isActive ? AppColors.primary : Colors.white,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: isActive ? AppColors.primary : Colors.grey.shade300),
-          boxShadow: isActive ? [BoxShadow(color: AppColors.primary.withValues(alpha: 0.2), blurRadius: 8, offset: const Offset(0, 2))] : null,
+          border: Border.all(
+              color: isActive ? AppColors.primary : Colors.grey.shade300),
+          boxShadow: isActive
+              ? [
+                  BoxShadow(
+                      color: AppColors.primary.withValues(alpha: 0.2),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2))
+                ]
+              : null,
         ),
-        child: Text(label, style: GoogleFonts.manrope(fontSize: 13, fontWeight: FontWeight.w600, color: isActive ? Colors.white : Colors.grey.shade700)),
+        child: Text(label,
+            style: GoogleFonts.manrope(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: isActive ? Colors.white : Colors.grey.shade700)),
       ),
     );
   }
@@ -160,17 +195,31 @@ class _FilterSheetState extends State<_FilterSheet> {
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(children: [
           Container(
-            width: 22, height: 22,
+            width: 22,
+            height: 22,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: isSelected ? AppColors.primary : Colors.grey.shade400, width: 2),
+              border: Border.all(
+                  color: isSelected ? AppColors.primary : Colors.grey.shade400,
+                  width: 2),
             ),
             child: isSelected
-                ? Center(child: Container(width: 12, height: 12, decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.primary)))
+                ? Center(
+                    child: Container(
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                            shape: BoxShape.circle, color: AppColors.primary)))
                 : null,
           ),
           const SizedBox(width: 12),
-          Text(label, style: GoogleFonts.manrope(fontSize: 14, fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500, color: isSelected ? AppColors.textPrimary : Colors.grey.shade600)),
+          Text(label,
+              style: GoogleFonts.manrope(
+                  fontSize: 14,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected
+                      ? AppColors.textPrimary
+                      : Colors.grey.shade600)),
         ]),
       ),
     );

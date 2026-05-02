@@ -3,10 +3,10 @@
 class TenantSiteModel {
   final String id;
   final String tenantId;
-  final String name;        // "Capgemini B6 - 1st Floor"
-  final String? city;       // "Mumbai"
-  final String? building;   // "B6"
-  final String? floor;      // "1st Floor"
+  final String name; // "Capgemini B6 - 1st Floor"
+  final String? city; // "Mumbai"
+  final String? building; // "B6"
+  final String? floor; // "1st Floor"
   final int displayOrder;
   final int vendorCount;
 
@@ -21,16 +21,20 @@ class TenantSiteModel {
     this.vendorCount = 0,
   });
 
-  factory TenantSiteModel.fromJson(Map<String, dynamic> json) {
+  /// [tenantIdFallback] is used when the API omits `tenant_id` on each site (EP-96).
+  factory TenantSiteModel.fromJson(
+    Map<String, dynamic> json, {
+    String? tenantIdFallback,
+  }) {
     return TenantSiteModel(
-      id:           json['id'] as String,
-      tenantId:     json['tenant_id'] as String,
-      name:         json['name'] as String,
-      city:         json['city'] as String?,
-      building:     json['building'] as String?,
-      floor:        json['floor'] as String?,
+      id: json['id'] as String,
+      tenantId: json['tenant_id'] as String? ?? tenantIdFallback ?? '',
+      name: json['name'] as String,
+      city: json['city'] as String?,
+      building: json['building'] as String?,
+      floor: json['floor'] as String?,
       displayOrder: json['display_order'] as int? ?? 0,
-      vendorCount:  json['vendor_count'] as int? ?? 0,
+      vendorCount: json['vendor_count'] as int? ?? 0,
     );
   }
 
@@ -66,11 +70,11 @@ class LocationState {
 
   factory LocationState.fromJson(Map<String, dynamic> json) {
     return LocationState(
-      tenantId:   json['tenant_id'] as String,
+      tenantId: json['tenant_id'] as String,
       tenantName: json['tenant_name'] as String,
-      siteId:     json['site_id'] as String,
-      siteName:   json['site_name'] as String,
-      city:       json['city'] as String,
+      siteId: json['site_id'] as String,
+      siteName: json['site_name'] as String,
+      city: json['city'] as String,
     );
   }
 

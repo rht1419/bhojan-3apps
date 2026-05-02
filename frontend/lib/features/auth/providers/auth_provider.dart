@@ -101,7 +101,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
       state = state.copyWith(status: AuthStatus.authenticated, user: user);
     } catch (_) {
-      await _storage.clearAll();
+      await _storage.clearAuthSession();
       state = const AuthState(status: AuthStatus.unauthenticated);
     }
   }
@@ -110,21 +110,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   /// Returns the OTP reference on success, null on error.
   Future<OtpReferenceResponse?> register(RegisterRequest request) async {
-    // #region agent log H15 notifier register entry
-    print('[DBG-H15] notifier_register userType=${request.userType} phone=${request.phone}');
-    // #endregion
     state = state.copyWith(status: AuthStatus.loading);
     try {
       final result = await _service.register(request);
-      // #region agent log H15 notifier register success
-      print('[DBG-H15] notifier_register success otpRef=${result.otpReference}');
-      // #endregion
       state = state.copyWith(status: AuthStatus.unauthenticated);
       return result;
     } catch (e) {
-      // #region agent log H15 notifier register error
-      print('[DBG-H15] notifier_register error=$e');
-      // #endregion
       _handleError(e);
       return null;
     }
@@ -133,15 +124,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
   // ── OTP Verify (EP-02) ───────────────────────────────────────────
 
   Future<bool> verifyOtp(OtpVerifyRequest request) async {
-    // #region agent log H16 notifier verify entry
-    print('[DBG-H16] notifier_verifyOtp phone=${request.phone} otpLen=${request.otp.length}');
-    // #endregion
     state = state.copyWith(status: AuthStatus.loading);
     try {
       final result = await _service.verifyOtp(request);
-      // #region agent log H16 notifier verify success
-      print('[DBG-H16] notifier_verifyOtp success userId=${result.user['id']}');
-      // #endregion
       final user = UserModel.fromJson(result.user);
       await _storage.saveTokens(result.accessToken, result.refreshToken);
       await _storage.saveUserMeta(
@@ -153,9 +138,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = state.copyWith(status: AuthStatus.authenticated, user: user);
       return true;
     } catch (e) {
-      // #region agent log H16 notifier verify error
-      print('[DBG-H16] notifier_verifyOtp error=$e');
-      // #endregion
       _handleError(e);
       return false;
     }
@@ -164,21 +146,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
   // ── Password Login (EP-03) ────────────────────────────────────────
 
   Future<OtpReferenceResponse?> requestLoginOtp(String phone) async {
-    // #region agent log H17 notifier login-otp entry
-    print('[DBG-H17] notifier_requestLoginOtp phone=$phone');
-    // #endregion
     state = state.copyWith(status: AuthStatus.loading);
     try {
       final result = await _service.requestLoginOtp(phone);
-      // #region agent log H17 notifier login-otp success
-      print('[DBG-H17] notifier_requestLoginOtp success otpRef=${result.otpReference}');
-      // #endregion
       state = state.copyWith(status: AuthStatus.unauthenticated);
       return result;
     } catch (e) {
-      // #region agent log H17 notifier login-otp error
-      print('[DBG-H17] notifier_requestLoginOtp error=$e');
-      // #endregion
       _handleError(e);
       return null;
     }
@@ -212,7 +185,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (rt != null) {
       try { await _service.logout(rt); } catch (_) {}
     }
-    await _storage.clearAll();
+    await _storage.clearAuthSession();
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
 

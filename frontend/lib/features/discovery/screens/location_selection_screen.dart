@@ -87,7 +87,11 @@ class _LocationSelectionScreenState
         _tenants = await authService.getTenants();
       }
 
-      final tenantId = _activeTenantId;
+      var tenantId = _activeTenantId;
+      if (!_isGuest && (tenantId == null || tenantId.isEmpty)) {
+        tenantId =
+            await ref.read(discoveryServiceProvider).getDefaultTenantId();
+      }
       if (tenantId != null && tenantId.isNotEmpty) {
         await _loadSites(tenantId);
       }
@@ -105,24 +109,6 @@ class _LocationSelectionScreenState
     _selectedCity = null;
     _selectedSite = null;
     setState(() {});
-  }
-
-  List<String> get _cities {
-    return _allSites
-        .map((s) => s.city)
-        .where((c) => c != null)
-        .cast<String>()
-        .toSet()
-        .toList()
-      ..sort();
-  }
-
-  List<TenantSiteModel> get _filteredSites {
-    if (_selectedCity == null) return [];
-    return _allSites
-        .where((s) => s.city == _selectedCity)
-        .toList()
-      ..sort((a, b) => a.displayOrder.compareTo(b.displayOrder));
   }
 
   bool get _canProceed {
@@ -148,9 +134,9 @@ class _LocationSelectionScreenState
     );
 
     await ref.read(locationNotifierProvider.notifier).setLocation(
-      location: location,
-      setAsDefault: _setAsDefault,
-    );
+          location: location,
+          setAsDefault: _setAsDefault,
+        );
 
     if (mounted) {
       setState(() => _isSubmitting = false);
@@ -320,7 +306,8 @@ class _LocationSelectionScreenState
 
                     // ── Search Hint Bar ────────────────────
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 14),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(14),
@@ -328,7 +315,8 @@ class _LocationSelectionScreenState
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.search_rounded, color: Colors.grey.shade400, size: 22),
+                          Icon(Icons.search_rounded,
+                              color: Colors.grey.shade400, size: 22),
                           const SizedBox(width: 12),
                           Text(
                             'Search office buildings or locations...',
@@ -366,12 +354,14 @@ class _LocationSelectionScreenState
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.error_outline, color: AppColors.error, size: 20),
+                              const Icon(Icons.error_outline,
+                                  color: AppColors.error, size: 20),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   _errorMessage!,
-                                  style: AppTextStyles.bodyMedium.copyWith(color: AppColors.error),
+                                  style: AppTextStyles.bodyMedium
+                                      .copyWith(color: AppColors.error),
                                 ),
                               ),
                             ],
@@ -427,7 +417,8 @@ class _LocationSelectionScreenState
           child: DropdownButtonFormField<TenantModel>(
             value: _selectedCompany,
             decoration: InputDecoration(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               border: InputBorder.none,
               prefixIcon: Container(
                 margin: const EdgeInsets.only(left: 12, right: 8),
@@ -443,10 +434,12 @@ class _LocationSelectionScreenState
             ),
             hint: Text(
               'Select your company',
-              style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade400),
+              style: AppTextStyles.bodyMedium
+                  .copyWith(color: Colors.grey.shade400),
             ),
             isExpanded: true,
-            icon: Icon(Icons.keyboard_arrow_down_rounded, color: Colors.grey.shade400),
+            icon: Icon(Icons.keyboard_arrow_down_rounded,
+                color: Colors.grey.shade400),
             dropdownColor: Colors.white,
             borderRadius: BorderRadius.circular(14),
             items: _tenants.map((tenant) {
@@ -535,9 +528,7 @@ class _LocationSelectionScreenState
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: isSelected
-                ? AppColors.primary
-                : Colors.grey.shade200,
+            color: isSelected ? AppColors.primary : Colors.grey.shade200,
             width: isSelected ? 2 : 1,
           ),
           boxShadow: [
@@ -582,9 +573,8 @@ class _LocationSelectionScreenState
                     ),
                     child: Icon(
                       Icons.apartment_rounded,
-                      color: isSelected
-                          ? AppColors.primary
-                          : Colors.grey.shade500,
+                      color:
+                          isSelected ? AppColors.primary : Colors.grey.shade500,
                       size: 26,
                     ),
                   ),
@@ -624,7 +614,8 @@ class _LocationSelectionScreenState
                         const SizedBox(height: 4),
                         Text(
                           <String>[
-                            if (site.building != null) 'Building ${site.building!}',
+                            if (site.building != null)
+                              'Building ${site.building!}',
                             if (site.floor != null) site.floor!,
                             if (site.city != null) site.city!,
                           ].where((s) => s.isNotEmpty).join(' · '),
@@ -642,9 +633,11 @@ class _LocationSelectionScreenState
                                 height: 24,
                                 child: Switch(
                                   value: _setAsDefault,
-                                  onChanged: (v) => setState(() => _setAsDefault = v),
+                                  onChanged: (v) =>
+                                      setState(() => _setAsDefault = v),
                                   activeColor: AppColors.primary,
-                                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
                                 ),
                               ),
                               const SizedBox(width: 6),
@@ -666,7 +659,8 @@ class _LocationSelectionScreenState
                                 child: Switch(
                                   value: false,
                                   onChanged: null,
-                                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
                                 ),
                               ),
                               const SizedBox(width: 6),
@@ -699,11 +693,13 @@ class _LocationSelectionScreenState
       padding: const EdgeInsets.symmetric(vertical: 40),
       child: Column(
         children: [
-          Icon(Icons.location_off_rounded, size: 48, color: Colors.grey.shade300),
+          Icon(Icons.location_off_rounded,
+              size: 48, color: Colors.grey.shade300),
           const SizedBox(height: 12),
           Text(
             'No locations found',
-            style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade400),
+            style:
+                AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade400),
           ),
         ],
       ),
@@ -737,9 +733,8 @@ class _LocationSelectionScreenState
               child: ElevatedButton(
                 onPressed: _canProceed ? _onProceed : null,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _canProceed
-                      ? AppColors.primary
-                      : Colors.grey.shade300,
+                  backgroundColor:
+                      _canProceed ? AppColors.primary : Colors.grey.shade300,
                   foregroundColor: Colors.white,
                   disabledBackgroundColor: Colors.grey.shade200,
                   disabledForegroundColor: Colors.grey.shade400,

@@ -36,24 +36,53 @@ class LocationSelectionState {
 // ── Location Notifier ───────────────────────────────────────────────
 
 class LocationNotifier extends StateNotifier<LocationSelectionState> {
+  final Ref _ref;
   final DiscoveryServiceInterface _service;
   final StorageService _storage;
 
   static const String _locationKey = 'saved_location';
 
-  LocationNotifier(this._service, this._storage)
+  LocationNotifier(this._ref, this._service, this._storage)
       : super(const LocationSelectionState()) {
-    _loadSavedLocation();
+    _ref.listen<AuthState>(authNotifierProvider, (prev, next) {
+      if (next.status == AuthStatus.authenticated) {
+        _loadSavedLocation();
+      }
+      if (next.status == AuthStatus.unauthenticated &&
+          prev != null &&
+          prev.status != AuthStatus.unauthenticated &&
+          prev.status != AuthStatus.initial) {
+        state = const LocationSelectionState();
+      }
+    });
+
+    final auth = _ref.read(authNotifierProvider);
+    if (auth.status == AuthStatus.authenticated) {
+      _loadSavedLocation();
+    }
   }
 
-  /// Load persisted location from secure storage on startup.
+  /// Load persisted location from secure storage on startup / login.
   Future<void> _loadSavedLocation() async {
     try {
       final json = await _storage.read(_locationKey);
-      if (json != null) {
-        final map = jsonDecode(json) as Map<String, dynamic>;
-        state = state.copyWith(savedLocation: LocationState.fromJson(map));
+      if (json == null) return;
+      final map = jsonDecode(json) as Map<String, dynamic>;
+      final loc = LocationState.fromJson(map);
+      final prefsUserId = map['prefs_user_id'] as String?;
+      final user = _ref.read(authNotifierProvider).user;
+      if (user != null) {
+        if (prefsUserId != null && prefsUserId != user.id) {
+          return;
+        }
+        if (prefsUserId == null &&
+            user.role == 'USER' &&
+            (user.tenantId?.isNotEmpty ?? false) &&
+            loc.tenantId != user.tenantId) {
+          return;
+        }
       }
+      state = state.copyWith(savedLocation: loc);
     } catch (_) {
       // No saved location — stay with null
     }
@@ -67,12 +96,19 @@ class LocationNotifier extends StateNotifier<LocationSelectionState> {
     state = state.copyWith(isLoading: true);
     try {
       if (setAsDefault) {
-        await _service.setDefaultLocation(siteId: location.siteId);
+        await _service.setDefaultLocation(
+          tenantId: location.tenantId,
+          siteId: location.siteId,
+        );
       }
-      // Always persist locally for this session
+      final userId = _ref.read(authNotifierProvider).user?.id;
+      final payload = <String, dynamic>{
+        ...location.toJson(),
+        if (userId != null) 'prefs_user_id': userId,
+      };
       await _storage.write(
         _locationKey,
-        jsonEncode(location.toJson()),
+        jsonEncode(payload),
       );
       state = state.copyWith(
         savedLocation: location,
@@ -86,7 +122,7 @@ class LocationNotifier extends StateNotifier<LocationSelectionState> {
     }
   }
 
-  /// Clear saved location (e.g., on logout).
+  /// Clear saved location (e.g., explicit reset — not used on normal logout).
   Future<void> clearLocation() async {
     await _storage.delete(_locationKey);
     state = const LocationSelectionState();
@@ -98,6 +134,7 @@ class LocationNotifier extends StateNotifier<LocationSelectionState> {
 final locationNotifierProvider =
     StateNotifierProvider<LocationNotifier, LocationSelectionState>((ref) {
   return LocationNotifier(
+    ref,
     ref.watch(discoveryServiceProvider),
     ref.watch(storageServiceProvider),
   );

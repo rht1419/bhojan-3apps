@@ -7,7 +7,8 @@ import '../services/discovery_service.dart';
 
 enum VendorFilter { all, openNow, veg, nonVeg, topRated }
 
-final activeFilterProvider = StateProvider<VendorFilter>((ref) => VendorFilter.all);
+final activeFilterProvider =
+    StateProvider<VendorFilter>((ref) => VendorFilter.all);
 
 // ── Vendor List Provider ────────────────────────────────────────────
 

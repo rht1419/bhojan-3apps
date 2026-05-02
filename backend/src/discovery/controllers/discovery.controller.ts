@@ -114,7 +114,7 @@ export class DiscoveryController {
     return this.discovery.trackPromotionClick(promotionId, user.sub);
   }
 
-  // EP-95
+  // EP-95b
   @Get('default-tenant')
   @Roles(Role.GUEST, Role.USER)
   getDefaultTenant(@CurrentUser() user: JwtPayload) {

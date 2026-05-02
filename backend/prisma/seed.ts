@@ -789,7 +789,7 @@ async function main() {
       cuisine: 'Chinese',
       description: 'Indo-Chinese fusion — noodles, fried rice, and chilli dishes.',
       banner_url: 'https://placehold.co/800x300/E74C3C/white?text=Spice+Route',
-      accepts_orders: false,
+      accepts_orders: true,
       is_verified: true,
     },
     create: {
@@ -807,7 +807,7 @@ async function main() {
       cuisine: 'Chinese',
       description: 'Indo-Chinese fusion — noodles, fried rice, and chilli dishes.',
       banner_url: 'https://placehold.co/800x300/E74C3C/white?text=Spice+Route',
-      accepts_orders: false,
+      accepts_orders: true,
       is_verified: true,
     },
   });
@@ -841,15 +841,27 @@ async function main() {
     create: { tenant_id: capgemini.id, name: 'Manyata B2 Cafeteria', city: 'Bengaluru', building: 'B2', floor: 'Ground Floor', display_order: 2 },
   });
 
-  await prisma.tenantSite.upsert({
+  const novanestHSR = await prisma.tenantSite.upsert({
     where: { tenant_id_name: { tenant_id: novanest.id, name: 'HSR Main Cafeteria' } },
     update: { city: 'Bengaluru', building: 'Main Block', floor: 'Ground Floor', display_order: 1 },
     create: { tenant_id: novanest.id, name: 'HSR Main Cafeteria', city: 'Bengaluru', building: 'Main Block', floor: 'Ground Floor', display_order: 1 },
   });
 
+  const wiproMain = await prisma.tenantSite.upsert({
+    where: { tenant_id_name: { tenant_id: wipro.id, name: 'Whitefield Main Cafeteria' } },
+    update: { city: 'Bengaluru', building: 'Tower A', floor: 'Ground Floor', display_order: 1 },
+    create: { tenant_id: wipro.id, name: 'Whitefield Main Cafeteria', city: 'Bengaluru', building: 'Tower A', floor: 'Ground Floor', display_order: 1 },
+  });
+
+  const zenmatrixFoodCourt = await prisma.tenantSite.upsert({
+    where: { tenant_id_name: { tenant_id: zenmatrix.id, name: 'Orbit Tech Park — Food Court' } },
+    update: { city: 'Bengaluru', building: 'Block O', floor: 'Ground Floor', display_order: 1 },
+    create: { tenant_id: zenmatrix.id, name: 'Orbit Tech Park — Food Court', city: 'Bengaluru', building: 'Block O', floor: 'Ground Floor', display_order: 1 },
+  });
+
   // ── VendorSchedules (times in UTC = IST − 5:30) ──────────────────
   // 09:00 IST = 03:30 UTC | 16:00 IST = 10:30 UTC | Sunday = closed
-  for (const vp of [vpInfosys, vpGreenBites, vpWipro]) {
+  for (const vp of [vpInfosys, vpGreenBites, vpWipro, vpSpiceRoute]) {
     for (let day = 0; day <= 6; day++) {
       await prisma.vendorSchedule.upsert({
         where: { vendor_id_day_of_week: { vendor_id: vp.id, day_of_week: day } },
@@ -860,20 +872,62 @@ async function main() {
   }
 
   // ── TenantVendorMappings ─────────────────────────────────────────
-  const mappings = [
-    { tenant_id: infosys.id,   site_id: infosysEC_A.id, vendor_id: vpInfosys.id,    is_featured: true,  display_order: 1 },
-    { tenant_id: infosys.id,   site_id: infosysEC_A.id, vendor_id: vpGreenBites.id, is_featured: false, display_order: 2 },
-    { tenant_id: infosys.id,   site_id: infosysEC_B.id, vendor_id: vpInfosys.id,    is_featured: false, display_order: 1 },
-    { tenant_id: capgemini.id, site_id: capgeminiB1.id, vendor_id: vpSpiceRoute.id, is_featured: false, display_order: 1 },
-    { tenant_id: capgemini.id, site_id: capgeminiB2.id, vendor_id: vpGreenBites.id, is_featured: true,  display_order: 1 },
+  // VendorProfiles are global; each tenant site gets a realistic subset so demo data
+  // does not show the same stall (e.g. Spice Route) at every company unless mapped.
+  const allVendorIds = [vpInfosys.id, vpWipro.id, vpGreenBites.id, vpSpiceRoute.id];
+
+  const vendorIdsForTenant = (label: string): string[] => {
+    switch (label) {
+      case 'infosys':
+        return [vpInfosys.id, vpWipro.id, vpGreenBites.id];
+      case 'wipro':
+        return [vpWipro.id, vpInfosys.id, vpGreenBites.id];
+      case 'capgemini':
+        return [...allVendorIds];
+      case 'novanest':
+        return [vpInfosys.id, vpWipro.id, vpGreenBites.id];
+      case 'zenmatrix':
+        return [vpWipro.id, vpGreenBites.id, vpSpiceRoute.id];
+      default:
+        return allVendorIds;
+    }
+  };
+
+  const tenantSitePairs: { tenant_id: string; site_id: string; tenantLabel: string }[] = [
+    { tenant_id: infosys.id, site_id: infosysEC_A.id, tenantLabel: 'infosys' },
+    { tenant_id: infosys.id, site_id: infosysEC_B.id, tenantLabel: 'infosys' },
+    { tenant_id: wipro.id, site_id: wiproMain.id, tenantLabel: 'wipro' },
+    { tenant_id: capgemini.id, site_id: capgeminiB1.id, tenantLabel: 'capgemini' },
+    { tenant_id: capgemini.id, site_id: capgeminiB2.id, tenantLabel: 'capgemini' },
+    { tenant_id: novanest.id, site_id: novanestHSR.id, tenantLabel: 'novanest' },
+    { tenant_id: zenmatrix.id, site_id: zenmatrixFoodCourt.id, tenantLabel: 'zenmatrix' },
   ];
-  for (const m of mappings) {
-    await prisma.tenantVendorMapping.upsert({
-      where: { tenant_id_site_id_vendor_id: { tenant_id: m.tenant_id, site_id: m.site_id, vendor_id: m.vendor_id } },
-      update: { is_featured: m.is_featured, is_visible: true, display_order: m.display_order },
-      create: { ...m, is_visible: true, created_by_admin: superAdmin!.id },
-    });
-  }
+
+  await prisma.$transaction(
+    tenantSitePairs.flatMap(({ tenant_id, site_id, tenantLabel }) =>
+      vendorIdsForTenant(tenantLabel).map((vendor_id, idx) =>
+        prisma.tenantVendorMapping.upsert({
+          where: {
+            tenant_id_site_id_vendor_id: { tenant_id, site_id, vendor_id },
+          },
+          update: {
+            is_featured: idx === 0,
+            is_visible: true,
+            display_order: idx + 1,
+          },
+          create: {
+            tenant_id,
+            site_id,
+            vendor_id,
+            is_featured: idx === 0,
+            is_visible: true,
+            display_order: idx + 1,
+            created_by_admin: superAdmin!.id,
+          },
+        }),
+      ),
+    ),
+  );
 
   // ── MenuCategories ───────────────────────────────────────────────
   const catMain = await prisma.menuCategory.upsert({
@@ -895,6 +949,16 @@ async function main() {
   const catWraps = await prisma.menuCategory.upsert({
     where: { vendor_id_name: { vendor_id: vpGreenBites.id, name: 'Wraps & Rolls' } },
     update: { display_order: 2 }, create: { vendor_id: vpGreenBites.id, name: 'Wraps & Rolls', display_order: 2 },
+  });
+  const catWiproTiffin = await prisma.menuCategory.upsert({
+    where: { vendor_id_name: { vendor_id: vpWipro.id, name: 'South Indian Tiffin' } },
+    update: { display_order: 1 },
+    create: { vendor_id: vpWipro.id, name: 'South Indian Tiffin', display_order: 1 },
+  });
+  const catSpiceWok = await prisma.menuCategory.upsert({
+    where: { vendor_id_name: { vendor_id: vpSpiceRoute.id, name: 'Wok & Rice' } },
+    update: { display_order: 1 },
+    create: { vendor_id: vpSpiceRoute.id, name: 'Wok & Rice', display_order: 1 },
   });
 
   // ── MenuItems ────────────────────────────────────────────────────
@@ -952,6 +1016,26 @@ async function main() {
     where: { id: 'seed-item-egg-roll' },
     update: { name: 'Egg Bhurji Roll', base_price: new Prisma.Decimal('55.00'), food_type: FoodType.NON_VEG, description: 'Spiced scrambled eggs with onion, capsicum in a soft paratha roll', attributes: { calories_kcal: 350, protein_g: 18, is_healthy: false, spice_level: 2 }, is_available: true, display_order: 2 },
     create: { id: 'seed-item-egg-roll', vendor_id: vpGreenBites.id, category_id: catWraps.id, name: 'Egg Bhurji Roll', base_price: new Prisma.Decimal('55.00'), food_type: FoodType.NON_VEG, description: 'Spiced scrambled eggs with onion, capsicum in a soft paratha roll', attributes: { calories_kcal: 350, protein_g: 18, is_healthy: false, spice_level: 2 }, display_order: 2 },
+  });
+  await prisma.menuItem.upsert({
+    where: { id: 'seed-item-wipro-idli' },
+    update: { name: 'Idli Sambar (3 pcs)', base_price: new Prisma.Decimal('45.00'), food_type: FoodType.VEG, description: 'Soft idlis with piping hot sambar and coconut chutney', attributes: { calories_kcal: 280, protein_g: 9, is_healthy: true, spice_level: 1 }, is_available: true, display_order: 1 },
+    create: { id: 'seed-item-wipro-idli', vendor_id: vpWipro.id, category_id: catWiproTiffin.id, name: 'Idli Sambar (3 pcs)', base_price: new Prisma.Decimal('45.00'), food_type: FoodType.VEG, description: 'Soft idlis with piping hot sambar and coconut chutney', attributes: { calories_kcal: 280, protein_g: 9, is_healthy: true, spice_level: 1 }, display_order: 1 },
+  });
+  await prisma.menuItem.upsert({
+    where: { id: 'seed-item-wipro-dosa' },
+    update: { name: 'Masala Dosa', base_price: new Prisma.Decimal('65.00'), food_type: FoodType.VEG, description: 'Crisp dosa with spiced potato filling', attributes: { calories_kcal: 420, protein_g: 10, is_healthy: false, spice_level: 2 }, is_available: true, display_order: 2 },
+    create: { id: 'seed-item-wipro-dosa', vendor_id: vpWipro.id, category_id: catWiproTiffin.id, name: 'Masala Dosa', base_price: new Prisma.Decimal('65.00'), food_type: FoodType.VEG, description: 'Crisp dosa with spiced potato filling', attributes: { calories_kcal: 420, protein_g: 10, is_healthy: false, spice_level: 2 }, display_order: 2 },
+  });
+  await prisma.menuItem.upsert({
+    where: { id: 'seed-item-spice-padthai' },
+    update: { name: 'Vegetable Pad Thai', base_price: new Prisma.Decimal('120.00'), food_type: FoodType.VEG, description: 'Stir-fried rice noodles with tamarind, peanuts and lime', attributes: { calories_kcal: 510, protein_g: 12, is_healthy: false, spice_level: 2 }, is_available: true, display_order: 1 },
+    create: { id: 'seed-item-spice-padthai', vendor_id: vpSpiceRoute.id, category_id: catSpiceWok.id, name: 'Vegetable Pad Thai', base_price: new Prisma.Decimal('120.00'), food_type: FoodType.VEG, description: 'Stir-fried rice noodles with tamarind, peanuts and lime', attributes: { calories_kcal: 510, protein_g: 12, is_healthy: false, spice_level: 2 }, display_order: 1 },
+  });
+  await prisma.menuItem.upsert({
+    where: { id: 'seed-item-spice-friedrice' },
+    update: { name: 'Chicken Fried Rice', base_price: new Prisma.Decimal('135.00'), food_type: FoodType.NON_VEG, description: 'Wok-tossed rice with tender chicken and spring onion', attributes: { calories_kcal: 560, protein_g: 28, is_healthy: false, spice_level: 2 }, is_available: true, display_order: 2 },
+    create: { id: 'seed-item-spice-friedrice', vendor_id: vpSpiceRoute.id, category_id: catSpiceWok.id, name: 'Chicken Fried Rice', base_price: new Prisma.Decimal('135.00'), food_type: FoodType.NON_VEG, description: 'Wok-tossed rice with tender chicken and spring onion', attributes: { calories_kcal: 560, protein_g: 28, is_healthy: false, spice_level: 2 }, display_order: 2 },
   });
 
   // ── ItemVariants ─────────────────────────────────────────────────

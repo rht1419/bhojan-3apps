@@ -36,8 +36,18 @@ class _AnalyticsState extends ConsumerState<AdminDiscoveryAnalyticsScreen> with 
     try {
       final now = DateTime.now();
       final from = now.subtract(Duration(days: int.parse(_range)));
-      _data = await _svc.getAnalytics(widget.tenantId, from: from.toIso8601String(), to: now.toIso8601String());
-    } catch (_) {}
+      _data = await _svc.getAnalytics(
+        widget.tenantId,
+        from: from.toUtc().toIso8601String(),
+        to: now.toUtc().toIso8601String(),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+        );
+      }
+    }
     if (mounted) setState(() => _loading = false);
   }
 
@@ -54,7 +64,26 @@ class _AnalyticsState extends ConsumerState<AdminDiscoveryAnalyticsScreen> with 
         _rangeChip('90', '90 days'),
         const Spacer(),
         IconButton(icon: const Icon(Icons.file_download, color: AppColors.primary), onPressed: () async {
-          try { await _svc.exportAnalytics(widget.tenantId); if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Export started'), backgroundColor: AppColors.success)); } catch (_) {}
+          try {
+            final now = DateTime.now();
+            final from = now.subtract(Duration(days: int.parse(_range)));
+            await _svc.exportAnalytics(
+              widget.tenantId,
+              from: from.toUtc().toIso8601String(),
+              to: now.toUtc().toIso8601String(),
+            );
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Export completed'), backgroundColor: AppColors.success),
+              );
+            }
+          } catch (e) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+              );
+            }
+          }
         }, tooltip: 'Export CSV'),
       ]),
       const SizedBox(height: 20),

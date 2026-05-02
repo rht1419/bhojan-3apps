@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../models/vendor_card_model.dart';
+import 'discovery_remote_image.dart';
 
 class VendorCard extends StatelessWidget {
   final VendorCardModel vendor;
@@ -87,15 +88,19 @@ class VendorCard extends StatelessWidget {
                         children: [
                           // Food type badges
                           if (vendor.isFeatured) ...[
-                            _buildBadge('PREMIUM', AppColors.primary, Icons.star_rounded),
+                            _buildBadge('PREMIUM', AppColors.primary,
+                                Icons.star_rounded),
                             const SizedBox(width: 8),
                           ] else ...[
-                            _buildBadge('VEG', const Color(0xFF388E3C), Icons.circle, iconSize: 8),
+                            _buildBadge(
+                                'VEG', const Color(0xFF388E3C), Icons.circle,
+                                iconSize: 8),
                             const SizedBox(width: 8),
                           ],
                           // Wait time
                           if (vendor.estimatedWaitMins != null) ...[
-                            Icon(Icons.schedule_rounded, size: 14, color: Colors.grey.shade500),
+                            Icon(Icons.schedule_rounded,
+                                size: 14, color: Colors.grey.shade500),
                             const SizedBox(width: 3),
                             Text(
                               '${vendor.estimatedWaitMins} MIN',
@@ -141,10 +146,10 @@ class VendorCard extends StatelessWidget {
             height: 160,
             width: double.infinity,
             child: vendor.bannerUrl != null
-                ? Image.asset(
-                    vendor.bannerUrl!,
+                ? discoveryRemoteOrAssetImage(
+                    vendor.bannerUrl,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => _fallbackBanner(),
+                    error: (_, __, ___) => _fallbackBanner(),
                   )
                 : _fallbackBanner(),
           ),
@@ -173,7 +178,9 @@ class VendorCard extends StatelessWidget {
           ),
         ),
         // Subsidy badge
-        if (showSubsidy && vendor.subsidyBadge != null && vendor.subsidyBadge!.applicable)
+        if (showSubsidy &&
+            vendor.subsidyBadge != null &&
+            vendor.subsidyBadge!.applicable)
           Positioned(
             bottom: 12,
             right: 12,
@@ -214,7 +221,9 @@ class VendorCard extends StatelessWidget {
               child: Icon(
                 vendor.isFavourited ? Icons.favorite : Icons.favorite_border,
                 size: 18,
-                color: vendor.isFavourited ? Colors.red.shade400 : Colors.grey.shade600,
+                color: vendor.isFavourited
+                    ? Colors.red.shade400
+                    : Colors.grey.shade600,
               ),
             ),
           ),
@@ -230,7 +239,8 @@ class VendorCard extends StatelessWidget {
                 color: Colors.amber.shade600,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.star_rounded, size: 14, color: Colors.white),
+              child:
+                  const Icon(Icons.star_rounded, size: 14, color: Colors.white),
             ),
           ),
       ],
@@ -280,7 +290,8 @@ class VendorCard extends StatelessWidget {
 
   // ── Badge ─────────────────────────────────────────────────────────
 
-  Widget _buildBadge(String text, Color color, IconData icon, {double iconSize = 12}) {
+  Widget _buildBadge(String text, Color color, IconData icon,
+      {double iconSize = 12}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(

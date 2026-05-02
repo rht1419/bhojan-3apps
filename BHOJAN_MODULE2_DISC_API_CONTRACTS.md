@@ -1,5 +1,7 @@
 # BHOJAN – MODULE 2 · DISC (Discovery) · API Contracts
 
+> **Authoritative spec:** This document is the **single source of truth** for Module 2 discovery-related REST APIs. Implementations, Flutter constants, and `END_POINT_FOR_EACH.md` should match it; see the [Changelog](#changelog) for the active version.
+>
 > **Endpoint numbering continues from Module 1** (EP-01 … EP-49).
 > All Module 2 endpoints start at **EP-50**.
 >

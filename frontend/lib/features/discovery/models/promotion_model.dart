@@ -19,12 +19,12 @@ class PromotionModel {
 
   factory PromotionModel.fromJson(Map<String, dynamic> json) {
     return PromotionModel(
-      id:         json['id'] as String,
-      title:      json['title'] as String,
-      imageUrl:   json['image_url'] as String,
-      ctaText:    json['cta_text'] as String?,
+      id: json['id'] as String,
+      title: json['title'] as String,
+      imageUrl: json['image_url'] as String,
+      ctaText: json['cta_text'] as String?,
       targetType: json['target_type'] as String?,
-      targetId:   json['target_id'] as String?,
+      targetId: json['target_id'] as String?,
     );
   }
 

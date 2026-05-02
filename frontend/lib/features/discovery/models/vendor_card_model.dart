@@ -31,18 +31,21 @@ class VendorCardModel {
 
   factory VendorCardModel.fromJson(Map<String, dynamic> json) {
     return VendorCardModel(
-      vendorProfileId: json['vendor_profile_id'] as String,
-      businessName:    json['business_name'] as String,
-      cuisine:         json['cuisine'] as String?,
-      logoUrl:         json['logo_url'] as String?,
-      bannerUrl:       json['banner_url'] as String?,
-      avgRating:       (json['avg_rating'] as num?)?.toDouble() ?? 0.0,
-      ratingCount:     json['rating_count'] as int? ?? 0,
-      isOpen:          json['is_open'] as bool? ?? true,
+      vendorProfileId: json['vendor_profile_id'] as String? ??
+          json['vendor_id'] as String? ??
+          json['id'] as String? ??
+          '',
+      businessName: json['business_name'] as String,
+      cuisine: json['cuisine'] as String?,
+      logoUrl: json['logo_url'] as String?,
+      bannerUrl: json['banner_url'] as String?,
+      avgRating: (json['avg_rating'] as num?)?.toDouble() ?? 0.0,
+      ratingCount: json['rating_count'] as int? ?? 0,
+      isOpen: json['is_open'] as bool? ?? true,
       estimatedWaitMins: json['estimated_wait_mins'] as int?,
-      isFeatured:      json['is_featured'] as bool? ?? false,
-      isFavourited:    json['is_favourited'] as bool? ?? false,
-      subsidyBadge:    json['subsidy_badge'] != null
+      isFeatured: json['is_featured'] as bool? ?? false,
+      isFavourited: json['is_favourited'] as bool? ?? false,
+      subsidyBadge: json['subsidy_badge'] != null
           ? SubsidyBadge.fromJson(json['subsidy_badge'] as Map<String, dynamic>)
           : null,
     );
@@ -78,10 +81,13 @@ class SubsidyBadge {
   });
 
   factory SubsidyBadge.fromJson(Map<String, dynamic> json) {
+    final perMeal = (json['subsidy_per_meal'] as num?)?.toDouble() ??
+        (json['amount'] as num?)?.toDouble() ??
+        0.0;
     return SubsidyBadge(
-      applicable:     json['applicable'] as bool? ?? false,
-      subsidyPerMeal: (json['subsidy_per_meal'] as num?)?.toDouble() ?? 0.0,
-      label:          json['label'] as String? ?? '',
+      applicable: json['applicable'] as bool? ?? false,
+      subsidyPerMeal: perMeal,
+      label: json['label'] as String? ?? '',
     );
   }
 

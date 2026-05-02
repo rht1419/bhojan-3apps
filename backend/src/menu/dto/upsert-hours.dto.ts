@@ -12,7 +12,7 @@ import {
 } from 'class-validator';
 
 export class ScheduleDayDto {
-  // 0=Sunday … 6=Saturday
+  // Must match Prisma VendorSchedule: 0 = Monday … 6 = Sunday
   @IsInt()
   @Min(0)
   @Max(6)

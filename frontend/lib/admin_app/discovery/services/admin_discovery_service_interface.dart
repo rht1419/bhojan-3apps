@@ -9,6 +9,7 @@ abstract class AdminDiscoveryServiceInterface {
 
   // A-14: Tenant-Vendor Assignment
   Future<List<TenantVendorMapping>> getAssignments(String tenantId);
+  Future<List<Map<String, dynamic>>> getUnassignedVendors(String tenantId);
   Future<void> assignVendor(Map<String, dynamic> data);
   Future<void> updateAssignment(String id, Map<String, dynamic> data);
   Future<void> removeAssignment(String id);

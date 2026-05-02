@@ -3,10 +3,12 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../features/discovery/models/vendor_menu_model.dart';
 import '../../../features/discovery/models/mock_discovery_data.dart';
+import '../../menu/providers/vendor_menu_provider.dart';
 
 class VendorMenuManagementScreen extends ConsumerStatefulWidget {
   const VendorMenuManagementScreen({super.key});
@@ -34,35 +36,126 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
     super.dispose();
   }
 
+  List<MenuCategoryModel> _categoriesFromApi(
+    List<Map<String, dynamic>> cats,
+    List<Map<String, dynamic>> items,
+  ) {
+    final sorted = [...cats]
+      ..sort((a, b) => ((a['display_order'] as num?) ?? 0)
+          .compareTo((b['display_order'] as num?) ?? 0));
+    final byCatId = <String, List<MenuItemModel>>{};
+    for (final c in sorted) {
+      byCatId[c['id']?.toString() ?? ''] = [];
+    }
+    for (final raw in items) {
+      final m = Map<String, dynamic>.from(raw);
+      final nested = m['category'];
+      var catId = m['category_id']?.toString() ?? '';
+      if (catId.isEmpty && nested is Map) {
+        catId = nested['id']?.toString() ?? '';
+      }
+      m.remove('category');
+      final item = MenuItemModel.fromJson(m);
+      byCatId.putIfAbsent(catId, () => []);
+      byCatId[catId]!.add(item);
+    }
+    return sorted
+        .map((c) {
+          final id = c['id']?.toString() ?? '';
+          return MenuCategoryModel(
+            id: id,
+            name: c['name']?.toString() ?? 'Category',
+            displayOrder: (c['display_order'] as num?)?.toInt() ?? 0,
+            items: byCatId[id] ?? [],
+          );
+        })
+        .toList();
+  }
+
   Future<void> _loadMenu() async {
     setState(() => _isLoading = true);
-    await Future.delayed(const Duration(milliseconds: 500));
-    // Use mock data (EP-61 + EP-62)
-    final menu = MockDiscoveryData.getMenuForVendor('v-001');
-    if (mounted) {
+    try {
+      if (AppConfig.useMockServices) {
+        await Future.delayed(const Duration(milliseconds: 300));
+        final menu = MockDiscoveryData.getMenuForVendor('v-001');
+        if (!mounted) return;
+        setState(() {
+          _categories = menu.categories;
+          for (var cat in _categories) {
+            _expandedCategories[cat.id] = true;
+          }
+          _isLoading = false;
+        });
+        return;
+      }
+      final api = ref.read(vendorMenuApiProvider);
+      final cats = await api.getCategories();
+      final its = await api.getItems();
+      if (!mounted) return;
       setState(() {
-        _categories = menu.categories;
+        _categories = _categoriesFromApi(cats, its);
         for (var cat in _categories) {
-          _expandedCategories[cat.id] = true;
+          _expandedCategories.putIfAbsent(cat.id, () => true);
         }
         _isLoading = false;
       });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not load menu: $e', style: GoogleFonts.manrope()),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
     }
   }
 
-  void _toggleItemAvailability(String itemId, bool newValue) {
-    // Optimistic update (EP-66)
+  Future<void> _toggleItemAvailability(String itemId, bool newValue) async {
+    if (AppConfig.useMockServices) {
+      setState(() {
+        for (var cat in _categories) {
+          for (var item in cat.items) {
+            if (item.id == itemId) {
+              item.isAvailable = newValue;
+              return;
+            }
+          }
+        }
+      });
+      return;
+    }
     setState(() {
       for (var cat in _categories) {
         for (var item in cat.items) {
           if (item.id == itemId) {
             item.isAvailable = newValue;
-            return;
+            break;
           }
         }
       }
     });
-    // TODO: API call → vendorMenuService.toggleAvailability(itemId, newValue)
+    try {
+      await ref.read(vendorMenuApiProvider).toggleAvailability(itemId, newValue);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        for (var cat in _categories) {
+          for (var item in cat.items) {
+            if (item.id == itemId) {
+              item.isAvailable = !newValue;
+              return;
+            }
+          }
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not update availability: $e', style: GoogleFonts.manrope()),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
   }
 
   void _deleteItem(MenuItemModel item) {
@@ -92,14 +185,29 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
             ))),
             const SizedBox(width: 12),
             Expanded(child: SizedBox(height: 48, child: ElevatedButton(
-              onPressed: () {
+              onPressed: () async {
                 Navigator.of(sheetCtx).pop();
-                setState(() {
-                  for (var cat in _categories) {
-                    cat.items.removeWhere((i) => i.id == item.id);
-                  }
-                });
-                // TODO: API call EP-65 DELETE
+                if (AppConfig.useMockServices) {
+                  setState(() {
+                    for (var cat in _categories) {
+                      cat.items.removeWhere((i) => i.id == item.id);
+                    }
+                  });
+                  return;
+                }
+                try {
+                  await ref.read(vendorMenuApiProvider).deleteItem(item.id);
+                  if (!mounted) return;
+                  await _loadMenu();
+                } catch (e) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Could not delete: $e', style: GoogleFonts.manrope()),
+                      backgroundColor: Colors.red.shade700,
+                    ),
+                  );
+                }
               },
               style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade600, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), elevation: 0),
               child: Text('Delete', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white)),
@@ -130,12 +238,14 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
         actions: [
           TextButton(onPressed: () => Navigator.of(dialogCtx).pop(), child: Text('Cancel', style: GoogleFonts.manrope(color: Colors.grey.shade600))),
           ElevatedButton(
-            onPressed: () {
-              if (controller.text.trim().isNotEmpty) {
+            onPressed: () async {
+              final name = controller.text.trim();
+              if (name.isEmpty) return;
+              if (AppConfig.useMockServices) {
                 setState(() {
                   final newCat = MenuCategoryModel(
                     id: 'cat-${DateTime.now().millisecondsSinceEpoch}',
-                    name: controller.text.trim(),
+                    name: name,
                     displayOrder: _categories.length + 1,
                     items: [],
                   );
@@ -143,6 +253,24 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
                   _expandedCategories[newCat.id] = true;
                 });
                 Navigator.of(dialogCtx).pop();
+                return;
+              }
+              Navigator.of(dialogCtx).pop();
+              try {
+                await ref.read(vendorMenuApiProvider).createCategory(
+                      name,
+                      displayOrder: _categories.length,
+                    );
+                if (!mounted) return;
+                await _loadMenu();
+              } catch (e) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Could not add category: $e', style: GoogleFonts.manrope()),
+                    backgroundColor: Colors.red.shade700,
+                  ),
+                );
               }
             },
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)), elevation: 0),

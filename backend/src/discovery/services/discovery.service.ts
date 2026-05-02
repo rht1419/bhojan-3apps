@@ -118,7 +118,7 @@ export class DiscoveryService {
       return { data: [], total: 0, page: filters.page ?? 1 };
     }
 
-    const cacheKey = `site_vendors:${siteId}`;
+    const cacheKey = `site_vendors:${tenantId}:${siteId}`;
     const cached = await this.redis.get(cacheKey);
     if (
       cached &&
@@ -419,16 +419,20 @@ export class DiscoveryService {
       take: 100,
     });
 
-    const vendors = vendorMappings
+    const vendorMatchRows = vendorMappings
       .map((m) => m.vendor)
-      .filter((v) => v.business_name.toLowerCase().includes(q.toLowerCase()))
-      .map((v) => ({
-        id: v.id,
-        business_name: v.business_name,
-        cuisine: v.cuisine,
-        avg_rating: this.dec(v.avg_rating),
-        is_open: v.is_open,
-      }));
+      .filter((v) => v.business_name.toLowerCase().includes(q.toLowerCase()));
+    const vendorsById = new Map<string, (typeof vendorMatchRows)[number]>();
+    for (const v of vendorMatchRows) {
+      if (!vendorsById.has(v.id)) vendorsById.set(v.id, v);
+    }
+    const vendors = Array.from(vendorsById.values()).map((v) => ({
+      id: v.id,
+      business_name: v.business_name,
+      cuisine: v.cuisine,
+      avg_rating: this.dec(v.avg_rating),
+      is_open: v.is_open,
+    }));
 
     const items = await this.prisma.menuItem.findMany({
       where: {

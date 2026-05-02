@@ -75,7 +75,7 @@ class AuthInterceptor extends Interceptor {
       // Refresh token invalid / reused → force logout
       if (errorCode == ErrorCodes.refreshTokenInvalid ||
           errorCode == ErrorCodes.refreshTokenReused) {
-        await _storageService.clearAll();
+        await _storageService.clearAuthSession();
         // Navigation to login is driven reactively by AuthNotifier state.
       }
     }
@@ -85,7 +85,7 @@ class AuthInterceptor extends Interceptor {
       if (errorCode == ErrorCodes.accountSuspended ||
           errorCode == ErrorCodes.accountDeleted ||
           errorCode == ErrorCodes.accountDeactivated) {
-        await _storageService.clearAll();
+        await _storageService.clearAuthSession();
         // AuthNotifier state change will trigger navigation to login.
       }
     }

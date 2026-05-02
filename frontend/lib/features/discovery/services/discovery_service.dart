@@ -7,12 +7,20 @@ import '../models/vendor_card_model.dart';
 import '../models/vendor_menu_model.dart';
 import '../models/promotion_model.dart';
 import '../models/search_result_model.dart';
+import '../models/user_rating_model.dart';
 import '../models/mock_discovery_data.dart';
+
+/// `true` = mock discovery (default). Set `--dart-define=USE_MOCK=false` for real API.
+const bool kUseMockDiscovery =
+    bool.fromEnvironment('USE_MOCK', defaultValue: true);
 
 /// Abstract interface for discovery-related API calls.
 abstract class DiscoveryServiceInterface {
   /// EP-96: GET /tenants/:tenantId/sites
   Future<List<TenantSiteModel>> getSites({required String tenantId});
+
+  /// EP-95b: GET /discovery/default-tenant
+  Future<String?> getDefaultTenantId();
 
   /// EP-97: GET /tenants/:id/sites/:siteId/vendors
   Future<List<VendorCardModel>> getVendors({
@@ -23,9 +31,9 @@ abstract class DiscoveryServiceInterface {
     String? sortBy,
   });
 
-  /// EP-53: GET /discovery/menu
+  /// EP-51: GET /discovery/menu?vendor_profile_id=&tenant_id=
   Future<VendorMenuModel> getVendorMenu({
-    required String vendorId,
+    required String vendorProfileId,
     required String tenantId,
   });
 
@@ -38,26 +46,54 @@ abstract class DiscoveryServiceInterface {
   /// EP-56: POST /discovery/promotions/:id/click
   Future<void> trackPromotionClick({required String promotionId});
 
-  /// EP-58: POST /discovery/favourites/vendors
-  Future<void> addFavourite({required String vendorId});
+  /// EP-59: POST /discovery/favourites/vendors — body uses `vendor_id` (vendor profile UUID).
+  Future<void> addFavourite({required String vendorProfileId});
 
-  /// EP-60: DELETE /discovery/favourites/vendors/:id
-  Future<void> removeFavourite({required String vendorId});
+  /// EP-60: DELETE /discovery/favourites/vendors/:vendor_id
+  Future<void> removeFavourite({required String vendorProfileId});
 
-  /// EP-59: GET /discovery/favourites/vendors
+  /// EP-58: GET /discovery/favourites/vendors
   Future<List<VendorCardModel>> getFavourites();
 
-  /// EP-54: GET /discovery/search
+  /// EP-52: GET /discovery/search
   Future<SearchResults> search({
     required String query,
     required String tenantId,
     required String siteId,
     String? foodType,
+    bool? isOpenOnly,
     String? sortBy,
   });
 
   /// EP-98: PATCH /auth/profile/default-location
-  Future<void> setDefaultLocation({required String siteId});
+  Future<void> setDefaultLocation({
+    required String tenantId,
+    required String siteId,
+    String? vendorProfileId,
+  });
+
+  /// EP-57: GET /discovery/recent-vendors (USER role only; returns empty for guests/errors).
+  Future<List<VendorCardModel>> getRecentVendors({
+    required String tenantId,
+    int limit = 8,
+  });
+
+  /// EP-68: POST /orders/:order_id/ratings
+  Future<void> submitOrderRating({
+    required String orderId,
+    required int rating,
+    String? review,
+  });
+
+  /// EP-69: PUT /orders/:order_id/ratings
+  Future<void> updateOrderRating({
+    required String orderId,
+    required int rating,
+    String? review,
+  });
+
+  /// EP-70: GET /orders/ratings/me
+  Future<List<UserRatingModel>> getMyRatings();
 }
 
 /// Mock implementation using static data.
@@ -67,6 +103,12 @@ class MockDiscoveryService implements DiscoveryServiceInterface {
     await Future.delayed(const Duration(milliseconds: 800));
     return MockDiscoveryData.sites.toList()
       ..sort((a, b) => a.displayOrder.compareTo(b.displayOrder));
+  }
+
+  @override
+  Future<String?> getDefaultTenantId() async {
+    await Future.delayed(const Duration(milliseconds: 50));
+    return null;
   }
 
   @override
@@ -90,11 +132,11 @@ class MockDiscoveryService implements DiscoveryServiceInterface {
 
   @override
   Future<VendorMenuModel> getVendorMenu({
-    required String vendorId,
+    required String vendorProfileId,
     required String tenantId,
   }) async {
     await Future.delayed(const Duration(milliseconds: 700));
-    return MockDiscoveryData.getMenuForVendor(vendorId);
+    return MockDiscoveryData.getMenuForVendor(vendorProfileId);
   }
 
   @override
@@ -112,25 +154,37 @@ class MockDiscoveryService implements DiscoveryServiceInterface {
   }
 
   @override
-  Future<void> addFavourite({required String vendorId}) async {
+  Future<void> addFavourite({required String vendorProfileId}) async {
     await Future.delayed(const Duration(milliseconds: 300));
   }
 
   @override
-  Future<void> removeFavourite({required String vendorId}) async {
+  Future<void> removeFavourite({required String vendorProfileId}) async {
     await Future.delayed(const Duration(milliseconds: 300));
   }
 
   @override
   Future<List<VendorCardModel>> getFavourites() async {
     await Future.delayed(const Duration(milliseconds: 600));
-    // Return first 2 vendors as mock favourites
     return MockDiscoveryData.vendors.take(2).toList();
   }
 
   @override
-  Future<void> setDefaultLocation({required String siteId}) async {
+  Future<void> setDefaultLocation({
+    required String tenantId,
+    required String siteId,
+    String? vendorProfileId,
+  }) async {
     await Future.delayed(const Duration(milliseconds: 500));
+  }
+
+  @override
+  Future<List<VendorCardModel>> getRecentVendors({
+    required String tenantId,
+    int limit = 8,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 400));
+    return MockDiscoveryData.vendors.take(limit).toList();
   }
 
   @override
@@ -139,26 +193,35 @@ class MockDiscoveryService implements DiscoveryServiceInterface {
     required String tenantId,
     required String siteId,
     String? foodType,
+    bool? isOpenOnly,
     String? sortBy,
   }) async {
     await Future.delayed(const Duration(milliseconds: 500));
     final q = query.toLowerCase();
     if (q.isEmpty) return SearchResults();
 
-    // Search vendors
-    final matchedVendors = MockDiscoveryData.vendors
-        .where((v) => v.businessName.toLowerCase().contains(q) || (v.cuisine?.toLowerCase().contains(q) ?? false))
+    var matchedVendors = MockDiscoveryData.vendors
+        .where((v) =>
+            v.businessName.toLowerCase().contains(q) ||
+            (v.cuisine?.toLowerCase().contains(q) ?? false))
         .toList();
+    if (isOpenOnly == true) {
+      matchedVendors = matchedVendors.where((v) => v.isOpen).toList();
+    }
 
-    // Search menu items across all vendors
     final matchedItems = <SearchItemResult>[];
     for (final vendor in MockDiscoveryData.vendors) {
       final menu = MockDiscoveryData.getMenuForVendor(vendor.vendorProfileId);
       for (final cat in menu.categories) {
         for (final item in cat.items) {
-          if (item.name.toLowerCase().contains(q) || (item.description?.toLowerCase().contains(q) ?? false)) {
+          if (item.name.toLowerCase().contains(q) ||
+              (item.description?.toLowerCase().contains(q) ?? false)) {
             if (foodType == null || item.foodType == foodType) {
-              matchedItems.add(SearchItemResult(item: item, vendorId: vendor.vendorProfileId, vendorName: vendor.businessName));
+              matchedItems.add(SearchItemResult(
+                item: item,
+                vendorId: vendor.vendorProfileId,
+                vendorName: vendor.businessName,
+              ));
             }
           }
         }
@@ -167,6 +230,35 @@ class MockDiscoveryService implements DiscoveryServiceInterface {
 
     return SearchResults(vendors: matchedVendors, items: matchedItems);
   }
+
+  @override
+  Future<void> submitOrderRating({
+    required String orderId,
+    required int rating,
+    String? review,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 350));
+  }
+
+  @override
+  Future<void> updateOrderRating({
+    required String orderId,
+    required int rating,
+    String? review,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 350));
+  }
+
+  @override
+  Future<List<UserRatingModel>> getMyRatings() async {
+    await Future.delayed(const Duration(milliseconds: 400));
+    return const [];
+  }
+}
+
+dynamic _unwrapData(dynamic body) {
+  if (body is Map && body['data'] != null) return body['data'];
+  return body;
 }
 
 /// Real implementation using Dio API client.
@@ -176,11 +268,36 @@ class RealDiscoveryService implements DiscoveryServiceInterface {
 
   @override
   Future<List<TenantSiteModel>> getSites({required String tenantId}) async {
-    final response = await _apiClient.dio.get(ApiEndpoints.tenantSites(tenantId));
-    final data = response.data['data'] as Map<String, dynamic>;
-    final sitesJson = data['sites'] as List<dynamic>;
-    return sitesJson.map((json) => TenantSiteModel.fromJson(json as Map<String, dynamic>)).toList()
+    final response =
+        await _apiClient.dio.get(ApiEndpoints.tenantSites(tenantId));
+    final data = _unwrapData(response.data);
+    List<dynamic> sitesJson;
+    if (data is List) {
+      sitesJson = data;
+    } else if (data is Map<String, dynamic> && data['data'] is List) {
+      sitesJson = data['data'] as List<dynamic>;
+    } else {
+      sitesJson = const [];
+    }
+    return sitesJson
+        .map((json) => TenantSiteModel.fromJson(
+              json as Map<String, dynamic>,
+              tenantIdFallback: tenantId,
+            ))
+        .toList()
       ..sort((a, b) => a.displayOrder.compareTo(b.displayOrder));
+  }
+
+  @override
+  Future<String?> getDefaultTenantId() async {
+    final response =
+        await _apiClient.dio.get(ApiEndpoints.discoveryDefaultTenant);
+    final data = _unwrapData(response.data);
+    if (data is Map<String, dynamic>) {
+      final id = data['default_tenant_id'];
+      if (id is String && id.isNotEmpty) return id;
+    }
+    return null;
   }
 
   @override
@@ -199,21 +316,48 @@ class RealDiscoveryService implements DiscoveryServiceInterface {
       ApiEndpoints.siteVendors(tenantId, siteId),
       queryParameters: queryParams,
     );
-    final data = response.data['data'] as Map<String, dynamic>;
-    final vendorsJson = data['vendors'] as List<dynamic>;
-    return vendorsJson.map((json) => VendorCardModel.fromJson(json as Map<String, dynamic>)).toList();
+    final data = _unwrapData(response.data);
+    Map<String, dynamic> inner;
+    if (data is Map<String, dynamic> && data['data'] is Map<String, dynamic>) {
+      inner = data['data'] as Map<String, dynamic>;
+    } else if (data is Map<String, dynamic>) {
+      inner = data;
+    } else {
+      return [];
+    }
+    final vendorsJson = inner['vendors'] as List<dynamic>? ?? [];
+    return vendorsJson
+        .map((json) => VendorCardModel.fromJson(json as Map<String, dynamic>))
+        .toList();
   }
 
   @override
   Future<VendorMenuModel> getVendorMenu({
-    required String vendorId,
+    required String vendorProfileId,
     required String tenantId,
   }) async {
     final response = await _apiClient.dio.get(
       ApiEndpoints.vendorMenu,
-      queryParameters: {'vendor_id': vendorId, 'tenant_id': tenantId},
+      queryParameters: {
+        'vendor_profile_id': vendorProfileId,
+        'tenant_id': tenantId,
+      },
     );
-    return VendorMenuModel.fromJson(response.data['data'] as Map<String, dynamic>);
+    final raw = _unwrapData(response.data);
+    if (raw is List) {
+      return VendorMenuModel.fromDiscoveryMenuList(
+        raw,
+        vendorProfileId,
+      );
+    }
+    if (raw is Map<String, dynamic>) {
+      return VendorMenuModel.fromJson(raw);
+    }
+    return VendorMenuModel(
+      vendorId: vendorProfileId,
+      businessName: 'Menu',
+      categories: const [],
+    );
   }
 
   @override
@@ -225,9 +369,11 @@ class RealDiscoveryService implements DiscoveryServiceInterface {
       ApiEndpoints.promotions,
       queryParameters: {'tenant_id': tenantId, 'site_id': siteId},
     );
-    final data = response.data['data'] as Map<String, dynamic>;
-    final promosJson = data['promotions'] as List<dynamic>;
-    return promosJson.map((json) => PromotionModel.fromJson(json as Map<String, dynamic>)).toList();
+    final data = _unwrapData(response.data);
+    final list = data is List ? data : <dynamic>[];
+    return list
+        .map((json) => PromotionModel.fromJson(json as Map<String, dynamic>))
+        .toList();
   }
 
   @override
@@ -236,26 +382,86 @@ class RealDiscoveryService implements DiscoveryServiceInterface {
   }
 
   @override
-  Future<void> addFavourite({required String vendorId}) async {
-    await _apiClient.dio.post(ApiEndpoints.favouriteVendors, data: {'vendor_id': vendorId});
+  Future<void> addFavourite({required String vendorProfileId}) async {
+    await _apiClient.dio.post(
+      ApiEndpoints.favouriteVendors,
+      data: {'vendor_id': vendorProfileId},
+    );
   }
 
   @override
-  Future<void> removeFavourite({required String vendorId}) async {
-    await _apiClient.dio.delete('${ApiEndpoints.favouriteVendors}/$vendorId');
+  Future<void> removeFavourite({required String vendorProfileId}) async {
+    await _apiClient.dio.delete(
+      '${ApiEndpoints.favouriteVendors}/$vendorProfileId',
+    );
   }
 
   @override
   Future<List<VendorCardModel>> getFavourites() async {
     final response = await _apiClient.dio.get(ApiEndpoints.favouriteVendors);
-    final data = response.data['data'] as Map<String, dynamic>;
-    final vendorsJson = data['vendors'] as List<dynamic>;
-    return vendorsJson.map((j) => VendorCardModel.fromJson(j as Map<String, dynamic>)).toList();
+    final data = _unwrapData(response.data);
+    final list = data is List ? data : <dynamic>[];
+    return list.map((row) {
+      final m = row as Map<String, dynamic>;
+      return VendorCardModel(
+        vendorProfileId: m['vendor_profile_id'] as String? ??
+            m['vendor_id'] as String? ??
+            '',
+        businessName: m['business_name'] as String? ?? '',
+        cuisine: m['cuisine'] as String?,
+        logoUrl: m['logo_url'] as String?,
+        bannerUrl: m['banner_url'] as String?,
+        avgRating: (m['avg_rating'] as num?)?.toDouble() ?? 0.0,
+        ratingCount: m['rating_count'] as int? ?? 0,
+        isOpen: m['is_open'] as bool? ?? true,
+        isFavourited: true,
+      );
+    }).toList();
   }
 
   @override
-  Future<void> setDefaultLocation({required String siteId}) async {
-    await _apiClient.dio.patch(ApiEndpoints.defaultLocation, data: {'site_id': siteId});
+  Future<void> setDefaultLocation({
+    required String tenantId,
+    required String siteId,
+    String? vendorProfileId,
+  }) async {
+    final body = <String, dynamic>{
+      'tenant_id': tenantId,
+      'site_id': siteId,
+    };
+    if (vendorProfileId != null && vendorProfileId.isNotEmpty) {
+      body['vendor_profile_id'] = vendorProfileId;
+    }
+    await _apiClient.dio.patch(ApiEndpoints.defaultLocation, data: body);
+  }
+
+  @override
+  Future<List<VendorCardModel>> getRecentVendors({
+    required String tenantId,
+    int limit = 8,
+  }) async {
+    try {
+      final response = await _apiClient.dio.get(
+        ApiEndpoints.discoveryRecentVendors,
+        queryParameters: {'tenant_id': tenantId, 'limit': limit},
+      );
+      final data = _unwrapData(response.data);
+      final list = data is List ? data : <dynamic>[];
+      return list.map((row) {
+        final m = row as Map<String, dynamic>;
+        return VendorCardModel(
+          vendorProfileId: m['vendor_profile_id'] as String? ?? '',
+          businessName: m['business_name'] as String? ?? '',
+          logoUrl: m['logo_url'] as String?,
+          bannerUrl: null,
+          avgRating: 0,
+          ratingCount: 0,
+          isOpen: m['is_open'] as bool? ?? true,
+        );
+      }).toList();
+    } catch (_) {
+      return [];
+    }
   }
 
   @override
@@ -264,27 +470,94 @@ class RealDiscoveryService implements DiscoveryServiceInterface {
     required String tenantId,
     required String siteId,
     String? foodType,
+    bool? isOpenOnly,
     String? sortBy,
   }) async {
-    final queryParams = <String, dynamic>{'q': query, 'tenant_id': tenantId, 'site_id': siteId};
-    if (foodType != null) queryParams['food_type'] = foodType;
+    final queryParams = <String, dynamic>{
+      'q': query,
+      'tenant_id': tenantId,
+      'site_id': siteId,
+    };
+    if (foodType == 'VEG') queryParams['veg_only'] = true;
+    if (isOpenOnly == true) queryParams['is_open'] = true;
     if (sortBy != null) queryParams['sort_by'] = sortBy;
-    final response = await _apiClient.dio.get(ApiEndpoints.discoverySearch, queryParameters: queryParams);
-    final data = response.data['data'] as Map<String, dynamic>;
+
+    final response = await _apiClient.dio.get(
+      ApiEndpoints.discoverySearch,
+      queryParameters: queryParams,
+    );
+    final data = _unwrapData(response.data);
+    if (data is! Map<String, dynamic>) {
+      return SearchResults();
+    }
     final vendorsJson = data['vendors'] as List<dynamic>? ?? [];
     final itemsJson = data['items'] as List<dynamic>? ?? [];
-    return SearchResults(
-      vendors: vendorsJson.map((j) => VendorCardModel.fromJson(j as Map<String, dynamic>)).toList(),
-      items: itemsJson.map((j) {
-        final item = MenuItemModel.fromJson(j['item'] as Map<String, dynamic>);
-        return SearchItemResult(item: item, vendorId: j['vendor_id'] as String, vendorName: j['vendor_name'] as String);
-      }).toList(),
-    );
+
+    var vendors = vendorsJson
+        .map((j) => VendorCardModel.fromJson(j as Map<String, dynamic>))
+        .toList();
+
+    final items = <SearchItemResult>[];
+    for (final row in itemsJson) {
+      final j = row as Map<String, dynamic>;
+      final itemMap = Map<String, dynamic>.from(j)
+        ..remove('vendor_profile_id')
+        ..remove('vendor_name');
+      items.add(SearchItemResult(
+        item: MenuItemModel.fromJson(itemMap),
+        vendorId: j['vendor_profile_id'] as String? ?? '',
+        vendorName: j['vendor_name'] as String? ?? '',
+      ));
+    }
+
+    if (foodType != null && foodType != 'VEG') {
+      items.removeWhere((e) => e.item.foodType != foodType);
+      final ids =
+          items.map((e) => e.vendorId).where((id) => id.isNotEmpty).toSet();
+      vendors = vendors.where((v) => ids.contains(v.vendorProfileId)).toList();
+    }
+
+    return SearchResults(vendors: vendors, items: items);
+  }
+
+  @override
+  Future<void> submitOrderRating({
+    required String orderId,
+    required int rating,
+    String? review,
+  }) async {
+    final body = <String, dynamic>{'rating': rating};
+    if (review != null && review.isNotEmpty) body['review'] = review;
+    await _apiClient.dio.post(ApiEndpoints.orderRatings(orderId), data: body);
+  }
+
+  @override
+  Future<void> updateOrderRating({
+    required String orderId,
+    required int rating,
+    String? review,
+  }) async {
+    final body = <String, dynamic>{'rating': rating};
+    if (review != null && review.isNotEmpty) body['review'] = review;
+    await _apiClient.dio.put(ApiEndpoints.orderRatings(orderId), data: body);
+  }
+
+  @override
+  Future<List<UserRatingModel>> getMyRatings() async {
+    final response = await _apiClient.dio.get(ApiEndpoints.myOrderRatings);
+    final data = _unwrapData(response.data);
+    final list = data is List ? data : <dynamic>[];
+    return list
+        .map((j) => UserRatingModel.fromJson(j as Map<String, dynamic>))
+        .toList();
   }
 }
 
-/// Provider for DiscoveryService.
-/// TODO: Switch to RealDiscoveryService once backend discovery endpoints are implemented.
+/// Provider for DiscoveryService — toggled with `--dart-define=USE_MOCK=false`.
 final discoveryServiceProvider = Provider<DiscoveryServiceInterface>((ref) {
-  return MockDiscoveryService();
+  if (kUseMockDiscovery) {
+    return MockDiscoveryService();
+  }
+  final apiClient = ref.watch(apiClientProvider);
+  return RealDiscoveryService(apiClient);
 });

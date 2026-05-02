@@ -269,7 +269,7 @@ export class TenantsService {
     });
 
     await this.redis.del(`tenant_sites:${tenantId}`);
-    await this.redis.del(`site_vendors:${siteId}`);
+    await this.redis.delSiteVendorList(siteId);
     return { success: true, data: updated };
   }
 
@@ -298,7 +298,7 @@ export class TenantsService {
     });
 
     await this.redis.del(`tenant_sites:${tenantId}`);
-    await this.redis.del(`site_vendors:${siteId}`);
+    await this.redis.delSiteVendorList(siteId);
 
     return { success: true, message: 'Site deactivated.' };
   }

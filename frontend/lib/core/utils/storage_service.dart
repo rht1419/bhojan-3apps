@@ -61,7 +61,21 @@ class StorageService {
   Future<void> write(String key, String value) => _storage.write(key: key, value: value);
   Future<void> delete(String key) => _storage.delete(key: key);
 
-  // ── Full clear (on logout / account deletion) ────────────────────
+  /// Clears tokens and auth metadata only. Preserves discovery prefs
+  /// (`saved_location`, recent searches, etc.) so the same user keeps
+  /// their office/site across logouts on this device.
+  Future<void> clearAuthSession() async {
+    await Future.wait([
+      _storage.delete(key: AppConstants.tokenKey),
+      _storage.delete(key: AppConstants.refreshTokenKey),
+      _storage.delete(key: AppConstants.userIdKey),
+      _storage.delete(key: AppConstants.userRoleKey),
+      _storage.delete(key: AppConstants.tenantIdKey),
+      _storage.delete(key: AppConstants.isEmployeeKey),
+      _storage.delete(key: AppConstants.userProfileKey),
+    ]);
+  }
 
+  /// Full wipe (account deletion, security reset).
   Future<void> clearAll() => _storage.deleteAll();
 }

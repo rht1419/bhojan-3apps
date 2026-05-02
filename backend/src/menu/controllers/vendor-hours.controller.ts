@@ -14,13 +14,13 @@ import { UpsertHoursDto } from '../dto/upsert-hours.dto.js';
 export class VendorHoursController {
   constructor(private readonly hoursService: VendorHoursService) {}
 
-  // EP-68 — GET /vendor/hours
+  // EP-102 — GET /vendor/hours
   @Get()
   getHours(@CurrentUser() user: JwtPayload) {
     return this.hoursService.getHours(user.sub);
   }
 
-  // EP-69 — PUT /vendor/hours
+  // EP-103 — PUT /vendor/hours
   @Put()
   upsertHours(@CurrentUser() user: JwtPayload, @Body() dto: UpsertHoursDto) {
     return this.hoursService.upsertHours(user.sub, dto);

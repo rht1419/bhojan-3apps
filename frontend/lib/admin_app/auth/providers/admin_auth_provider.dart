@@ -155,7 +155,7 @@ class AdminAuthNotifier extends StateNotifier<AdminAuthState> {
       id: state.profile!.id,
       name: state.profile!.name,
       role: newRole,
-      tenantId: newRole == 'OPS_ADMIN' ? 'tenant-infosys-001' : null,
+      tenantId: newRole == 'SUPER_ADMIN' ? null : state.profile!.tenantId,
       permissions: MockAdminAuthService.getPermissionsForRole(newRole),
     );
 

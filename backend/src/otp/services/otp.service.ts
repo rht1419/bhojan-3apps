@@ -55,20 +55,12 @@ export class OtpService {
 
   async verifyOtp(identifier: string, submittedOtp: string, expectedType?: string): Promise<void> {
     const raw = await this.redis.get(`otp:${identifier}`);
-    this.logger.log(`[DBG-H4] otpVerify identifier=${identifier} hasRecord=${!!raw} expectedType=${expectedType ?? 'NA'} submittedLen=${submittedOtp?.length ?? 0}`);
-    // #region agent log
-    fetch('http://127.0.0.1:7572/ingest/0165e44f-c140-425a-bb49-5e5c88d4f3e3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2e5b8f'},body:JSON.stringify({sessionId:'2e5b8f',runId:'run1',hypothesisId:'H4',location:'otp.service.ts:verifyOtp',message:'verifyOtp redis lookup',data:{identifierPrefix:identifier.slice(0,3),identifierLen:identifier.length,hasOtpRecord:!!raw,submittedOtpLen:(submittedOtp??'').length,expectedType:expectedType??null},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
 
     if (!raw) {
       throw new HttpException({ code: 'OTP_EXPIRED', message: 'OTP has expired. Request a new one.' }, HttpStatus.BAD_REQUEST);
     }
 
     const { otp, type } = JSON.parse(raw) as { otp: string; type: string };
-    this.logger.log(`[DBG-H4] otpRecord identifier=${identifier} storedType=${type} otpMatch=${otp === submittedOtp}`);
-    // #region agent log
-    fetch('http://127.0.0.1:7572/ingest/0165e44f-c140-425a-bb49-5e5c88d4f3e3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2e5b8f'},body:JSON.stringify({sessionId:'2e5b8f',runId:'run1',hypothesisId:'H4',location:'otp.service.ts:verifyOtp',message:'verifyOtp compare/meta',data:{storedType:type,matchesExpectedType:expectedType?type===expectedType:true,matchesOtp:otp===submittedOtp},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
 
     if (expectedType && type !== expectedType) {
       throw new HttpException({ code: 'OTP_INVALID', message: 'Incorrect OTP.' }, HttpStatus.BAD_REQUEST);

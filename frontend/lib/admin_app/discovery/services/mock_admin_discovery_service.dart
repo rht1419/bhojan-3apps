@@ -81,9 +81,35 @@ class MockAdminDiscoveryService implements AdminDiscoveryServiceInterface {
   }
 
   @override
+  Future<List<Map<String, dynamic>>> getUnassignedVendors(String tenantId) async {
+    await _delay();
+    return [
+      {'vendor_id': 'v-un-1', 'business_name': 'Mock Unassigned A'},
+      {'vendor_id': 'v-un-2', 'business_name': 'Mock Unassigned B'},
+    ];
+  }
+
+  @override
   Future<void> assignVendor(Map<String, dynamic> data) async {
     await _delay();
-    _assignments.add(TenantVendorMapping(id: 'tv-${DateTime.now().millisecondsSinceEpoch}', tenantId: data['tenant_id'] ?? 't-1', vendorProfileId: 'v-temp', businessName: data['vendor_name'] ?? 'New Vendor', siteId: data['site_id'], siteName: data['site_id'] != null ? _sites.firstWhere((s) => s.id == data['site_id'], orElse: () => _sites.first).name : null, isFeatured: false, isVisible: true));
+    final siteId = data['site_id'] as String?;
+    final siteName = siteId != null
+        ? _sites
+            .firstWhere((s) => s.id == siteId, orElse: () => _sites.first)
+            .name
+        : null;
+    _assignments.add(TenantVendorMapping(
+      id: 'tv-${DateTime.now().millisecondsSinceEpoch}',
+      tenantId: data['tenant_id']?.toString() ?? 't-1',
+      vendorProfileId: data['vendor_profile_id']?.toString() ?? 'v-temp',
+      businessName: data['business_name']?.toString() ??
+          data['vendor_name']?.toString() ??
+          'New Vendor',
+      siteId: siteId,
+      siteName: siteName,
+      isFeatured: false,
+      isVisible: true,
+    ));
   }
 
   @override

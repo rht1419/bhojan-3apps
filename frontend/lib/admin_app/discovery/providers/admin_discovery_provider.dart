@@ -8,7 +8,14 @@ import '../services/admin_discovery_service_interface.dart';
 import '../services/real_admin_discovery_service.dart';
 import '../services/mock_admin_discovery_service.dart';
 
-final adminDiscoveryServiceProvider = Provider<AdminDiscoveryServiceInterface>((ref) {
-  // Always return mock service for now since backend is not yet implemented
-  return MockAdminDiscoveryService();
+final adminDiscoveryServiceProvider =
+    Provider<AdminDiscoveryServiceInterface>((ref) {
+  if (AppConfig.useMockServices) {
+    return MockAdminDiscoveryService();
+  }
+  final storage = StorageService.instance;
+  final client = ApiClient();
+  client.dio.interceptors.add(AuthInterceptor(storage, client.dio));
+  client.dio.interceptors.add(ErrorInterceptor());
+  return RealAdminDiscoveryService(client);
 });
