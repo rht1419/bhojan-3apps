@@ -8,4 +8,5 @@ coverage
 server.log
 *.log
 playwright-report
+test-results/
 tests/.test-state.json
