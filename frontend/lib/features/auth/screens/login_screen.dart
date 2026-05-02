@@ -122,6 +122,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 onPressed: () => context.push('/login-password'),
                 child: Text('Login with Password instead', style: AppTextStyles.labelLarge.copyWith(color: AppColors.primary)),
               ),
+
+              const SizedBox(height: 16),
+
+              Row(
+                children: [
+                  const Expanded(child: Divider()),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text('or', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey)),
+                  ),
+                  const Expanded(child: Divider()),
+                ],
+              ),
+
+              const SizedBox(height: 16),
+
+              OutlinedButton.icon(
+                onPressed: () => context.push('/sso'),
+                icon: const Icon(Icons.business_outlined),
+                label: const Text('Sign in with company account'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 50),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  side: const BorderSide(color: AppColors.primary),
+                  foregroundColor: AppColors.primary,
+                ),
+              ),
             ],
           ),
         ),

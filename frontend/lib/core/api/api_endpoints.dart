@@ -25,6 +25,7 @@ class ApiEndpoints {
   static const String upgradeToEmployee = '/auth/upgrade-to-employee'; // EP-14
   static const String ssoGoogle = '/auth/sso/google'; // EP-15
   static const String ssoGoogleCallback = '/auth/sso/google/callback'; // EP-16
+  static const String ssoInit = '/sso/init'; // EP-SSO-01
 
   // ── Vendor App — Auth ────────────────────────────────────────────
   static const String vendorSelfRegister = '/vendor/auth/register'; // Self-reg

@@ -259,6 +259,76 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
+  // ── OIDC SSO (EP-SSO-01) ─────────────────────────────────────────
+
+  /// Calls POST /sso/init and returns the IdP redirect URL.
+  /// Returns null and sets [errorMessage] / [errorCode] on failure.
+  Future<String?> initiateSso(String email) async {
+    state = state.copyWith(status: AuthStatus.loading, errorMessage: null, errorCode: null);
+    try {
+      final url = await _service.initiateSso(email);
+      state = state.copyWith(status: AuthStatus.unauthenticated, errorMessage: null, errorCode: null);
+      return url;
+    } catch (e) {
+      String? code;
+      String message = 'Something went wrong. Please try again.';
+      if (e is DioException && e.response?.data is Map<String, dynamic>) {
+        final data = e.response!.data as Map<String, dynamic>;
+        if (data['success'] == false && data['error'] != null) {
+          final err = data['error'];
+          if (err is Map<String, dynamic>) {
+            code = err['code']?.toString();
+            final rawMsg = err['message'];
+            if (rawMsg is List) {
+              message = rawMsg.join('\n');
+            } else if (rawMsg != null) {
+              message = rawMsg.toString();
+            } else if (code != null) {
+              message = ErrorCodes.getMessage(code);
+            }
+          }
+        }
+      } else {
+        message = e.toString();
+      }
+      state = state.copyWith(
+        status: AuthStatus.unauthenticated,
+        errorMessage: message,
+        errorCode: code,
+      );
+      return null;
+    }
+  }
+
+  /// Reloads profile after tokens were saved externally (e.g. OIDC `/sso-callback`).
+  Future<void> loadCurrentUser() async {
+    state = state.copyWith(status: AuthStatus.loading);
+    try {
+      final profile = await _service.getProfile();
+      final user = UserModel(
+        id: profile.id,
+        phone: profile.phone,
+        email: profile.email,
+        fullName: profile.fullName,
+        role: profile.role,
+        tenantId: profile.tenantId,
+        isEmployee: profile.isEmployee,
+        employeeId: profile.employeeId,
+        lastLoginAt: profile.lastLoginAt,
+      );
+      await _storage.saveUserMeta(
+        userId: user.id,
+        role: user.role,
+        tenantId: user.tenantId,
+        isEmployee: user.isEmployee,
+      );
+      state = state.copyWith(status: AuthStatus.authenticated, user: user);
+    } catch (_) {
+      await _storage.clearAll();
+      state = const AuthState(status: AuthStatus.unauthenticated);
+    }
+  }
+
   // ── Error helper ──────────────────────────────────────────────────
 
   void clearError() {

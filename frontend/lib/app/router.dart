@@ -13,6 +13,10 @@ import '../features/auth/screens/tenant_selection_screen.dart';
 import '../features/auth/screens/login_screen.dart';
 import '../features/auth/screens/login_password_screen.dart';
 import '../features/auth/screens/otp_screen.dart';
+import '../features/auth/screens/sso_email_screen.dart';
+import '../features/auth/screens/sso_loading_screen.dart';
+import '../features/auth/screens/sso_callback_screen.dart';
+import '../features/auth/screens/sso_error_screen.dart';
 import '../features/profile/screens/profile_screen.dart';
 import '../features/profile/screens/edit_profile_screen.dart';
 import '../features/profile/screens/forgot_password_screen.dart';
@@ -77,6 +81,7 @@ import '../admin_app/discovery/screens/admin_tenant_discovery_screen.dart';
 const _publicPrefixes = [
   '/welcome', '/carousel', '/login', '/register', '/tenant-select',
   '/sign-up-type', '/verify-otp', '/forgot-password',
+  '/sso', '/sso-loading', '/sso-callback', '/sso-error',
   // Location selection (accessible after auth)
   '/location-select',
   // Vendor public routes
@@ -213,6 +218,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
           path: '/login-password',
           builder: (_, __) => const LoginPasswordScreen()),
+      GoRoute(path: '/sso', builder: (_, __) => const SsoEmailScreen()),
+      GoRoute(path: '/sso-loading', builder: (_, __) => const SsoLoadingScreen()),
+      GoRoute(path: '/sso-callback', builder: (_, __) => const SsoCallbackScreen()),
+      GoRoute(path: '/sso-error', builder: (_, __) => const SsoErrorScreen()),
 
       // ── Password Reset ────────────────────────────────────────
       GoRoute(

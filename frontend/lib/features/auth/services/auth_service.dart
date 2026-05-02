@@ -57,6 +57,11 @@ abstract class AuthServiceInterface {
   // ── EP-14 Upgrade to Employee ─────────────────────────────────────
   Future<AuthTokenResponse> upgradeToEmployee(UpgradeToEmployeeRequest request);
 
+  /// Calls POST /sso/init with the employee's work email.
+  /// Returns the IdP redirect URL if SSO is configured for that email's domain.
+  /// Throws with code `SSO_NOT_CONFIGURED` + `fallback: OTP` if tenant has no SSO.
+  Future<String> initiateSso(String email);
+
   // ── EP-35 Get Tenants ─────────────────────────────────────────────
   Future<List<TenantModel>> getTenants();
 
