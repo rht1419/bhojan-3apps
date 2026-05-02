@@ -65,6 +65,32 @@ class VendorMenuApiService {
     }
   }
 
+  Future<void> updateCategory(String id, String name) async {
+    try {
+      await _api.dio.patch('/vendor/menu/categories/$id', data: {
+        'name': name,
+      });
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+
+  Future<void> createItem(Map<String, dynamic> data) async {
+    try {
+      await _api.post('/vendor/menu/items', data: data);
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+
+  Future<void> updateItem(String id, Map<String, dynamic> data) async {
+    try {
+      await _api.dio.patch('/vendor/menu/items/$id', data: data);
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+
   Future<void> toggleAvailability(String itemId, bool isAvailable) async {
     try {
       await _api.dio.patch(
@@ -101,6 +127,60 @@ class VendorMenuApiService {
     try {
       await _api.put('/vendor/hours', data: {'schedules': schedules});
     } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+  Future<Map<String, dynamic>> getRatingSummary() async {
+    try {
+      final res = await _api.get('/vendor/discovery/ratings/summary');
+      final inner = _unwrap(res.data);
+      if (inner is Map) {
+        return Map<String, dynamic>.from(inner);
+      }
+      return {};
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getReviews({int page = 1}) async {
+    try {
+      final res = await _api.get('/vendor/discovery/ratings/reviews', queryParameters: {
+        'page': page,
+      });
+      final inner = _unwrap(res.data);
+      if (inner is List) {
+        return inner.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      }
+      // sometimes list is wrapped in 'items' or similar for pagination
+      if (inner is Map && inner.containsKey('items')) {
+        final items = inner['items'];
+        if (items is List) {
+          return items.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        }
+      }
+      return [];
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+  Future<List<Map<String, dynamic>>> getPromotions() async {
+    try {
+      // Note: The backend currently does not have a /vendor/discovery/promotions endpoint.
+      // The existing /discovery/promotions is scoped to GUEST|USER role only.
+      // When a vendor-specific promotions endpoint is added, update this URL.
+      final res = await _api.get('/vendor/discovery/promotions');
+      final inner = _unwrap(res.data);
+      if (inner is List) {
+        return inner.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      }
+      return [];
+    } on DioException catch (e) {
+      // If the endpoint doesn't exist (404) or vendor role is not authorized (403),
+      // return empty list instead of throwing — this is expected until the backend adds the endpoint.
+      if (e.response?.statusCode == 404 || e.response?.statusCode == 403) {
+        return [];
+      }
       throw _parse(e);
     }
   }

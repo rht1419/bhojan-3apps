@@ -17,7 +17,7 @@ class VendorShellScreen extends StatelessWidget {
     if (location.startsWith('/vendor/search')) currentIndex = 2;
     if (location.startsWith('/vendor/ratings')) currentIndex = 3;
     if (location.startsWith('/vendor/promotions')) currentIndex = 4;
-    if (location.startsWith('/vendor/profile')) currentIndex = 5;
+    // if (location.startsWith('/vendor/profile')) currentIndex = 5; // Profile removed from bottom nav
 
     return Scaffold(
       body: child,
@@ -35,7 +35,7 @@ class VendorShellScreen extends StatelessWidget {
             if (index == 2) context.go('/vendor/search');
             if (index == 3) context.go('/vendor/ratings');
             if (index == 4) context.go('/vendor/promotions');
-            if (index == 5) context.go('/vendor/profile');
+            // if (index == 5) context.go('/vendor/profile');
           },
           type: BottomNavigationBarType.fixed,
           backgroundColor: Colors.white,
@@ -63,10 +63,6 @@ class VendorShellScreen extends StatelessWidget {
             BottomNavigationBarItem(
               icon: Padding(padding: EdgeInsets.only(bottom: 4), child: Icon(Icons.campaign_outlined)),
               label: 'PROMOS',
-            ),
-            BottomNavigationBarItem(
-              icon: Padding(padding: EdgeInsets.only(bottom: 4), child: Icon(Icons.person)),
-              label: 'PROFILE',
             ),
           ],
         ),

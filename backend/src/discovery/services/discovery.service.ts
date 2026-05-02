@@ -6,6 +6,7 @@ import {
 import {
   FoodType,
   PromotionEventType,
+  PromotionTargetType,
   Role,
   SubsidyType,
 } from '@prisma/client';
@@ -601,5 +602,71 @@ export class DiscoveryService {
       },
     });
     return { success: true };
+  }
+
+  async getVendorPromotions(userId: string) {
+    const vendor = await this.prisma.vendorProfile.findUnique({
+      where: { user_id: userId },
+      select: { id: true },
+    });
+    if (!vendor)
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Vendor profile not found.',
+      });
+
+    // Find items and categories belonging to this vendor to catch promotions targeting them
+    const [items, categories] = await Promise.all([
+      this.prisma.menuItem.findMany({
+        where: { vendor_id: vendor.id },
+        select: { id: true },
+      }),
+      this.prisma.menuCategory.findMany({
+        where: { vendor_id: vendor.id },
+        select: { id: true },
+      }),
+    ]);
+
+    const itemIds = items.map((i) => i.id);
+    const categoryIds = categories.map((c) => c.id);
+
+    const promotions = await this.prisma.promotion.findMany({
+      where: {
+        is_active: true,
+        OR: [
+          { target_type: PromotionTargetType.VENDOR, target_id: vendor.id },
+          {
+            target_type: PromotionTargetType.MENU_ITEM,
+            target_id: { in: itemIds },
+          },
+          {
+            target_type: PromotionTargetType.MENU_CATEGORY,
+            target_id: { in: categoryIds },
+          },
+        ],
+      },
+      include: {
+        _count: {
+          select: {
+            events: {
+              where: { event_type: PromotionEventType.CLICK },
+            },
+          },
+        },
+      },
+      orderBy: { created_at: 'desc' },
+    });
+
+    return promotions.map((p) => ({
+      id: p.id,
+      title: p.title,
+      image_url: p.image_url,
+      type: p.target_type,
+      start_date: p.start_at,
+      end_date: p.end_at,
+      impressions: 0, // In a real app, we'd track impressions too
+      clicks: p._count.events,
+      status: p.is_active ? 'ACTIVE' : 'INACTIVE',
+    }));
   }
 }

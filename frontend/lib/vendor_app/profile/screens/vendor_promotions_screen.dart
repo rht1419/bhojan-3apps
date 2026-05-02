@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../menu/providers/vendor_menu_provider.dart';
 
 class VendorPromoModel {
   final String id;
@@ -41,41 +42,7 @@ class VendorPromotionsScreen extends ConsumerStatefulWidget {
 class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen> {
   bool _isLoading = true;
 
-  final List<VendorPromoModel> _promotions = [
-    VendorPromoModel(
-      id: 'p1',
-      title: '20% Off Seasonal Platters',
-      imageUrl: 'assets/images/promos/seasonal_platter.jpg',
-      type: 'Main App Carousel',
-      startDate: DateTime(2023, 10, 12),
-      endDate: DateTime(2023, 10, 28),
-      impressions: 45210,
-      clicks: 4281,
-      status: 'ACTIVE',
-    ),
-    VendorPromoModel(
-      id: 'p2',
-      title: 'Lunch Rush Flash Sale',
-      imageUrl: 'assets/images/promos/pizza.jpg',
-      type: 'Category Header',
-      startDate: DateTime(2023, 10, 20),
-      endDate: DateTime(2023, 10, 25),
-      impressions: 28500,
-      clicks: 3105,
-      status: 'ACTIVE',
-    ),
-    VendorPromoModel(
-      id: 'p3',
-      title: 'Morning Starter Combo',
-      imageUrl: 'assets/images/promos/morning.jpg',
-      type: 'Push Notification',
-      startDate: DateTime(2023, 10, 1),
-      endDate: DateTime(2023, 10, 22),
-      impressions: 50290,
-      clicks: 10815,
-      status: 'ENDING SOON',
-    ),
-  ];
+  List<VendorPromoModel> _promotions = [];
 
   @override
   void initState() {
@@ -85,9 +52,36 @@ class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen>
 
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
-    // Mock API call to EP-73
-    await Future.delayed(const Duration(milliseconds: 600));
-    if (mounted) setState(() => _isLoading = false);
+    try {
+      final res = await ref.read(vendorMenuApiProvider).getPromotions();
+      _promotions = res.map((e) {
+        String typeLabel = 'Promotion';
+        final type = e['type']?.toString();
+        if (type == 'VENDOR') typeLabel = 'Vendor Feature';
+        if (type == 'MENU_ITEM') typeLabel = 'Dish Promotion';
+        if (type == 'MENU_CATEGORY') typeLabel = 'Category Highlight';
+
+        return VendorPromoModel(
+          id: e['id']?.toString() ?? '',
+          title: e['title']?.toString() ?? '',
+          imageUrl: e['image_url']?.toString() ?? '',
+          type: typeLabel,
+          startDate: e['start_date'] != null ? DateTime.tryParse(e['start_date']) ?? DateTime.now() : DateTime.now(),
+          endDate: e['end_date'] != null ? DateTime.tryParse(e['end_date']) ?? DateTime.now() : DateTime.now(),
+          impressions: (e['impressions'] as num?)?.toInt() ?? 0,
+          clicks: (e['clicks'] as num?)?.toInt() ?? 0,
+          status: e['status']?.toString() ?? 'ACTIVE',
+        );
+      }).toList();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to load promotions: $e'), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
@@ -161,12 +155,16 @@ class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen>
   }
 
   Widget _buildOverviewStats() {
+    final activeCount = _promotions.where((p) => p.status == 'ACTIVE').length;
+    final totalReach = _promotions.fold(0, (sum, p) => sum + p.impressions);
+    final totalClicks = _promotions.fold(0, (sum, p) => sum + p.clicks);
+
     return Column(
       children: [
         _buildStatCard(
           icon: Icons.campaign_outlined,
           title: 'ACTIVE PROMOTIONS',
-          value: '04',
+          value: activeCount.toString().padLeft(2, '0'),
           subtitle: 'campaigns running',
           valueColor: AppColors.textPrimary,
         ),
@@ -174,16 +172,15 @@ class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen>
         _buildStatCard(
           icon: Icons.visibility_outlined,
           title: 'TOTAL REACH',
-          value: '124k',
+          value: _formatNumber(totalReach),
           subtitle: '',
-          trendValue: '+12%',
           valueColor: AppColors.textPrimary,
         ),
         const SizedBox(height: 12),
         _buildStatCard(
           icon: Icons.touch_app_outlined,
           title: 'TOTAL ENGAGEMENT',
-          value: '18.2k',
+          value: _formatNumber(totalClicks),
           subtitle: 'clicks across all',
           valueColor: Colors.white,
           backgroundColor: AppColors.primary,
@@ -270,9 +267,18 @@ class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen>
               Container(
                 height: 140,
                 width: double.infinity,
-                color: Colors.grey.shade200,
-                // In real app use CachedNetworkImage
-                child: Center(child: Icon(Icons.image_outlined, size: 40, color: Colors.grey.shade400)), 
+                color: Colors.grey.shade100,
+                child: promo.imageUrl.isNotEmpty
+                    ? Image.network(
+                        promo.imageUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Center(
+                            child: Icon(Icons.broken_image_outlined,
+                                size: 40, color: Colors.grey.shade300)),
+                      )
+                    : Center(
+                        child: Icon(Icons.image_outlined,
+                            size: 40, color: Colors.grey.shade300)),
               ),
               Positioned(
                 top: 12,

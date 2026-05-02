@@ -124,12 +124,14 @@ class TenantVendorMapping {
 /// A-15: Discovery Config
 class DiscoveryConfig {
   final bool discoveryEnabled;
+  final int subsidyPerMeal;
   final String subsidyType; // 'FLAT' | 'PERCENTAGE'
   final List<OrderingWindow> orderingWindows;
   final List<String> allowedMealTypes;
 
   DiscoveryConfig({
     this.discoveryEnabled = true,
+    this.subsidyPerMeal = 0,
     this.subsidyType = 'FLAT',
     this.orderingWindows = const [],
     this.allowedMealTypes = const [],
@@ -138,6 +140,7 @@ class DiscoveryConfig {
   factory DiscoveryConfig.fromJson(Map<String, dynamic> json) {
     return DiscoveryConfig(
       discoveryEnabled: json['discovery_enabled'] as bool? ?? true,
+      subsidyPerMeal: (json['subsidy_per_meal'] as num?)?.toInt() ?? 0,
       subsidyType: json['subsidy_type']?.toString() ?? 'FLAT',
       orderingWindows: (json['ordering_windows'] as List? ?? [])
           .map((w) => OrderingWindow.fromJson(w as Map<String, dynamic>))
@@ -172,6 +175,7 @@ class DiscoveryConfig {
     final meals = json['allowed_meal_types'];
     return DiscoveryConfig(
       discoveryEnabled: json['is_discovery_enabled'] as bool? ?? true,
+      subsidyPerMeal: (json['subsidy_per_meal'] as num?)?.toInt() ?? 0,
       subsidyType: json['subsidy_type']?.toString() ?? 'FLAT',
       orderingWindows: windows,
       allowedMealTypes: meals is List ? meals.map((m) => m.toString()).toList() : const [],
@@ -180,6 +184,7 @@ class DiscoveryConfig {
 
   Map<String, dynamic> toJson() => {
     'discovery_enabled': discoveryEnabled,
+    'subsidy_per_meal': subsidyPerMeal,
     'subsidy_type': subsidyType,
     'ordering_windows': orderingWindows.map((w) => w.toJson()).toList(),
     'allowed_meal_types': allowedMealTypes,
@@ -222,7 +227,7 @@ class MenuCurationItem {
   final String vendorName;
   final bool isVisible;
   final bool forceOos;
-  final int? maxQty;
+  final int? maxQtyPerItem;
 
   MenuCurationItem({
     required this.id,
@@ -233,7 +238,7 @@ class MenuCurationItem {
     required this.vendorName,
     this.isVisible = true,
     this.forceOos = false,
-    this.maxQty,
+    this.maxQtyPerItem,
   });
 
   factory MenuCurationItem.fromJson(Map<String, dynamic> json) {
@@ -246,7 +251,8 @@ class MenuCurationItem {
       vendorName: json['vendor_name']?.toString() ?? '',
       isVisible: json['is_visible'] as bool? ?? true,
       forceOos: json['force_oos'] as bool? ?? false,
-      maxQty: json['max_qty'] as int?,
+      maxQtyPerItem: (json['max_qty_per_item'] as num?)?.toInt() ??
+          (json['max_qty'] as num?)?.toInt(),
     );
   }
 }

@@ -31,12 +31,14 @@ class _VisState extends ConsumerState<AdminVendorVisibilityScreen> with Automati
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    try { _vendors = await _svc.getAssignments(widget.tenantId); } catch (_) {}
+    try { _vendors = await _svc.getAssignments(widget.tenantId); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red)); }
     if (mounted) setState(() => _loading = false);
   }
 
   Future<void> _toggleAll(bool visible) async {
-    for (final v in _vendors) { try { await _svc.toggleVisibility(v.id, visible); } catch (_) {} }
+    bool hasError = false;
+    for (final v in _vendors) { try { await _svc.toggleVisibility(v.id, visible); } catch (_) { hasError = true; } }
+    if (hasError && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Failed to update some vendors'), backgroundColor: Colors.red));
     _load();
   }
 
@@ -61,21 +63,82 @@ class _VisState extends ConsumerState<AdminVendorVisibilityScreen> with Automati
   Widget _row(TenantVendorMapping m) => Container(
     margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8)]),
-    child: Row(children: [
-      CircleAvatar(radius: 20, backgroundColor: AppColors.primary.withValues(alpha: 0.15),
-        backgroundImage: m.logoUrl != null ? NetworkImage(m.logoUrl!) : null,
-        child: m.logoUrl == null ? Text(m.businessName.isNotEmpty ? m.businessName[0] : 'V', style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)) : null),
-      const SizedBox(width: 12),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(m.businessName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-        if (m.siteName != null) ...[const SizedBox(height: 4),
-          Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(color: AppColors.secondary.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
-            child: Text(m.siteName!, style: const TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w600)))],
-      ])),
-      Row(mainAxisSize: MainAxisSize.min, children: [
-        Text('Visible', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
-        Switch(value: m.isVisible, activeColor: AppColors.success, onChanged: (v) async { try { await _svc.toggleVisibility(m.id, v); _load(); } catch (_) {} }),
+    child: Column(children: [
+      Row(children: [
+        CircleAvatar(radius: 20, backgroundColor: AppColors.primary.withValues(alpha: 0.15),
+          backgroundImage: m.logoUrl != null ? NetworkImage(m.logoUrl!) : null,
+          child: m.logoUrl == null ? Text(m.businessName.isNotEmpty ? m.businessName[0] : 'V', style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)) : null),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(m.businessName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+          if (m.siteName != null) ...[const SizedBox(height: 4),
+            Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(color: AppColors.secondary.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
+              child: Text(m.siteName!, style: const TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w600)))],
+        ])),
+        PopupMenuButton<String>(
+          onSelected: (val) => _handleAction(val, m),
+          itemBuilder: (context) => [
+            const PopupMenuItem(value: 'SUSPEND', child: Row(children: [Icon(Icons.block, size: 18, color: Colors.red), SizedBox(width: 8), Text('Suspend Vendor')])),
+            const PopupMenuItem(value: 'REACTIVATE', child: Row(children: [Icon(Icons.check_circle_outline, size: 18, color: Colors.green), SizedBox(width: 8), Text('Reactivate Vendor')])),
+            const PopupMenuItem(value: 'PLATFORM_HIDE', child: Row(children: [Icon(Icons.public_off, size: 18, color: Colors.orange), SizedBox(width: 8), Text('Hide Platform-wide')])),
+            const PopupMenuItem(value: 'PLATFORM_SHOW', child: Row(children: [Icon(Icons.public, size: 18, color: Colors.blue), SizedBox(width: 8), Text('Show Platform-wide')])),
+          ],
+        ),
+      ]),
+      const Divider(height: 20),
+      Row(children: [
+        Text('Visible in ${widget.tenantName}', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+        const Spacer(),
+        Switch(value: m.isVisible, activeColor: AppColors.success, onChanged: (v) async { try { await _svc.toggleVisibility(m.id, v); _load(); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red)); } }),
       ]),
     ]),
   );
+
+  Future<void> _handleAction(String action, TenantVendorMapping m) async {
+    switch (action) {
+      case 'SUSPEND':
+        final reason = await _promptReason('Suspend Vendor');
+        if (reason != null && reason.isNotEmpty) {
+          try {
+            await _svc.suspendVendor(m.vendorProfileId, reason);
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Vendor suspended'), backgroundColor: Colors.red));
+          } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red)); }
+        }
+        break;
+      case 'REACTIVATE':
+        try {
+          await _svc.reactivateVendor(m.vendorProfileId);
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Vendor reactivated'), backgroundColor: Colors.green));
+        } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red)); }
+        break;
+      case 'PLATFORM_HIDE':
+        try {
+          await _svc.updateVendorProfile(m.vendorProfileId, {'is_active': false});
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Hidden platform-wide'), backgroundColor: Colors.orange));
+        } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red)); }
+        break;
+      case 'PLATFORM_SHOW':
+        try {
+          await _svc.updateVendorProfile(m.vendorProfileId, {'is_active': true});
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Visible platform-wide'), backgroundColor: Colors.blue));
+        } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red)); }
+        break;
+    }
+    _load();
+  }
+
+  Future<String?> _promptReason(String title) async {
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(controller: controller, decoration: const InputDecoration(labelText: 'Reason', hintText: 'Required')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, controller.text), child: const Text('Proceed')),
+        ],
+      ),
+    );
+  }
 }

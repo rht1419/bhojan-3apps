@@ -1,3 +1,4 @@
+import '../../../features/auth/models/tenant_model.dart';
 import '../models/admin_discovery_models.dart';
 import 'admin_discovery_service_interface.dart';
 
@@ -24,7 +25,12 @@ class MockAdminDiscoveryService implements AdminDiscoveryServiceInterface {
   final List<MenuCurationItem> _menuItems = [
     MenuCurationItem(id: 'mi-1', vendorName: 'Healthy Bites', menuItemId: 'i-1', itemName: 'Quinoa Salad', price: 180, foodType: 'VEG', isVisible: true, forceOos: false),
     MenuCurationItem(id: 'mi-2', vendorName: 'Spice Route', menuItemId: 'i-2', itemName: 'Chicken Tikka', price: 250, foodType: 'NON_VEG', isVisible: true, forceOos: false),
-    MenuCurationItem(id: 'mi-3', vendorName: 'Green Bowl', menuItemId: 'i-3', itemName: 'Tofu Wrap', price: 150, foodType: 'VEGAN', isVisible: false, forceOos: true, maxQty: 10),
+    MenuCurationItem(id: 'mi-3', vendorName: 'Green Bowl', menuItemId: 'i-3', itemName: 'Tofu Wrap', price: 150, foodType: 'VEGAN', isVisible: false, forceOos: true, maxQtyPerItem: 10),
+  ];
+
+  final List<TenantModel> _tenants = [
+    TenantModel(id: 't-1', name: 'Google Bangalore', hasActiveCafeteria: true),
+    TenantModel(id: 't-2', name: 'Microsoft Hyderabad', hasActiveCafeteria: true),
   ];
 
   final List<AdminPromotion> _promotions = [
@@ -39,6 +45,12 @@ class MockAdminDiscoveryService implements AdminDiscoveryServiceInterface {
   ];
 
   Future<void> _delay() => Future.delayed(const Duration(milliseconds: 500));
+
+  @override
+  Future<List<TenantModel>> getTenants() async {
+    await _delay();
+    return _tenants;
+  }
 
   @override
   Future<List<TenantSite>> getSites(String tenantId) async {
@@ -142,8 +154,11 @@ class MockAdminDiscoveryService implements AdminDiscoveryServiceInterface {
   }
 
   @override
-  Future<List<MenuCurationItem>> getMenuCuration(String tenantId) async {
+  Future<List<MenuCurationItem>> getMenuCuration(String tenantId, {String? vendorId}) async {
     await _delay();
+    if (vendorId != null) {
+      return _menuItems.where((m) => m.vendorName.contains(vendorId)).toList(); // simple mock filtering
+    }
     return _menuItems;
   }
 
@@ -158,7 +173,20 @@ class MockAdminDiscoveryService implements AdminDiscoveryServiceInterface {
     final i = _menuItems.indexWhere((m) => m.id == id);
     if (i != -1) {
       final old = _menuItems[i];
-      _menuItems[i] = MenuCurationItem(id: old.id, vendorName: old.vendorName, menuItemId: old.menuItemId, itemName: old.itemName, price: old.price, foodType: old.foodType, isVisible: data['is_visible'] ?? old.isVisible, forceOos: data['force_oos'] ?? old.forceOos, maxQty: data.containsKey('max_qty') ? data['max_qty'] : old.maxQty);
+      _menuItems[i] = MenuCurationItem(
+          id: old.id,
+          vendorName: old.vendorName,
+          menuItemId: old.menuItemId,
+          itemName: old.itemName,
+          price: old.price,
+          foodType: old.foodType,
+          isVisible: data['is_visible'] ?? old.isVisible,
+          forceOos: data['force_oos'] ?? old.forceOos,
+          maxQtyPerItem: data.containsKey('max_qty_per_item')
+              ? data['max_qty_per_item']
+              : data.containsKey('max_qty')
+                  ? data['max_qty']
+                  : old.maxQtyPerItem);
     }
   }
 
@@ -171,6 +199,21 @@ class MockAdminDiscoveryService implements AdminDiscoveryServiceInterface {
   Future<void> toggleVisibility(String mappingId, bool isVisible) async {
     await _delay();
     await updateAssignment(mappingId, {'is_visible': isVisible});
+  }
+
+  @override
+  Future<void> updateVendorProfile(String vendorId, Map<String, dynamic> data) async {
+    await _delay();
+  }
+
+  @override
+  Future<void> suspendVendor(String vendorId, String reason) async {
+    await _delay();
+  }
+
+  @override
+  Future<void> reactivateVendor(String vendorId) async {
+    await _delay();
   }
 
   @override

@@ -1,13 +1,16 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../features/discovery/models/vendor_menu_model.dart';
 import '../../../features/discovery/models/mock_discovery_data.dart';
+import '../../menu/providers/vendor_menu_provider.dart';
 
 class VendorItemFormScreen extends ConsumerStatefulWidget {
   final String? itemId; // If null, create mode; else edit mode
@@ -26,6 +29,7 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
 
   // Form State
   String? _imageUrl;
+  Uint8List? _selectedImageBytes;
   late TextEditingController _nameCtrl;
   late TextEditingController _priceCtrl;
   late TextEditingController _descCtrl;
@@ -44,6 +48,59 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
   // Variants & Addons
   List<ItemVariantModel> _variants = [];
   List<ItemAddonModel> _addons = [];
+
+  Future<void> _fetchCategories() async {
+    final svc = ref.read(vendorMenuApiProvider);
+    final List<Map<String, dynamic>> categoriesJson = await svc.getCategories();
+    setState(() {
+      _availableCategories = categoriesJson.map((c) => MenuCategoryModel.fromJson(c)).toList();
+    });
+  }
+
+  void _createNewCategory() async {
+    final catNameCtrl = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('New Category', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold)),
+        content: TextField(
+          controller: catNameCtrl,
+          decoration: const InputDecoration(hintText: 'e.g. Beverages', border: OutlineInputBorder()),
+          autofocus: true,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            onPressed: () => Navigator.pop(ctx, catNameCtrl.text.trim()),
+            child: const Text('Create', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (name != null && name.isNotEmpty && mounted) {
+      setState(() => _isSaving = true);
+      try {
+        final svc = ref.read(vendorMenuApiProvider);
+        await svc.createCategory(name);
+        await _fetchCategories();
+        
+        final newCat = _availableCategories.where((c) => c.name == name).lastOrNull;
+        if (newCat != null) {
+          setState(() => _selectedCategoryId = newCat.id);
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Failed to create category: $e'), backgroundColor: AppColors.error),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _isSaving = false);
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -69,46 +126,68 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
 
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
-    await Future.delayed(const Duration(milliseconds: 300));
     
-    // Mock: load vendor categories (EP-61)
-    final menu = MockDiscoveryData.getMenuForVendor('v-001');
-    _availableCategories = menu.categories;
-    if (_availableCategories.isNotEmpty) {
-      _selectedCategoryId = _availableCategories.first.id;
-    }
-
-    if (widget.itemId != null) {
-      // Edit Mode: Find item
-      MenuItemModel? itemToEdit;
+    try {
+      final svc = ref.read(vendorMenuApiProvider);
+      
+      final List<Map<String, dynamic>> categoriesJson = await svc.getCategories();
+      final List<Map<String, dynamic>> itemsJson = await svc.getItems();
+      
+      // Build the available categories correctly handling the JSON structures
+      // The menu model expects categories to have an items list, but we can just map the categories directly.
+      _availableCategories = categoriesJson.map((c) => MenuCategoryModel.fromJson(c)).toList();
+      
+      // Load items into categories just like the mock data does
       for (var cat in _availableCategories) {
-        try {
-          itemToEdit = cat.items.firstWhere((i) => i.id == widget.itemId);
-          _selectedCategoryId = cat.id;
-          break;
-        } catch (_) {}
+        final catItems = itemsJson
+            .where((i) => i['category_id'] == cat.id)
+            .map((i) => MenuItemModel.fromJson(i))
+            .toList();
+        cat = cat.copyWith(items: catItems, itemCount: catItems.length);
       }
 
-      if (itemToEdit != null) {
-        _imageUrl = itemToEdit.imageUrl;
-        _nameCtrl.text = itemToEdit.name;
-        _priceCtrl.text = itemToEdit.basePrice.toString();
-        _descCtrl.text = itemToEdit.description ?? '';
-        _foodType = itemToEdit.foodType;
-        
-        if (itemToEdit.attributes != null) {
-          _caloriesCtrl.text = itemToEdit.attributes!.caloriesKcal?.toString() ?? '';
-          _proteinCtrl.text = itemToEdit.attributes!.proteinG?.toString() ?? '';
-          _spiceLevel = itemToEdit.attributes!.spiceLevel ?? 0;
-          _isHealthy = itemToEdit.attributes!.isHealthy ?? false;
+      if (_availableCategories.isNotEmpty) {
+        _selectedCategoryId = _availableCategories.first.id;
+      }
+
+      if (widget.itemId != null) {
+        // Edit Mode: Find item
+        MenuItemModel? itemToEdit;
+        for (final item in itemsJson) {
+          if (item['id'] == widget.itemId) {
+             itemToEdit = MenuItemModel.fromJson(item);
+             _selectedCategoryId = item['category_id'];
+             break;
+          }
         }
-        
-        _variants = List.from(itemToEdit.variants);
-        _addons = List.from(itemToEdit.addons);
-      }
-    }
 
-    if (mounted) setState(() => _isLoading = false);
+        if (itemToEdit != null) {
+          _imageUrl = itemToEdit.imageUrl;
+          _nameCtrl.text = itemToEdit.name;
+          _priceCtrl.text = itemToEdit.basePrice.toString();
+          _descCtrl.text = itemToEdit.description ?? '';
+          _foodType = itemToEdit.foodType;
+          
+          if (itemToEdit.attributes != null) {
+            _caloriesCtrl.text = itemToEdit.attributes!.caloriesKcal?.toString() ?? '';
+            _proteinCtrl.text = itemToEdit.attributes!.proteinG?.toString() ?? '';
+            _spiceLevel = itemToEdit.attributes!.spiceLevel ?? 0;
+            _isHealthy = itemToEdit.attributes!.isHealthy ?? false;
+          }
+          
+          _variants = List.from(itemToEdit.variants);
+          _addons = List.from(itemToEdit.addons);
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to load menu data: $e'), backgroundColor: AppColors.error),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   void _saveItem() async {
@@ -122,17 +201,57 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
     }
 
     setState(() => _isSaving = true);
-    await Future.delayed(const Duration(milliseconds: 800)); // Mock API delay
+    final svc = ref.read(vendorMenuApiProvider);
 
-    if (mounted) {
-      setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(widget.itemId == null ? 'Item created successfully' : 'Item updated successfully'),
-          backgroundColor: AppColors.primary,
-        ),
-      );
-      context.pop();
+    try {
+      // Note: Backend CreateMenuItemDto currently only accepts these fields.
+      // attributes, variants, addons will be supported once the backend DTO is extended.
+      final data = <String, dynamic>{
+        "name": _nameCtrl.text.trim(),
+        "category_id": _selectedCategoryId,
+        "base_price": double.tryParse(_priceCtrl.text) ?? 0,
+        "food_type": _foodType,
+      };
+      final desc = _descCtrl.text.trim();
+      if (desc.isNotEmpty) {
+        data["description"] = desc;
+      }
+
+      if (_selectedImageBytes != null) {
+        // TODO: Replace with real image upload when backend API is ready
+        // final uploadedUrl = await svc.uploadImage(_selectedImageBytes!);
+        // data["image_url"] = uploadedUrl;
+        
+        // Simulate upload delay
+        await Future.delayed(const Duration(milliseconds: 500));
+        data["image_url"] = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&q=80"; // Mock URL
+      } else if (_imageUrl != null) {
+        data["image_url"] = _imageUrl;
+      }
+
+      if (widget.itemId == null) {
+        await svc.createItem(data);
+      } else {
+        await svc.updateItem(widget.itemId!, data);
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(widget.itemId == null ? 'Item created successfully' : 'Item updated successfully'),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+        context.pop();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString()), backgroundColor: AppColors.error),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -155,13 +274,23 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
 
     if (confirm == true && mounted) {
       setState(() => _isSaving = true);
-      await Future.delayed(const Duration(milliseconds: 500)); // Mock delete
-      if (mounted) {
-        setState(() => _isSaving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Item deleted'), backgroundColor: AppColors.primary),
-        );
-        context.pop();
+      final svc = ref.read(vendorMenuApiProvider);
+      try {
+        await svc.deleteItem(widget.itemId!);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Item deleted'), backgroundColor: AppColors.primary),
+          );
+          context.pop();
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.toString()), backgroundColor: AppColors.error),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _isSaving = false);
       }
     }
   }
@@ -218,16 +347,45 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
     );
   }
 
+  Future<void> _pickImage() async {
+    final picker = ImagePicker();
+    try {
+      final XFile? image = await picker.pickImage(source: ImageSource.gallery);
+      if (image != null) {
+        final bytes = await image.readAsBytes();
+        setState(() {
+          _selectedImageBytes = bytes;
+          _imageUrl = null; // Clear asset/network url since we have new bytes
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to pick image: $e'), backgroundColor: AppColors.error),
+        );
+      }
+    }
+  }
+
   Widget _buildImageSection() {
+    DecorationImage? decorationImage;
+    if (_selectedImageBytes != null) {
+      decorationImage = DecorationImage(image: MemoryImage(_selectedImageBytes!), fit: BoxFit.cover);
+    } else if (_imageUrl != null) {
+      if (_imageUrl!.startsWith('http')) {
+        decorationImage = DecorationImage(image: NetworkImage(_imageUrl!), fit: BoxFit.cover);
+      } else {
+        decorationImage = DecorationImage(image: AssetImage(_imageUrl!), fit: BoxFit.cover);
+      }
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Item Image', style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
         const SizedBox(height: 12),
         GestureDetector(
-          onTap: () {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Image picker coming soon')));
-          },
+          onTap: _pickImage,
           child: Container(
             height: 160,
             width: double.infinity,
@@ -235,9 +393,9 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: Colors.grey.shade300, style: BorderStyle.solid),
-              image: _imageUrl != null ? DecorationImage(image: AssetImage(_imageUrl!), fit: BoxFit.cover) : null,
+              image: decorationImage,
             ),
-            child: _imageUrl == null
+            child: (_selectedImageBytes == null && _imageUrl == null)
                 ? Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -293,12 +451,30 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
           const SizedBox(height: 16),
           
           // Category
-          DropdownButtonFormField<String>(
-            value: _selectedCategoryId,
-            decoration: _inputDecoration('Category', ''),
-            items: _availableCategories.map((cat) => DropdownMenuItem(value: cat.id, child: Text(cat.name))).toList(),
-            onChanged: (v) => setState(() => _selectedCategoryId = v),
-            validator: (v) => v == null ? 'Required' : null,
+          Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  value: _selectedCategoryId,
+                  decoration: _inputDecoration('Category', ''),
+                  items: _availableCategories.map((cat) => DropdownMenuItem(value: cat.id, child: Text(cat.name))).toList(),
+                  onChanged: (v) => setState(() => _selectedCategoryId = v),
+                  validator: (v) => v == null ? 'Required' : null,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.add, color: AppColors.primary),
+                  tooltip: 'Create New Category',
+                  onPressed: _createNewCategory,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 20),
           

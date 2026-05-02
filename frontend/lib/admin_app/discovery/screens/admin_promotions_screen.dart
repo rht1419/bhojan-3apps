@@ -52,13 +52,10 @@ class _PromoState extends ConsumerState<AdminPromotionsScreen> with AutomaticKee
     final t = TextEditingController(text: promo?.title ?? '');
     final cta = TextEditingController(text: promo?.ctaText ?? '');
     final order = TextEditingController(text: '${promo?.displayOrder ?? 0}');
-    final imageUrl = TextEditingController(
-      text: promo?.bannerImageUrl ?? 'https://via.placeholder.com/800x200',
-    );
-    final start = promo?.startAt ?? DateTime.now();
-    final end = promo?.endAt ?? DateTime.now().add(const Duration(days: 14));
-    final startCtrl = TextEditingController(text: start.toUtc().toIso8601String());
-    final endCtrl = TextEditingController(text: end.toUtc().toIso8601String());
+    final imageUrl = TextEditingController(text: promo?.bannerImageUrl ?? 'https://via.placeholder.com/800x200');
+    final targetId = TextEditingController(text: promo?.targetId ?? '');
+    DateTime start = promo?.startAt ?? DateTime.now();
+    DateTime end = promo?.endAt ?? DateTime.now().add(const Duration(days: 14));
     String targetType = promo?.targetType ?? 'VENDOR';
     final editing = promo != null;
     showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: Colors.white,
@@ -75,38 +72,42 @@ class _PromoState extends ConsumerState<AdminPromotionsScreen> with AutomaticKee
             _tf('Title *', t, 'Promotion title'),
             _tf('CTA Text', cta, 'e.g. Order Now'),
             if (!editing) _tf('Image URL *', imageUrl, 'https://...'),
-            if (!editing) _tf('Start (ISO8601) *', startCtrl, '2026-05-01T00:00:00.000Z'),
-            if (!editing) _tf('End (ISO8601) *', endCtrl, '2026-05-15T23:59:59.999Z'),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: ListTile(title: const Text('Start Date', style: TextStyle(fontSize: 12)), subtitle: Text('${start.day}/${start.month}/${start.year}'),
+                onTap: () async {
+                  final d = await showDatePicker(context: context, initialDate: start, firstDate: DateTime.now().subtract(const Duration(days: 365)), lastDate: DateTime.now().add(const Duration(days: 365)));
+                  if (d != null) ss(() => start = d);
+                })),
+              Expanded(child: ListTile(title: const Text('End Date', style: TextStyle(fontSize: 12)), subtitle: Text('${end.day}/${end.month}/${end.year}'),
+                onTap: () async {
+                  final d = await showDatePicker(context: context, initialDate: end, firstDate: start, lastDate: DateTime.now().add(const Duration(days: 365)));
+                  if (d != null) ss(() => end = d);
+                })),
+            ]),
+            const SizedBox(height: 16),
             DropdownButtonFormField<String>(value: targetType,
               decoration: InputDecoration(labelText: 'Target Type', border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
               items: ['VENDOR', 'CATEGORY', 'MENU_ITEM'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
               onChanged: (v) => ss(() => targetType = v ?? 'VENDOR')),
-            const SizedBox(height: 14), _tf('Display Order', order, '0', num: true),
+            const SizedBox(height: 16),
+            _tf('Target ID (UUID) *', targetId, 'Enter ID of the target'),
+            const SizedBox(height: 8), _tf('Display Order', order, '0', num: true),
             const SizedBox(height: 16),
             SizedBox(width: double.infinity, height: 50, child: ElevatedButton(
               onPressed: busy ? null : () async {
-                if (t.text.trim().isEmpty) return; ss(() => busy = true);
+                if (t.text.trim().isEmpty || targetId.text.trim().isEmpty) return; ss(() => busy = true);
                 try {
                   if (!editing && imageUrl.text.trim().isEmpty) return;
                   final data = <String, dynamic>{
-                    'title': t.text.trim(),
-                    'cta_text': cta.text.trim(),
-                    'target_type': targetType,
-                    'tenant_id': widget.tenantId,
-                    'display_order': int.tryParse(order.text) ?? 0,
+                    'title': t.text.trim(), 'cta_text': cta.text.trim(), 'target_type': targetType, 'target_id': targetId.text.trim(),
+                    'tenant_id': widget.tenantId, 'display_order': int.tryParse(order.text) ?? 0,
                   };
-                  if (editing && promo != null) {
-                    data['is_active'] = true;
-                    await _svc.updatePromotion(promo.id, data);
-                  } else {
-                    data['image_url'] = imageUrl.text.trim();
-                    data['start_at'] = startCtrl.text.trim();
-                    data['end_at'] = endCtrl.text.trim();
-                    await _svc.createPromotion(data);
-                  }
+                  if (editing && promo != null) { data['is_active'] = true; await _svc.updatePromotion(promo.id, data); }
+                  else { data['image_url'] = imageUrl.text.trim(); data['start_at'] = start.toUtc().toIso8601String(); data['end_at'] = end.toUtc().toIso8601String(); await _svc.createPromotion(data); }
                   if (!mounted) return; Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(editing ? 'Updated' : 'Created'), backgroundColor: AppColors.success)); _load();
-                } catch (e) { ss(() => busy = false); }
+                } catch (e) { ss(() => busy = false); if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red)); }
               },
               style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
               child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : Text(editing ? 'Save' : 'Create', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
@@ -165,11 +166,11 @@ class _PromoState extends ConsumerState<AdminPromotionsScreen> with AutomaticKee
         const SizedBox(height: 10),
         Row(children: [
           Text('Active', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
-          Switch(value: p.isActive, activeColor: AppColors.success, onChanged: (v) async { try { await _svc.togglePromotion(p.id, v); _load(); } catch (_) {} }, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
+          Switch(value: p.isActive, activeColor: AppColors.success, onChanged: (v) async { try { await _svc.togglePromotion(p.id, v); _load(); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red)); } }, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
           const Spacer(),
           IconButton(icon: const Icon(Icons.edit_outlined, size: 20, color: AppColors.primary), onPressed: () => _showForm(promo: p), padding: EdgeInsets.zero, constraints: const BoxConstraints()),
           const SizedBox(width: 12),
-          IconButton(icon: Icon(Icons.delete_outline, size: 20, color: Colors.red.shade400), onPressed: () async { try { await _svc.deletePromotion(p.id); _load(); } catch (_) {} }, padding: EdgeInsets.zero, constraints: const BoxConstraints()),
+          IconButton(icon: Icon(Icons.delete_outline, size: 20, color: Colors.red.shade400), onPressed: () async { try { await _svc.deletePromotion(p.id); _load(); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red)); } }, padding: EdgeInsets.zero, constraints: const BoxConstraints()),
         ]),
       ]),
     );

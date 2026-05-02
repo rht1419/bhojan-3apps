@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../auth/providers/vendor_auth_provider.dart';
+import '../../menu/providers/vendor_menu_provider.dart';
 
 class VendorDashboardScreen extends ConsumerWidget {
   const VendorDashboardScreen({super.key});
@@ -35,16 +37,19 @@ class VendorDashboardScreen extends ConsumerWidget {
           ],
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16.0),
-            child: CircleAvatar(
-              radius: 16,
-              backgroundColor: AppColors.primary.withValues(alpha: 0.2),
-              child: Text(
-                initials,
-                style: AppTextStyles.labelMedium.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
+          GestureDetector(
+            onTap: () => context.push('/vendor/profile'),
+            child: Padding(
+              padding: const EdgeInsets.only(right: 16.0),
+              child: CircleAvatar(
+                radius: 16,
+                backgroundColor: AppColors.primary.withValues(alpha: 0.2),
+                child: Text(
+                  initials,
+                  style: AppTextStyles.labelMedium.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),
@@ -84,11 +89,11 @@ class VendorDashboardScreen extends ConsumerWidget {
             // Quick Actions
             Row(
               children: [
-                _buildQuickActionCard(Icons.add, 'Add Dish'),
+                _buildQuickActionCard(Icons.add, 'Add Dish', onTap: () => context.push('/vendor/menu/item-form')),
                 const SizedBox(width: 12),
-                _buildQuickActionCard(Icons.list, 'View Menu'),
+                _buildQuickActionCard(Icons.list, 'View Menu', onTap: () => context.go('/vendor/menu-management')),
                 const SizedBox(width: 12),
-                _buildQuickActionCard(Icons.payments_outlined, 'Payouts'),
+                _buildQuickActionCard(Icons.payments_outlined, 'Payouts', onTap: () {}),
               ],
             ),
             const SizedBox(height: 32),
@@ -115,23 +120,7 @@ class VendorDashboardScreen extends ConsumerWidget {
             // Business Health
             Text('Business Health', style: AppTextStyles.headlineSmall),
             const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10)],
-              ),
-              child: Row(
-                children: [
-                  _buildHealthStat('Rating', '4.8', Icons.star),
-                  _buildDivider(),
-                  _buildHealthStat('Prep Time', '12m', null),
-                  _buildDivider(),
-                  _buildHealthStat('Active\nPromos', '2', null),
-                ],
-              ),
-            ),
+            const _BusinessHealthBlock(),
             const SizedBox(height: 32),
 
             // Analytics placeholder
@@ -194,21 +183,24 @@ class VendorDashboardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildQuickActionCard(IconData icon, String label) {
+  Widget _buildQuickActionCard(IconData icon, String label, {VoidCallback? onTap}) {
     return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10)],
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: AppColors.primary),
-            const SizedBox(height: 8),
-            Text(label, style: AppTextStyles.labelMedium, textAlign: TextAlign.center),
-          ],
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10)],
+          ),
+          child: Column(
+            children: [
+              Icon(icon, color: AppColors.primary),
+              const SizedBox(height: 8),
+              Text(label, style: AppTextStyles.labelMedium, textAlign: TextAlign.center),
+            ],
+          ),
         ),
       ),
     );
@@ -350,3 +342,90 @@ class VendorDashboardScreen extends ConsumerWidget {
     );
   }
 }
+
+class _BusinessHealthBlock extends ConsumerStatefulWidget {
+  const _BusinessHealthBlock();
+
+  @override
+  ConsumerState<_BusinessHealthBlock> createState() => _BusinessHealthBlockState();
+}
+
+class _BusinessHealthBlockState extends ConsumerState<_BusinessHealthBlock> {
+  bool _isLoading = true;
+  double _rating = 0.0;
+  int _activePromos = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStats();
+  }
+
+  Future<void> _loadStats() async {
+    try {
+      final summary = await ref.read(vendorMenuApiProvider).getRatingSummary();
+      _rating = (summary['avg_rating'] as num?)?.toDouble() ?? 0.0;
+      
+      final promos = await ref.read(vendorMenuApiProvider).getPromotions();
+      _activePromos = promos.where((p) => p['status'] == 'ACTIVE').length;
+    } catch (e) {
+      // Ignore errors for dashboard stats
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Widget _buildHealthStat(String label, String value, IconData? icon) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(label, style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade600), textAlign: TextAlign.center),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(value, style: AppTextStyles.headlineMedium.copyWith(color: AppColors.primary)),
+              if (icon != null) ...[
+                const SizedBox(width: 4),
+                Icon(icon, color: AppColors.primary, size: 20),
+              ]
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDivider() {
+    return Container(width: 1, height: 40, color: Colors.grey.shade200);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return Container(
+        height: 100,
+        alignment: Alignment.center,
+        child: const CircularProgressIndicator(color: AppColors.primary),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10)],
+      ),
+      child: Row(
+        children: [
+          _buildHealthStat('Rating', _rating > 0 ? _rating.toStringAsFixed(1) : '-', Icons.star),
+          _buildDivider(),
+          _buildHealthStat('Prep Time', '12m', null), // Mock as we don't have prep time API yet
+          _buildDivider(),
+          _buildHealthStat('Active\nPromos', '$_activePromos', null),
+        ],
+      ),
+    );
+  }
+}
+

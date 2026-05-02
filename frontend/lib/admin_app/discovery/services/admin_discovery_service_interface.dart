@@ -1,6 +1,10 @@
+import '../../../features/auth/models/tenant_model.dart';
 import '../models/admin_discovery_models.dart';
 
 abstract class AdminDiscoveryServiceInterface {
+  // Common
+  Future<List<TenantModel>> getTenants();
+
   // A-13: Sites
   Future<List<TenantSite>> getSites(String tenantId);
   Future<TenantSite> createSite(String tenantId, CreateSiteDto dto);
@@ -19,13 +23,16 @@ abstract class AdminDiscoveryServiceInterface {
   Future<void> updateDiscoveryConfig(String tenantId, DiscoveryConfig config);
 
   // A-16: Menu Curation
-  Future<List<MenuCurationItem>> getMenuCuration(String tenantId);
+  Future<List<MenuCurationItem>> getMenuCuration(String tenantId, {String? vendorId});
   Future<void> setMenuConstraint(Map<String, dynamic> data);
   Future<void> updateMenuConstraint(String id, Map<String, dynamic> data);
   Future<void> removeMenuConstraint(String id);
 
   // A-17: Vendor Visibility
   Future<void> toggleVisibility(String mappingId, bool isVisible);
+  Future<void> updateVendorProfile(String vendorId, Map<String, dynamic> data);
+  Future<void> suspendVendor(String vendorId, String reason);
+  Future<void> reactivateVendor(String vendorId);
 
   // A-18: Promotions
   Future<List<AdminPromotion>> getPromotions(String tenantId);

@@ -93,6 +93,21 @@ class MenuCategoryModel {
     this.items = const [],
   });
 
+  MenuCategoryModel copyWith({
+    String? id,
+    String? name,
+    int? displayOrder,
+    List<MenuItemModel>? items,
+    int? itemCount, // Note: not used in class properties, but keeping for compatibility if it was used somewhere
+  }) {
+    return MenuCategoryModel(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      displayOrder: displayOrder ?? this.displayOrder,
+      items: items ?? this.items,
+    );
+  }
+
   factory MenuCategoryModel.fromJson(Map<String, dynamic> json) {
     return MenuCategoryModel(
       id: json['id']?.toString() ?? '',

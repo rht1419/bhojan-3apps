@@ -26,13 +26,11 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
     _loadMenu();
   }
 
   @override
   void dispose() {
-    _tabController.dispose();
     super.dispose();
   }
 
@@ -281,6 +279,62 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
     );
   }
 
+  void _editCategory(MenuCategoryModel category) {
+    final controller = TextEditingController(text: category.name);
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text('Edit Category', style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w800)),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: 'Category name',
+            hintStyle: GoogleFonts.manrope(color: Colors.grey.shade400),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary, width: 2)),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogCtx).pop(), child: Text('Cancel', style: GoogleFonts.manrope(color: Colors.grey.shade600))),
+          ElevatedButton(
+            onPressed: () async {
+              final name = controller.text.trim();
+              if (name.isEmpty || name == category.name) return;
+              if (AppConfig.useMockServices) {
+                setState(() {
+                  final idx = _categories.indexWhere((c) => c.id == category.id);
+                  if (idx != -1) {
+                    _categories[idx] = _categories[idx].copyWith(name: name);
+                  }
+                });
+                Navigator.of(dialogCtx).pop();
+                return;
+              }
+              Navigator.of(dialogCtx).pop();
+              try {
+                await ref.read(vendorMenuApiProvider).updateCategory(category.id, name);
+                if (!mounted) return;
+                await _loadMenu();
+              } catch (e) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Could not update category: $e', style: GoogleFonts.manrope()),
+                    backgroundColor: Colors.red.shade700,
+                  ),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)), elevation: 0),
+            child: Text('Save', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700, color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Color _foodTypeColor(String type) {
     switch (type) {
       case 'VEG': return const Color(0xFF388E3C);
@@ -303,6 +357,12 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
         centerTitle: true,
         title: Text('My Menu', style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
         actions: [
+          IconButton(
+            onPressed: _addCategory,
+            icon: const Icon(Icons.create_new_folder_outlined, color: AppColors.primary, size: 22),
+            tooltip: 'Add Category',
+          ),
+          const SizedBox(width: 4),
           TextButton.icon(
             onPressed: () {
               context.push('/vendor/menu/item-form');
@@ -312,31 +372,12 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
           ),
           const SizedBox(width: 4),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: AppColors.primary,
-          unselectedLabelColor: Colors.grey.shade500,
-          indicatorColor: AppColors.primary,
-          indicatorWeight: 3,
-          labelStyle: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w700),
-          unselectedLabelStyle: GoogleFonts.manrope(fontSize: 14, fontWeight: FontWeight.w500),
-          tabs: const [
-            Tab(text: 'Menu'),
-            Tab(text: 'Hours'),
-          ],
-        ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _isLoading ? _buildSkeleton() : _buildMenuTab(),
-          _buildHoursTab(),
-        ],
-      ),
+      body: _isLoading ? _buildSkeleton() : _buildMenuTab(),
       floatingActionButton: FloatingActionButton(
-        onPressed: _addCategory,
+        onPressed: () => context.push('/vendor/menu/hours'),
         backgroundColor: AppColors.primary,
-        child: const Icon(Icons.create_new_folder_rounded, color: Colors.white),
+        child: const Icon(Icons.access_time_rounded, color: Colors.white),
       ),
     );
   }
@@ -444,11 +485,7 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
               ),
               // Edit category
               IconButton(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Edit category coming soon', style: GoogleFonts.manrope()), backgroundColor: AppColors.primary, duration: const Duration(seconds: 1)),
-                  );
-                },
+                onPressed: () => _editCategory(category),
                 icon: Icon(Icons.edit_rounded, size: 16, color: Colors.grey.shade500),
                 visualDensity: VisualDensity.compact,
               ),
@@ -554,67 +591,4 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
     );
   }
 
-  // ── Hours Tab (placeholder → V-08) ────────────────────────────────
-
-  Widget _buildHoursTab() {
-    return Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: AppColors.primary.withValues(alpha: 0.06),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(Icons.schedule_rounded, size: 48, color: AppColors.primary.withValues(alpha: 0.4)),
-        ),
-        const SizedBox(height: 20),
-        Text('Operating Hours', style: GoogleFonts.plusJakartaSans(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
-        const SizedBox(height: 8),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 40),
-          child: Text(
-            'Set your daily operating hours and meal slots.',
-            textAlign: TextAlign.center,
-            style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500, height: 1.5),
-          ),
-        ),
-        const SizedBox(height: 24),
-        ElevatedButton(
-          onPressed: () => context.push('/vendor/menu/hours'),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          ),
-          child: Text('Edit Operating Hours', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: Colors.white)),
-        ),
-        const SizedBox(height: 24),
-        // Mock hours display
-        _buildMockHourRow('Monday - Friday', '7:00 AM – 3:00 PM'),
-        _buildMockHourRow('Saturday', '8:00 AM – 1:00 PM'),
-        _buildMockHourRow('Sunday', 'Closed'),
-      ]),
-    );
-  }
-
-  Widget _buildMockHourRow(String day, String hours) {
-    final isClosed = hours == 'Closed';
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.grey.shade200),
-        ),
-        child: Row(children: [
-          Icon(Icons.calendar_today_rounded, size: 16, color: isClosed ? Colors.red.shade400 : AppColors.primary),
-          const SizedBox(width: 10),
-          Expanded(child: Text(day, style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary))),
-          Text(hours, style: GoogleFonts.manrope(fontSize: 12, fontWeight: FontWeight.w600, color: isClosed ? Colors.red.shade500 : Colors.grey.shade600)),
-        ]),
-      ),
-    );
-  }
 }

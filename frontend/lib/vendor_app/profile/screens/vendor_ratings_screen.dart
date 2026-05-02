@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../menu/providers/vendor_menu_provider.dart';
 
 class ReviewModel {
   final String id;
@@ -30,34 +31,15 @@ class VendorRatingsScreen extends ConsumerStatefulWidget {
 
 class _VendorRatingsScreenState extends ConsumerState<VendorRatingsScreen> {
   bool _isLoading = true;
+  bool _isLoadingMore = false;
+  int _currentPage = 1;
+  bool _hasMoreReviews = true;
 
-  // Mock Data
-  final double _averageRating = 4.8;
-  final int _totalReviews = 120;
-  final Map<int, int> _ratingDistribution = {
-    5: 80,
-    4: 25,
-    3: 10,
-    2: 3,
-    1: 2,
-  };
+  double _averageRating = 0.0;
+  int _totalReviews = 0;
+  Map<int, int> _ratingDistribution = {5: 0, 4: 0, 3: 0, 2: 0, 1: 0};
 
-  final List<ReviewModel> _reviews = [
-    ReviewModel(
-      id: 'rev1',
-      authorName: 'Sarah J.',
-      rating: 5,
-      text: 'Absolutely fantastic service. The produce was fresh and delivery was right on time. Will definitely be ordering again for our weekly supplies.',
-      date: DateTime(2023, 10, 24),
-    ),
-    ReviewModel(
-      id: 'rev2',
-      authorName: 'Michael T.',
-      rating: 4,
-      text: 'Great quality overall, but one of the boxes was slightly damaged upon arrival. The support team was quick to resolve it though.',
-      date: DateTime(2023, 10, 20),
-    ),
-  ];
+  List<ReviewModel> _reviews = [];
 
   @override
   void initState() {
@@ -67,9 +49,73 @@ class _VendorRatingsScreenState extends ConsumerState<VendorRatingsScreen> {
 
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
-    // Mock API call to EP-71 and EP-72
-    await Future.delayed(const Duration(milliseconds: 600));
-    if (mounted) setState(() => _isLoading = false);
+    _currentPage = 1;
+    _hasMoreReviews = true;
+
+    try {
+      final svc = ref.read(vendorMenuApiProvider);
+      final summary = await svc.getRatingSummary();
+      
+      _averageRating = (summary['avg_rating'] as num?)?.toDouble() ?? 0.0;
+      _totalReviews = (summary['total_ratings'] as num?)?.toInt() ?? 0;
+      
+      if (summary['breakdown'] is Map) {
+         final dist = summary['breakdown'] as Map;
+         _ratingDistribution = {
+           5: (dist['5'] as num?)?.toInt() ?? 0,
+           4: (dist['4'] as num?)?.toInt() ?? 0,
+           3: (dist['3'] as num?)?.toInt() ?? 0,
+           2: (dist['2'] as num?)?.toInt() ?? 0,
+           1: (dist['1'] as num?)?.toInt() ?? 0,
+         };
+      }
+
+      final revs = await svc.getReviews(page: _currentPage);
+      _reviews = revs.map(_parseReview).toList();
+      _hasMoreReviews = revs.length == 10; // backend REVIEWS_PAGE_SIZE = 10
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to load ratings: $e'), backgroundColor: AppColors.error),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_isLoadingMore || !_hasMoreReviews) return;
+    setState(() => _isLoadingMore = true);
+    _currentPage++;
+    try {
+       final svc = ref.read(vendorMenuApiProvider);
+       final revs = await svc.getReviews(page: _currentPage);
+       if (revs.isEmpty) {
+         _hasMoreReviews = false;
+       } else {
+         _reviews.addAll(revs.map(_parseReview));
+         _hasMoreReviews = revs.length == 10; // backend REVIEWS_PAGE_SIZE = 10
+       }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to load more reviews: $e'), backgroundColor: AppColors.error),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingMore = false);
+    }
+  }
+
+  ReviewModel _parseReview(Map<String, dynamic> data) {
+     return ReviewModel(
+       id: data['rating_id']?.toString() ?? data['id']?.toString() ?? '',
+       authorName: data['user_name']?.toString() ?? 'Anonymous',
+       rating: (data['rating'] as num?)?.toInt() ?? 5,
+       text: data['review']?.toString() ?? '',
+       date: data['created_at'] != null ? DateTime.tryParse(data['created_at'].toString()) ?? DateTime.now() : DateTime.now(),
+     );
   }
 
   @override
@@ -286,17 +332,17 @@ class _VendorRatingsScreenState extends ConsumerState<VendorRatingsScreen> {
                 );
               },
             ),
-          if (_reviews.isNotEmpty) ...[
+          if (_reviews.isNotEmpty && _hasMoreReviews) ...[
             const Divider(height: 1),
             TextButton(
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Load More coming soon')));
-              },
+              onPressed: _isLoadingMore ? null : _loadMore,
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: const RoundedRectangleBorder(borderRadius: BorderRadius.only(bottomLeft: Radius.circular(16), bottomRight: Radius.circular(16))),
               ),
-              child: Text('Load More', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: AppColors.primary)),
+              child: _isLoadingMore 
+                  ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Text('Load More', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: AppColors.primary)),
             ),
           ]
         ],

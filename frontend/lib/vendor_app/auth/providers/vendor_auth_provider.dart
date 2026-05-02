@@ -247,8 +247,8 @@ class VendorAuthNotifier extends StateNotifier<VendorAuthState> {
   /// EP-19 — Update vendor profile.
   Future<bool> updateProfile(Map<String, dynamic> fields) async {
     try {
-      final updated = await _service.updateProfile(fields);
-      state = state.copyWith(profile: updated);
+      await _service.updateProfile(fields);
+      await loadProfile(); // Reload full profile to merge user + vendor_profile fields
       return true;
     } on VendorAuthException catch (e) {
       state = state.copyWith(errorMessage: e.message, errorCode: e.code);

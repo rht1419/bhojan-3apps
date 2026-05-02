@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../../../../core/api/api_client.dart';
+import '../../../../features/auth/models/tenant_model.dart';
 import '../models/admin_discovery_models.dart';
 import 'admin_discovery_service_interface.dart';
 
@@ -67,6 +68,18 @@ class RealAdminDiscoveryService implements AdminDiscoveryServiceInterface {
       }
     }
     return Exception(message);
+  }
+
+  @override
+  Future<List<TenantModel>> getTenants() async {
+    try {
+      final response = await _api.get('/tenants');
+      final inner = _unwrapOuter(response.data);
+      final list = _asJsonList(inner);
+      return list.map((j) => TenantModel.fromJson(j)).toList();
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
   }
 
   // ── A-13: Sites ──────────────────────────────────────────────────
@@ -213,32 +226,64 @@ class RealAdminDiscoveryService implements AdminDiscoveryServiceInterface {
     String tenantId,
     DiscoveryConfig config,
   ) async {
-    throw Exception(
-      'Saving discovery configuration is not exposed on the API yet. '
-      'Use database or a future admin tenant-settings PATCH.',
-    );
+    try {
+      await _api.dio.patch(
+        '/admin/tenants/$tenantId/settings',
+        data: {
+          'is_discovery_enabled': config.discoveryEnabled,
+          'subsidy_type': config.subsidyType,
+          'ordering_windows': config.orderingWindows.map((w) => w.toJson()).toList(),
+          'allowed_meal_types': config.allowedMealTypes,
+        },
+      );
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
   }
 
-  // ── A-16: Menu Curation (no backend yet) ─────────────────────────
+  // ── A-16: Menu Curation (EP-79 → EP-82) ─────────────────────────
 
   @override
-  Future<List<MenuCurationItem>> getMenuCuration(String tenantId) async {
-    return [];
+  Future<List<MenuCurationItem>> getMenuCuration(String tenantId, {String? vendorId}) async {
+    try {
+      final query = <String, dynamic>{'tenant_id': tenantId};
+      if (vendorId != null && vendorId.isNotEmpty) {
+        query['vendor_id'] = vendorId;
+      }
+      final response = await _api.get('/admin/menu-curation', queryParameters: query);
+      final inner = _unwrapOuter(response.data);
+      final list = _asJsonList(inner);
+      return list.map((e) => MenuCurationItem.fromJson(e)).toList();
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
   }
 
   @override
   Future<void> setMenuConstraint(Map<String, dynamic> data) async {
-    throw Exception('Menu curation API is not implemented yet.');
+    try {
+      await _api.post('/admin/menu-curation', data: data);
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
   }
 
   @override
   Future<void> updateMenuConstraint(String id, Map<String, dynamic> data) async {
-    throw Exception('Menu curation API is not implemented yet.');
+    try {
+      await _api.dio.patch('/admin/menu-curation/$id', data: data);
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
   }
 
   @override
   Future<void> removeMenuConstraint(String id) async {
-    throw Exception('Menu curation API is not implemented yet.');
+    try {
+      await _api.delete('/admin/menu-curation/$id');
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
   }
 
   // ── A-17: Vendor Visibility ───────────────────────────────────────
@@ -246,6 +291,33 @@ class RealAdminDiscoveryService implements AdminDiscoveryServiceInterface {
   @override
   Future<void> toggleVisibility(String mappingId, bool isVisible) async {
     await updateAssignment(mappingId, {'is_visible': isVisible});
+  }
+
+  @override
+  Future<void> updateVendorProfile(String vendorId, Map<String, dynamic> data) async {
+    try {
+      await _api.dio.patch('/admin/vendors/$vendorId', data: data);
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+
+  @override
+  Future<void> suspendVendor(String vendorId, String reason) async {
+    try {
+      await _api.post('/admin/vendors/$vendorId/suspend', data: {'reason': reason});
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+
+  @override
+  Future<void> reactivateVendor(String vendorId) async {
+    try {
+      await _api.post('/admin/vendors/$vendorId/reactivate', data: {'reason': 'Reactivated by admin'});
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
   }
 
   // ── A-18: Promotions ────────────────────────────────────────────

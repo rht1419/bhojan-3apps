@@ -17,8 +17,9 @@ class AdminMenuCurationScreen extends ConsumerStatefulWidget {
 class _CurationState extends ConsumerState<AdminMenuCurationScreen> with AutomaticKeepAliveClientMixin {
   late final AdminDiscoveryServiceInterface _svc;
   List<MenuCurationItem> _items = [];
+  List<TenantVendorMapping> _vendors = [];
   bool _loading = true;
-  String _vendorFilter = 'All vendors';
+  String? _selectedVendorId;
 
   @override
   bool get wantKeepAlive => true;
@@ -32,12 +33,17 @@ class _CurationState extends ConsumerState<AdminMenuCurationScreen> with Automat
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    try { _items = await _svc.getMenuCuration(widget.tenantId); } catch (_) {}
-    if (mounted) setState(() => _loading = false);
+    try {
+      if (_vendors.isEmpty) {
+        _vendors = await _svc.getAssignments(widget.tenantId);
+      }
+      _items = await _svc.getMenuCuration(widget.tenantId, vendorId: _selectedVendorId);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: AppColors.error));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
-
-  List<String> get _vendors => ['All vendors', ..._items.map((i) => i.vendorName).toSet()];
-  List<MenuCurationItem> get _filtered => _vendorFilter == 'All vendors' ? _items : _items.where((i) => i.vendorName == _vendorFilter).toList();
 
   Color _foodDot(String? ft) {
     if (ft == 'VEG') return Colors.green;
@@ -49,16 +55,25 @@ class _CurationState extends ConsumerState<AdminMenuCurationScreen> with Automat
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading && _vendors.isEmpty) return const Center(child: CircularProgressIndicator());
     return Column(children: [
-      Padding(padding: const EdgeInsets.all(16), child: DropdownButtonFormField<String>(
-        value: _vendorFilter, decoration: InputDecoration(labelText: 'Filter by vendor', border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), filled: true, fillColor: Colors.white),
-        items: _vendors.map((v) => DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis))).toList(),
-        onChanged: (v) => setState(() => _vendorFilter = v ?? 'All vendors'),
+      Padding(padding: const EdgeInsets.all(16), child: DropdownButtonFormField<String?>(
+        value: _selectedVendorId,
+        decoration: InputDecoration(labelText: 'Filter by vendor', border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), filled: true, fillColor: Colors.white),
+        items: [
+          const DropdownMenuItem(value: null, child: Text('All vendors', overflow: TextOverflow.ellipsis)),
+          ..._vendors.map((v) => DropdownMenuItem(value: v.vendorProfileId, child: Text(v.businessName, overflow: TextOverflow.ellipsis))),
+        ],
+        onChanged: (v) {
+          setState(() => _selectedVendorId = v);
+          _load();
+        },
       )),
-      Expanded(child: _filtered.isEmpty
-        ? Center(child: Text('No menu items', style: TextStyle(color: Colors.grey.shade500)))
-        : RefreshIndicator(onRefresh: _load, child: ListView.builder(padding: const EdgeInsets.symmetric(horizontal: 16), itemCount: _filtered.length, itemBuilder: (_, i) => _row(_filtered[i])))),
+      if (_loading) const Expanded(child: Center(child: CircularProgressIndicator())),
+      if (!_loading)
+        Expanded(child: _items.isEmpty
+          ? Center(child: Text('No menu items', style: TextStyle(color: Colors.grey.shade500)))
+          : RefreshIndicator(onRefresh: _load, child: ListView.builder(padding: const EdgeInsets.symmetric(horizontal: 16), itemCount: _items.length, itemBuilder: (_, i) => _row(_items[i])))),
     ]);
   }
 
@@ -76,16 +91,16 @@ class _CurationState extends ConsumerState<AdminMenuCurationScreen> with Automat
       Text(item.vendorName, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
       const SizedBox(height: 10),
       Row(children: [
-        _toggle('Hide', !item.isVisible, Colors.orange, (v) async { try { await _svc.updateMenuConstraint(item.id, {'is_visible': !v}); _load(); } catch (_) {} }),
+        _toggle('Hide', !item.isVisible, Colors.orange, (v) async { try { await _svc.updateMenuConstraint(item.id, {'is_visible': !v}); _load(); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red)); } }),
         const SizedBox(width: 12),
-        _toggle('Force OOS', item.forceOos, Colors.red, (v) async { try { await _svc.updateMenuConstraint(item.id, {'force_oos': v}); _load(); } catch (_) {} }),
+        _toggle('Force OOS', item.forceOos, Colors.red, (v) async { try { await _svc.updateMenuConstraint(item.id, {'force_oos': v}); _load(); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red)); } }),
         const Spacer(),
         SizedBox(width: 70, height: 36, child: TextFormField(
-          initialValue: item.maxQty?.toString() ?? '', keyboardType: TextInputType.number, style: const TextStyle(fontSize: 13),
+          initialValue: item.maxQtyPerItem?.toString() ?? '', keyboardType: TextInputType.number, style: const TextStyle(fontSize: 13),
           decoration: InputDecoration(hintText: 'Max', isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
             enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300))),
-          onFieldSubmitted: (v) async { try { await _svc.updateMenuConstraint(item.id, {'max_qty': int.tryParse(v)}); _load(); } catch (_) {} },
+          onFieldSubmitted: (v) async { try { await _svc.updateMenuConstraint(item.id, {'max_qty_per_item': int.tryParse(v)}); _load(); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red)); } },
         )),
       ]),
     ]),
