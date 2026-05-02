@@ -36,9 +36,9 @@ export class SsoController {
     @Req() req: Request,
     @Res({ passthrough: false }) res: Response,
   ) {
-    const flutterBase = process.env.FLUTTER_BASE_URL ?? 'http://localhost:4200';
+    const flutterBase = (process.env.FLUTTER_BASE_URL ?? 'http://localhost:4200').replace(/\/?#?\/?$/, '');
     if (error) {
-      return res.redirect(`${flutterBase}/sso-error?code=SSO_IDP_REJECTED`);
+      return res.redirect(`${flutterBase}/#/sso-error?code=SSO_IDP_REJECTED`);
     }
     try {
       const tokens = await this.sso.handleCallback(code, state, ip, req.get('user-agent') ?? undefined);
@@ -46,7 +46,7 @@ export class SsoController {
         token: tokens.accessToken,
         refresh: tokens.refreshToken,
       });
-      return res.redirect(`${flutterBase}/sso-callback?${params.toString()}`);
+      return res.redirect(`${flutterBase}/#/sso-callback?${params.toString()}`);
     } catch (err: unknown) {
       let errCode = 'SSO_FAILED';
       if (err instanceof HttpException) {
@@ -56,7 +56,7 @@ export class SsoController {
           if (typeof c === 'string') errCode = c;
         }
       }
-      return res.redirect(`${flutterBase}/sso-error?code=${encodeURIComponent(errCode)}`);
+      return res.redirect(`${flutterBase}/#/sso-error?code=${encodeURIComponent(errCode)}`);
     }
   }
 
