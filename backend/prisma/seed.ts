@@ -310,7 +310,10 @@ async function wipePreviousBhojanSeed() {
   console.log('Wipe complete.');
 }
 
+const VEG_ONLY_CUISINES = ['South Indian', 'Café', 'Healthy'];
+
 async function seedVendorMenu(vendorId: string, cuisine: string) {
+  const isVegOnly = VEG_ONLY_CUISINES.includes(cuisine);
   const cats = ['Meals', 'Breakfast', 'Beverages'];
   const catRows: { id: string; name: string }[] = [];
   for (let c = 0; c < cats.length; c++) {
@@ -327,7 +330,7 @@ async function seedVendorMenu(vendorId: string, cuisine: string) {
     { catIdx: 1, name: 'Masala Dosa', price: '65.00', food: FoodType.VEG, desc: 'Crisp dosa with potato masala' },
     { catIdx: 2, name: 'Masala Chai', price: '15.00', food: FoodType.VEG, desc: 'Spiced tea' },
     { catIdx: 2, name: 'Fresh Juice', price: '50.00', food: FoodType.VEG, desc: 'Seasonal fruit juice' },
-  ];
+  ].filter(t => !isVegOnly || t.food !== FoodType.NON_VEG);
   let order = 1;
   const createdItems: { id: string }[] = [];
   for (const t of itemTemplates) {

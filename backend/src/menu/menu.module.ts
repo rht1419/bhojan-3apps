@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { VendorMenuController } from './controllers/vendor-menu.controller.js';
 import { VendorHoursController } from './controllers/vendor-hours.controller.js';
 import { VendorMenuService } from './services/vendor-menu.service.js';
@@ -9,7 +10,7 @@ import { AuditModule } from '../audit/audit.module.js';
 import { RedisModule } from '../redis/redis.module.js';
 
 @Module({
-  imports: [AuthModule, AuditModule, RedisModule],
+  imports: [AuthModule, AuditModule, RedisModule, ConfigModule],
   controllers: [VendorMenuController, VendorHoursController],
   providers: [VendorMenuService, VendorHoursService, MenuRealtimeService],
   exports: [VendorMenuService],

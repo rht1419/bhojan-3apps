@@ -9,7 +9,10 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { VendorMenuService } from '../services/vendor-menu.service.js';
 import { JwtAuthGuard } from '../../auth/guards/jwt.guard.js';
 import { RolesGuard } from '../../auth/guards/roles.guard.js';
@@ -79,5 +82,12 @@ export class VendorMenuController {
   @HttpCode(HttpStatus.OK)
   deleteItem(@CurrentUser() user: JwtPayload, @Param('id') itemId: string) {
     return this.menuService.deleteItem(user.sub, itemId);
+  }
+
+  // POST /vendor/menu/items/upload-image
+  @Post('items/upload-image')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
+  uploadImage(@CurrentUser() user: JwtPayload, @UploadedFile() file: any) {
+    return this.menuService.uploadMenuImage(user.sub, file);
   }
 }

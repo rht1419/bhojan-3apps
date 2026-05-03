@@ -419,15 +419,24 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
                                 color: Colors.black.withValues(alpha: 0.15),
                                 blurRadius: 8)
                           ]),
-                      child: Center(
-                          child: Text(
-                              menu.businessName.isNotEmpty
-                                  ? menu.businessName.substring(0, 1)
-                                  : '?',
-                              style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.primary))),
+                      clipBehavior: Clip.antiAlias,
+                      child: menu.logoUrl != null
+                          ? Image.network(
+                              menu.logoUrl!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Center(
+                                child: Text(
+                                  menu.businessName.isNotEmpty ? menu.businessName.substring(0, 1) : '?',
+                                  style: GoogleFonts.plusJakartaSans(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.primary),
+                                ),
+                              ),
+                            )
+                          : Center(
+                              child: Text(
+                                menu.businessName.isNotEmpty ? menu.businessName.substring(0, 1) : '?',
+                                style: GoogleFonts.plusJakartaSans(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.primary),
+                              ),
+                            ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(

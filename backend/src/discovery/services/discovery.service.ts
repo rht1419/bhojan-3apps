@@ -190,9 +190,9 @@ export class DiscoveryService {
       )
       .sort((a, b) => {
         if (a.is_open !== b.is_open) return a.is_open ? -1 : 1;
-        if (a.is_featured !== b.is_featured) return a.is_featured ? -1 : 1;
         if (filters.sort_by === 'rating')
           return (b.avg_rating ?? 0) - (a.avg_rating ?? 0);
+        if (a.is_featured !== b.is_featured) return a.is_featured ? -1 : 1;
         return a.display_order - b.display_order;
       });
 
@@ -262,6 +262,8 @@ export class DiscoveryService {
         cuisine: true,
         avg_rating: true,
         rating_count: true,
+        logo_url: true,
+        banner_url: true,
         schedules: {
           where: { day_of_week: new Date().getUTCDay() },
           select: { close_time: true },
@@ -346,6 +348,8 @@ export class DiscoveryService {
       cuisine: vendorProfile?.cuisine ?? null,
       avg_rating: vendorProfile?.avg_rating ? Number(vendorProfile.avg_rating) : 0,
       rating_count: vendorProfile?.rating_count ?? 0,
+      logo_url: vendorProfile?.logo_url ?? null,
+      banner_url: vendorProfile?.banner_url ?? null,
       categories: categories_data,
     };
 

@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import '../../../core/api/api_client.dart';
 
@@ -70,6 +71,20 @@ class VendorMenuApiService {
       await _api.dio.patch('/vendor/menu/categories/$id', data: {
         'name': name,
       });
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+
+  Future<String> uploadMenuImage(Uint8List bytes, String filename) async {
+    try {
+      final formData = FormData.fromMap({
+        'file': MultipartFile.fromBytes(bytes, filename: filename),
+      });
+      final res = await _api.dio.post('/vendor/menu/items/upload-image', data: formData);
+      final inner = _unwrap(res.data);
+      if (inner is Map && inner['url'] != null) return inner['url'].toString();
+      throw Exception('Upload failed: no URL returned');
     } on DioException catch (e) {
       throw _parse(e);
     }

@@ -80,6 +80,8 @@ class VendorMenuModel {
       cuisine: raw['cuisine'] as String?,
       avgRating: num.tryParse(raw['avg_rating']?.toString() ?? '')?.toDouble() ?? 0.0,
       ratingCount: num.tryParse(raw['rating_count']?.toString() ?? '')?.toInt() ?? 0,
+      logoUrl: raw['logo_url'] as String?,
+      bannerUrl: raw['banner_url'] as String?,
       categories: categories,
     );
   }
