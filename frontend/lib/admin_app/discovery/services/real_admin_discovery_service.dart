@@ -375,22 +375,25 @@ class RealAdminDiscoveryService implements AdminDiscoveryServiceInterface {
   // ── A-19: Ratings moderation (flags + moderate only) ─────────────
 
   @override
-  Future<List<AdminReview>> getReviews({bool? flagged, bool? hidden}) async {
+  Future<List<AdminReview>> getReviews({String? tenantId, bool? flagged, bool? hidden}) async {
     try {
       if (flagged == true) {
         final response = await _api.get('/admin/discovery/ratings/flags');
         final inner = _unwrapOuter(response.data);
-        final list = inner is List
-            ? (inner as List)
-                .map((e) => Map<String, dynamic>.from(e as Map))
-                .toList()
-            : _asJsonList(inner);
+        final list = _asJsonList(inner);
         return list.map(AdminReview.fromFlagRow).toList();
       }
-      if (hidden == true) {
-        return [];
-      }
-      return [];
+      
+      final response = await _api.get(
+        '/admin/discovery/ratings',
+        queryParameters: {
+          if (tenantId != null) 'tenant_id': tenantId,
+          if (hidden != null) 'hidden': hidden.toString(),
+        },
+      );
+      final inner = _unwrapOuter(response.data);
+      final list = _asJsonList(inner);
+      return list.map(AdminReview.fromJson).toList();
     } on DioException catch (e) {
       throw _parse(e);
     }

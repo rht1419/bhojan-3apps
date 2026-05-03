@@ -10,6 +10,7 @@ import '../../sessions/services/admin_session_service.dart';
 import '../../vendors/services/admin_vendor_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import 'package:go_router/go_router.dart';
 import 'widgets/dashboard_shared_components.dart';
 
 class AdminDashboardScreen extends ConsumerStatefulWidget {
@@ -26,6 +27,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
 
   bool _loading = true;
   int _vendorCount = 0;
+  int _pendingVendorCount = 0;
   int _activeSessionCount = 0;
   int _auditTodayCount = 0;
   String? _error;
@@ -49,7 +51,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       _error = null;
     });
     try {
-      final vendorsFuture = _vendorService.listVendors(status: 'all');
+      final vendorsAllFuture = _vendorService.listVendors(status: 'all');
+      final vendorsPendingFuture = _vendorService.listVendors(status: 'pending');
       final sessionsFuture = _sessionService.listSessions(isActive: true);
 
       final now = DateTime.now();
@@ -61,18 +64,21 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       );
 
       final results = await Future.wait([
-        vendorsFuture,
+        vendorsAllFuture,
+        vendorsPendingFuture,
         sessionsFuture,
         auditFuture,
       ]);
 
       final vendors = results[0] as List;
-      final sessions = results[1] as List;
-      final audit = results[2] as AuditLogsResponse;
+      final pending = results[1] as List;
+      final sessions = results[2] as List;
+      final audit = results[3] as AuditLogsResponse;
 
       if (!mounted) return;
       setState(() {
         _vendorCount = vendors.length;
+        _pendingVendorCount = pending.length;
         _activeSessionCount = sessions.length;
         _auditTodayCount = audit.logs.length;
         _loading = false;
@@ -92,118 +98,85 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     final profile = authState.profile;
 
     if (profile == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
+    const primaryGreen = Color(0xFF1B4332);
+    const accentGreen = Color(0xFF95D5B2);
+
     return Scaffold(
-      backgroundColor: AppColors.neutral,
+      backgroundColor: const Color(0xFFF9F9F7),
       appBar: AppBar(
-        backgroundColor: AppColors.tertiary,
-        title: Row(
-          children: [
-            const Icon(Icons.restaurant_menu, color: Colors.white, size: 24),
-            const SizedBox(width: 8),
-            Text('Dashboard', style: AppTextStyles.headlineSmall.copyWith(color: Colors.white)),
-          ],
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: const Icon(Icons.menu, color: primaryGreen),
+        title: const Text(
+          'BHOJAN ADMIN',
+          style: TextStyle(color: primaryGreen, fontWeight: FontWeight.bold, fontSize: 16, letterSpacing: 1.2),
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16.0),
-            child: CircleAvatar(
-              backgroundColor: Colors.white24,
-              radius: 16,
-              child: Text(
-                _getInitials(profile.role),
-                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-              ),
-            ),
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(Icons.account_circle_outlined, color: primaryGreen),
           ),
         ],
       ),
       body: RefreshIndicator(
         onRefresh: _loadDashboardData,
         child: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
           children: [
+            // --- HERO SECTION ---
+            const Text(
+              'System Health',
+              style: TextStyle(
+                color: primaryGreen,
+                fontSize: 28,
+                fontWeight: FontWeight.w900,
+                height: 1.1,
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // --- SYSTEM ACTIVITY TRENDS ---
+            _buildActivityCard(primaryGreen, accentGreen),
+            const SizedBox(height: 16),
+
+            // --- PENDING APPROVALS ---
+            _buildAnalyticsCard(
+              title: 'PENDING APPROVALS',
+              value: _loading ? '...' : _pendingVendorCount.toString(),
+              subtitle: 'Vendors awaiting registration',
+              progress: _pendingVendorCount > 0 ? 0.4 : 0.0, // Visual only
+              color: primaryGreen,
+            ),
+            const SizedBox(height: 12),
+
+            // --- ACTIVE SESSIONS ---
+            _buildAnalyticsCard(
+              title: 'ACTIVE SESSIONS',
+              value: _loading ? '...' : _activeSessionCount.toString(),
+              subtitle: 'Concurrent users',
+              progress: 0.65, // Arbitrary visual
+              color: accentGreen,
+            ),
+            
+            const SizedBox(height: 24),
+            
+            // --- MODULES HEADER ---
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    profile.role.replaceAll('_', ' '),
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
+                const Text(
+                  'Quick Actions',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: primaryGreen),
                 ),
                 const Spacer(),
-                IconButton(
-                  onPressed: _loading ? null : _loadDashboardData,
-                  icon: const Icon(Icons.refresh),
-                  tooltip: 'Refresh',
-                ),
+                if (_loading) const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
               ],
             ),
             const SizedBox(height: 12),
-            if (_error != null)
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.red.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'Failed to load dashboard data: $_error',
-                  style: const TextStyle(color: Colors.red),
-                ),
-              ),
-            if (_loading) const LinearProgressIndicator(),
-            const SizedBox(height: 16),
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              childAspectRatio: 1.35,
-              children: [
-                StatCard(
-                  title: 'TOTAL VENDORS',
-                  value: _loading ? '...' : '$_vendorCount',
-                  icon: Icons.store,
-                  isPrimary: true,
-                ),
-                StatCard(
-                  title: 'ACTIVE SESSIONS',
-                  value: _loading ? '...' : '$_activeSessionCount',
-                  icon: Icons.devices,
-                  isPrimary: true,
-                ),
-                StatCard(
-                  title: 'AUDIT EVENTS',
-                  value: _loading ? '...' : '$_auditTodayCount',
-                  suffix: 'Today',
-                  icon: Icons.history_edu,
-                ),
-                StatCard(
-                  title: 'MY ROLE',
-                  value: _getInitials(profile.role),
-                  icon: Icons.admin_panel_settings,
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            Text(
-              'Modules',
-              style: AppTextStyles.headlineMedium.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
+
+            // --- MODULES GRID (Restored to 3-column) ---
             GridView.count(
               crossAxisCount: 3,
               shrinkWrap: true,
@@ -249,8 +222,112 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 40),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildActivityCard(Color primaryGreen, Color accentGreen) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10)],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('System\nActivity', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, height: 1.2)),
+                  const SizedBox(height: 4),
+                  Text('Actions recorded today: $_auditTodayCount', style: TextStyle(color: Colors.grey.shade500, fontSize: 11)),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD8F3DC),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Text('REAL\nTIME', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF2D6A4F), fontSize: 9, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          // Placeholder for chart using Bars
+          SizedBox(
+            height: 80,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                _bar(40, Colors.grey.shade200),
+                _bar(60, Colors.grey.shade200),
+                _bar(50, Colors.grey.shade200),
+                _bar(_auditTodayCount > 100 ? 80 : 30, Colors.grey.shade200),
+                _bar(_auditTodayCount > 50 ? 60 : 20, Colors.grey.shade200),
+                _bar(55, accentGreen.withOpacity(0.4)),
+                _bar(_auditTodayCount > 0 ? 80 : 5, primaryGreen),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bar(double height, Color color) => Container(
+    width: 24,
+    height: height,
+    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(4)),
+  );
+
+  Widget _buildAnalyticsCard({
+    required String title,
+    required String value,
+    required String subtitle,
+    required double progress,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10)],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: TextStyle(color: Colors.grey.shade500, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
+                const SizedBox(height: 4),
+                Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+                Text(subtitle, style: TextStyle(color: Colors.grey.shade400, fontSize: 10)),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: 44,
+            height: 44,
+            child: CircularProgressIndicator(
+              value: progress,
+              strokeWidth: 6,
+              backgroundColor: Colors.grey.shade100,
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+            ),
+          ),
+        ],
       ),
     );
   }

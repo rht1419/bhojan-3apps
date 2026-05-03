@@ -35,9 +35,9 @@ class _RatingsState extends ConsumerState<AdminRatingsModerationScreen> with Aut
     setState(() => _loading = true);
     try {
       final r = await Future.wait([
-        _svc.getReviews(flagged: true),
-        _svc.getReviews(),
-        _svc.getReviews(hidden: true),
+        _svc.getReviews(tenantId: widget.tenantId, flagged: true),
+        _svc.getReviews(tenantId: widget.tenantId),
+        _svc.getReviews(tenantId: widget.tenantId, hidden: true),
       ]);
       _flagged = r[0];
       _all = r[1];
@@ -98,11 +98,9 @@ class _RatingsState extends ConsumerState<AdminRatingsModerationScreen> with Aut
         _tabBtn(1, 'All (${_all.length})'), const SizedBox(width: 8),
         _tabBtn(2, 'Hidden (${_hidden.length})'),
       ])),
-      Expanded(child: _tab == 0 
-        ? (_current.isEmpty
-            ? Center(child: Text('No flagged reviews', style: TextStyle(color: Colors.grey.shade500)))
-            : RefreshIndicator(onRefresh: _load, child: ListView.builder(padding: const EdgeInsets.symmetric(horizontal: 16), itemCount: _current.length, itemBuilder: (_, i) => _card(_current[i]))))
-        : Center(child: Text('Coming Soon: Global review listing is pending backend implementation.', style: TextStyle(color: Colors.grey.shade500)))
+      Expanded(child: _current.isEmpty
+        ? Center(child: Text(_tab == 0 ? 'No flagged reviews' : _tab == 1 ? 'No reviews found' : 'No hidden reviews', style: TextStyle(color: Colors.grey.shade500)))
+        : RefreshIndicator(onRefresh: _load, child: ListView.builder(padding: const EdgeInsets.symmetric(horizontal: 16), itemCount: _current.length, itemBuilder: (_, i) => _card(_current[i])))
       ),
     ]);
   }

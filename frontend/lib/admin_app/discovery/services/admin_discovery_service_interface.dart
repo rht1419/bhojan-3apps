@@ -42,7 +42,7 @@ abstract class AdminDiscoveryServiceInterface {
   Future<void> deletePromotion(String id);
 
   // A-19: Ratings Moderation
-  Future<List<AdminReview>> getReviews({bool? flagged, bool? hidden});
+  Future<List<AdminReview>> getReviews({String? tenantId, bool? flagged, bool? hidden});
   Future<void> moderateReview(String id, bool isHidden, {String? reason});
   Future<List<Map<String, dynamic>>> getReviewFlags(String reviewId);
 

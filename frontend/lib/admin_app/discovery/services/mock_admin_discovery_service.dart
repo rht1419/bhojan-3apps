@@ -250,7 +250,7 @@ class MockAdminDiscoveryService implements AdminDiscoveryServiceInterface {
   }
 
   @override
-  Future<List<AdminReview>> getReviews({bool? flagged, bool? hidden}) async {
+  Future<List<AdminReview>> getReviews({String? tenantId, bool? flagged, bool? hidden}) async {
     await _delay();
     var res = _reviews.toList();
     if (flagged == true) res = res.where((r) => r.flagCount > 0).toList();

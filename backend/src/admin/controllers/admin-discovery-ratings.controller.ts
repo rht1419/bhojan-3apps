@@ -46,6 +46,16 @@ class VendorRatingSummaryQueryDto {
 export class AdminDiscoveryRatingsController {
   constructor(private readonly ratings: AdminDiscoveryRatingsService) {}
 
+  @Get()
+  @HttpCode(HttpStatus.OK)
+  list(
+    @Query('tenant_id') tenantId?: string,
+    @Query('hidden') hidden?: string,
+  ) {
+    const isHidden = hidden === 'true' ? true : hidden === 'false' ? false : undefined;
+    return this.ratings.listAllRatings(tenantId, isHidden);
+  }
+
   // EP-90
   @Get('flags')
   @HttpCode(HttpStatus.OK)

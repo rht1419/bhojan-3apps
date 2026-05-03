@@ -15,6 +15,39 @@ export class AdminDiscoveryRatingsService {
     private audit: AuditService,
   ) {}
 
+  async listAllRatings(tenantId?: string, isHidden?: boolean) {
+    const ratings = await this.prisma.vendorRating.findMany({
+      where: {
+        ...(isHidden !== undefined ? { is_hidden: isHidden } : {}),
+        ...(tenantId ? {
+          vendor: {
+            tenant_mappings: {
+              some: { tenant_id: tenantId }
+            }
+          }
+        } : {}),
+      },
+      orderBy: { created_at: 'desc' },
+      include: {
+        vendor: { select: { business_name: true } },
+        user: { select: { full_name: true } },
+        _count: { select: { flags: true } },
+      },
+    });
+
+    return (ratings as any[]).map((r) => ({
+      id: r.id,
+      vendor_name: r.vendor.business_name,
+      user_name: r.user ? r.user.full_name : 'Anonymous',
+      rating: r.rating,
+      review_text: r.review,
+      is_hidden: r.is_hidden,
+      hidden_reason: r.hidden_reason,
+      flag_count: r._count.flags,
+      created_at: r.created_at,
+    }));
+  }
+
   // EP-90
   async getFlaggedRatings() {
     const flags = await this.prisma.ratingFlag.findMany({
