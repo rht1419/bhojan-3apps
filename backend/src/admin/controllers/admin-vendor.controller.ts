@@ -222,4 +222,11 @@ export class AdminVendorController {
   ) {
     return this.adminVendor.createMenuConstraint(dto, user.sub);
   }
+
+  @Get('vendors/:id/categories')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  getVendorCategories(@Param('id', ParseUUIDPipe) vendorId: string) {
+    return this.adminVendor.getVendorCategories(vendorId);
+  }
 }

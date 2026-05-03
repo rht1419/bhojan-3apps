@@ -434,8 +434,17 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
           PromotionCarousel(
             promotions: _promotions,
             onTap: (promo) async {
+              // 1. Track click
               final service = ref.read(discoveryServiceProvider);
-              await service.trackPromotionClick(promotionId: promo.id);
+              service.trackPromotionClick(promotionId: promo.id);
+
+              // 2. Navigate based on target
+              if (promo.vendorId != null) {
+                context.push(
+                  '/vendor-menu/${promo.vendorId}',
+                  extra: {'vendorName': promo.title},
+                );
+              }
             },
           ),
           const SizedBox(height: 20),

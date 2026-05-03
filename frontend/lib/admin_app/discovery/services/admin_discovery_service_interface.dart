@@ -49,4 +49,6 @@ abstract class AdminDiscoveryServiceInterface {
   // A-20: Discovery Analytics
   Future<DiscoveryAnalytics> getAnalytics(String tenantId, {String? from, String? to});
   Future<void> exportAnalytics(String tenantId, {String? from, String? to});
+
+  Future<List<Map<String, dynamic>>> getVendorCategories(String vendorId);
 }

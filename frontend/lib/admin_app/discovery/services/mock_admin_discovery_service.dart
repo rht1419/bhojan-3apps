@@ -303,4 +303,13 @@ class MockAdminDiscoveryService implements AdminDiscoveryServiceInterface {
   Future<void> exportAnalytics(String tenantId, {String? from, String? to}) async {
     await _delay();
   }
+
+  @override
+  Future<List<Map<String, dynamic>>> getVendorCategories(String vendorId) async {
+    await _delay();
+    return [
+      {'id': 'cat-1', 'name': 'Mock Category 1'},
+      {'id': 'cat-2', 'name': 'Mock Category 2'},
+    ];
+  }
 }

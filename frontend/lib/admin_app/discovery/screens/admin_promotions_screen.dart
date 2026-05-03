@@ -48,19 +48,26 @@ class _PromoState extends ConsumerState<AdminPromotionsScreen> {
   }
 
   void _showForm({AdminPromotion? promo}) {
-    final t = TextEditingController(text: promo?.title ?? '');
-    final cta = TextEditingController(text: promo?.ctaText ?? '');
-    final order = TextEditingController(text: '${promo?.displayOrder ?? 0}');
-    final imageUrl = TextEditingController(text: promo?.bannerImageUrl ?? 'https://via.placeholder.com/800x200');
-    final targetId = TextEditingController(text: promo?.targetId ?? '');
+    final titleC = TextEditingController(text: promo?.title ?? '');
+    final ctaC = TextEditingController(text: promo?.ctaText ?? '');
+    final orderC = TextEditingController(text: '${promo?.displayOrder ?? 0}');
+    final imageC = TextEditingController(text: promo?.bannerImageUrl ?? 'https://via.placeholder.com/800x200');
+    final targetIdC = TextEditingController(text: promo?.targetId ?? '');
+    final vendorIdC = TextEditingController(); // Auxiliary field for Category flow
+    
     DateTime start = promo?.startAt ?? DateTime.now();
     DateTime end = promo?.endAt ?? DateTime.now().add(const Duration(days: 14));
     String targetType = promo?.targetType ?? 'VENDOR';
     final editing = promo != null;
+
     showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) {
         bool busy = false;
+        bool fetchingCats = false;
+        List<Map<String, dynamic>> categories = [];
+        String? selectedCatId = (targetType == 'CATEGORY' && editing) ? promo?.targetId : null;
+
         return StatefulBuilder(builder: (ctx, ss) => Padding(
           padding: EdgeInsets.only(left: 24, right: 24, top: 24, bottom: MediaQuery.of(ctx).viewInsets.bottom + 24),
           child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -68,9 +75,9 @@ class _PromoState extends ConsumerState<AdminPromotionsScreen> {
             const SizedBox(height: 20),
             Text(editing ? 'Edit Promotion' : 'Create Promotion', style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 20),
-            _tf('Title *', t, 'Promotion title'),
-            _tf('CTA Text', cta, 'e.g. Order Now'),
-            if (!editing) _tf('Image URL *', imageUrl, 'https://...'),
+            _tf('Title *', titleC, 'Promotion title'),
+            _tf('CTA Text', ctaC, 'e.g. Order Now'),
+            if (!editing) _tf('Image URL *', imageC, 'https://...'),
             const SizedBox(height: 8),
             Row(children: [
               Expanded(child: ListTile(title: const Text('Start Date', style: TextStyle(fontSize: 12)), subtitle: Text('${start.day}/${start.month}/${start.year}'),
@@ -87,26 +94,74 @@ class _PromoState extends ConsumerState<AdminPromotionsScreen> {
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(value: targetType,
               decoration: InputDecoration(labelText: 'Target Type', border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
-              items: ['VENDOR', 'CATEGORY', 'MENU_ITEM'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-              onChanged: (v) => ss(() => targetType = v ?? 'VENDOR')),
+              items: ['VENDOR', 'CATEGORY'].map((v) => DropdownMenuItem(value: v, child: Text(v == 'CATEGORY' ? 'MENU_CATEGORY' : v))).toList(),
+              onChanged: (v) {
+                ss(() { 
+                  targetType = v ?? 'VENDOR'; 
+                  if (targetType == 'VENDOR') selectedCatId = null;
+                });
+              }),
             const SizedBox(height: 16),
-            _tf('Target ID (UUID) *', targetId, 'Enter ID of the target'),
-            const SizedBox(height: 8), _tf('Display Order', order, '0', num: true),
+            
+            if (targetType == 'VENDOR')
+              _tf('Vendor UUID *', targetIdC, 'Enter Vendor Profile ID')
+            else ...[
+              // CATEGORY FLOW
+              _tf('Vendor UUID (to find categories) *', vendorIdC, 'Paste Vendor ID here'),
+              Align(alignment: Alignment.centerRight, child: TextButton.icon(
+                onPressed: fetchingCats ? null : () async {
+                  if (vendorIdC.text.trim().isEmpty) return;
+                  ss(() => fetchingCats = true);
+                  try {
+                    final list = await _svc.getVendorCategories(vendorIdC.text.trim());
+                    ss(() { categories = list; fetchingCats = false; });
+                  } catch (e) {
+                    ss(() => fetchingCats = false);
+                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error fetching categories: $e'), backgroundColor: Colors.red));
+                  }
+                },
+                icon: fetchingCats ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.refresh, size: 16),
+                label: const Text('Load Categories'),
+              )),
+              if (categories.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: selectedCatId,
+                  decoration: InputDecoration(labelText: 'Select Category *', border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
+                  items: categories.map((c) => DropdownMenuItem(value: c['id'].toString(), child: Text(c['name'].toString()))).toList(),
+                  onChanged: (v) => ss(() => selectedCatId = v),
+                ),
+              ] else if (!fetchingCats && vendorIdC.text.isNotEmpty)
+                const Padding(padding: EdgeInsets.only(top: 8), child: Text('No categories found or invalid Vendor ID', style: TextStyle(color: Colors.orange, fontSize: 12))),
+            ],
+
+            const SizedBox(height: 8), _tf('Display Order', orderC, '0', num: true),
             const SizedBox(height: 16),
             SizedBox(width: double.infinity, height: 50, child: ElevatedButton(
               onPressed: busy ? null : () async {
-                if (t.text.trim().isEmpty || targetId.text.trim().isEmpty) return; ss(() => busy = true);
+                final finalTargetId = targetType == 'VENDOR' ? targetIdC.text.trim() : selectedCatId;
+                if (titleC.text.trim().isEmpty || finalTargetId == null || finalTargetId.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please fill all required fields'), backgroundColor: Colors.orange));
+                  return;
+                }
+                ss(() => busy = true);
                 try {
-                  if (!editing && imageUrl.text.trim().isEmpty) return;
+                  if (!editing && imageC.text.trim().isEmpty) return;
                   final data = <String, dynamic>{
-                    'title': t.text.trim(), 'cta_text': cta.text.trim(), 'target_type': targetType, 'target_id': targetId.text.trim(),
-                    'tenant_id': widget.tenantId, 'display_order': int.tryParse(order.text) ?? 0,
+                    'title': titleC.text.trim(), 'cta_text': ctaC.text.trim(), 'target_type': targetType, 'target_id': finalTargetId,
+                    'tenant_id': widget.tenantId, 'display_order': int.tryParse(orderC.text) ?? 0,
                   };
                   if (editing && promo != null) { data['is_active'] = true; await _svc.updatePromotion(promo.id, data); }
-                  else { data['image_url'] = imageUrl.text.trim(); data['start_at'] = start.toUtc().toIso8601String(); data['end_at'] = end.toUtc().toIso8601String(); await _svc.createPromotion(data); }
+                  else { data['image_url'] = imageC.text.trim(); data['start_at'] = start.toUtc().toIso8601String(); data['end_at'] = end.toUtc().toIso8601String(); await _svc.createPromotion(data); }
                   if (!mounted) return; Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(editing ? 'Updated' : 'Created'), backgroundColor: AppColors.success)); _load();
-                } catch (e) { ss(() => busy = false); if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red)); }
+                } catch (e) { 
+                  ss(() => busy = false); 
+                  if (mounted) {
+                    final msg = e.toString().replaceAll('Exception: ', '');
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: Colors.red));
+                  }
+                }
               },
               style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
               child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : Text(editing ? 'Save' : 'Create', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),

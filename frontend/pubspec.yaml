@@ -31,7 +31,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/app.env.example
+    - assets/app.env
     - assets/images/
     - assets/images/vendors/
     - assets/images/menu/

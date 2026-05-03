@@ -17,6 +17,7 @@ import {
   AuditModule,
   Role,
   SuspensionAction,
+  PromotionTargetType,
 } from '@prisma/client';
 
 const ACTIVATION_TTL = 86400; // 24 hours
@@ -741,6 +742,14 @@ export class AdminVendorService {
         ...(dto.max_qty !== undefined && { max_qty_per_item: dto.max_qty }),
         created_by: adminId,
       },
+    });
+  }
+
+  async getVendorCategories(vendorId: string) {
+    return this.prisma.menuCategory.findMany({
+      where: { vendor_id: vendorId, is_active: true },
+      select: { id: true, name: true },
+      orderBy: { display_order: 'asc' },
     });
   }
 }

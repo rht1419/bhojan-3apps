@@ -479,5 +479,15 @@ class RealAdminDiscoveryService implements AdminDiscoveryServiceInterface {
       throw _parse(e);
     }
   }
+
+  @override
+  Future<List<Map<String, dynamic>>> getVendorCategories(String vendorId) async {
+    try {
+      final res = await _api.get('/admin/vendors/$vendorId/categories');
+      return _asJsonList(_unwrapOuter(res.data));
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
 }
 

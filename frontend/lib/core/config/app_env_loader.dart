@@ -17,7 +17,7 @@ Future<void> loadAppEnv() async {
   if (dartApiBase.isNotEmpty) mergeWith['API_BASE_URL'] = dartApiBase;
 
   await dotenv.load(
-    fileName: 'assets/app.env.example',
+    fileName: 'assets/app.env',
     mergeWith: mergeWith,
     isOptional: false,
   );

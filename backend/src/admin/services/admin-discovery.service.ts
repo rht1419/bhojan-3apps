@@ -81,6 +81,61 @@ export class AdminDiscoveryService {
       });
     }
 
+    // Validate Target ID mapping to Tenant
+    if (dto.target_id) {
+      if (dto.target_type === PromotionTargetType.VENDOR) {
+        const mapping = await this.prisma.tenantVendorMapping.findFirst({
+          where: { tenant_id: dto.tenant_id, vendor_id: dto.target_id },
+        });
+        if (!mapping) {
+          throw new BadRequestException({
+            code: 'INVALID_TARGET',
+            message: 'The selected Vendor is not assigned to this Tenant.',
+          });
+        }
+      } else if (dto.target_type === PromotionTargetType.MENU_ITEM) {
+        const item = await this.prisma.menuItem.findUnique({
+          where: { id: dto.target_id },
+          select: { vendor_id: true },
+        });
+        if (!item) {
+          throw new BadRequestException({
+            code: 'NOT_FOUND',
+            message: 'Menu item not found.',
+          });
+        }
+        const mapping = await this.prisma.tenantVendorMapping.findFirst({
+          where: { tenant_id: dto.tenant_id, vendor_id: item.vendor_id },
+        });
+        if (!mapping) {
+          throw new BadRequestException({
+            code: 'INVALID_TARGET',
+            message: 'The vendor of this menu item is not assigned to this Tenant.',
+          });
+        }
+      } else if (dto.target_type === PromotionTargetType.MENU_CATEGORY) {
+        const category = await this.prisma.menuCategory.findUnique({
+          where: { id: dto.target_id },
+          select: { vendor_id: true },
+        });
+        if (!category) {
+          throw new BadRequestException({
+            code: 'NOT_FOUND',
+            message: 'Menu category not found.',
+          });
+        }
+        const mapping = await this.prisma.tenantVendorMapping.findFirst({
+          where: { tenant_id: dto.tenant_id, vendor_id: category.vendor_id },
+        });
+        if (!mapping) {
+          throw new BadRequestException({
+            code: 'INVALID_TARGET',
+            message: 'The vendor of this category is not assigned to this Tenant.',
+          });
+        }
+      }
+    }
+
     const promotion = await this.prisma.promotion.create({
       data: {
         tenant_id: dto.tenant_id,

@@ -598,10 +598,7 @@ export class DiscoveryService {
     const rows = await this.prisma.promotion.findMany({
       where: {
         tenant_id: tenantId,
-        // Tenant-wide banners (site_id null) + site-specific rows for this floor
-        ...(siteId
-          ? { OR: [{ site_id: siteId }, { site_id: null }] }
-          : {}),
+        ...(siteId ? { OR: [{ site_id: siteId }, { site_id: null }] } : {}),
         is_active: true,
         start_at: { lte: new Date() },
         end_at: { gte: new Date() },
@@ -616,8 +613,35 @@ export class DiscoveryService {
       },
       orderBy: { display_order: 'asc' },
     });
-    await this.redis.set(cacheKey, JSON.stringify(rows), 60);
-    return rows;
+
+    const enriched = await Promise.all(
+      rows.map(async (p) => {
+        let vendorId: string | null = null;
+        if (p.target_type === PromotionTargetType.VENDOR) {
+          vendorId = p.target_id;
+        } else if (p.target_type === PromotionTargetType.MENU_ITEM && p.target_id) {
+          const item = await this.prisma.menuItem.findUnique({
+            where: { id: p.target_id },
+            select: { vendor_id: true },
+          });
+          vendorId = item?.vendor_id ?? null;
+        } else if (p.target_type === PromotionTargetType.MENU_CATEGORY && p.target_id) {
+          const category = await this.prisma.menuCategory.findUnique({
+            where: { id: p.target_id },
+            select: { vendor_id: true },
+          });
+          vendorId = category?.vendor_id ?? null;
+        }
+
+        return {
+          ...p,
+          vendor_id: vendorId,
+        };
+      }),
+    );
+
+    await this.redis.set(cacheKey, JSON.stringify(enriched), 60);
+    return enriched;
   }
 
   async trackPromotionClick(promotionId: string, userId: string) {
