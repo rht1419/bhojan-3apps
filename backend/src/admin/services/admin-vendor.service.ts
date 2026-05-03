@@ -173,14 +173,23 @@ export class AdminVendorService {
             business_name: true,
             cuisine: true,
             logo_url: true,
+            user: {
+              select: {
+                is_suspended: true,
+                is_active: true,
+              },
+            },
           },
         },
       },
       orderBy: [{ is_featured: 'desc' }, { display_order: 'asc' }],
     });
 
-    return mappings.map((m) => ({
-      mapping_id: m.id,
+    console.log(`[DEBUG] Found ${mappings.length} mappings for tenant ${tenantId}`);
+    return mappings.map((m) => {
+      console.log(`[DEBUG] Vendor ${m.vendor.business_name}: suspended=${m.vendor.user?.is_suspended}, active=${m.vendor.user?.is_active}`);
+      return {
+        mapping_id: m.id,
       vendor_id: m.vendor_id,
       site_id: m.site_id,
       site_name: m.site?.name ?? null,
@@ -190,8 +199,11 @@ export class AdminVendorService {
       display_order: m.display_order,
       is_featured: m.is_featured,
       is_visible: m.is_visible,
-    }));
-  }
+      is_suspended: m.vendor.user?.is_suspended ?? false,
+      is_active_platform: m.vendor.user?.is_active ?? true,
+    };
+  });
+}
 
   // ── EP-73: List unassigned vendors for tenant ──────────────────────────────
   async getUnassignedVendors(tenantId: string) {
@@ -482,20 +494,40 @@ export class AdminVendorService {
   }
 
   // ── EP-28: Suspend vendor ───────────────────────────────────────────────────
-  async suspendVendor(vendorId: string, reason: string, adminId: string) {
+  async suspendVendor(id: string, reason: string, adminId: string) {
     const vendor = await this.prisma.user.findFirst({
-      where: { id: vendorId, role: Role.VENDOR },
+      where: {
+        OR: [{ id }, { vendor_profile: { id } }],
+        role: Role.VENDOR,
+      },
       select: {
         id: true,
         is_suspended: true,
         tenant_id: true,
         email: true,
         full_name: true,
+        vendor_profile: { select: { id: true } },
       },
     });
-    if (!vendor) throw new NotFoundException('Vendor not found.');
-    if (vendor.is_suspended)
-      throw new BadRequestException('Vendor already suspended.');
+    if (!vendor) {
+      throw new NotFoundException({
+        code: 'USER_NOT_FOUND',
+        message: 'Vendor not found.',
+      });
+    }
+    if (vendor.is_suspended) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Vendor is already suspended.',
+      });
+    }
+
+    if (!vendor.vendor_profile) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Vendor profile not found.',
+      });
+    }
 
     await this.prisma.user.update({
       where: { id: vendor.id },
@@ -521,7 +553,7 @@ export class AdminVendorService {
 
     await this.prisma.vendorSuspensionLog.create({
       data: {
-        vendor_id: vendor.id,
+        vendor_id: vendor.vendor_profile.id,
         action: SuspensionAction.SUSPENDED,
         reason,
         actioned_by: adminId,
@@ -585,20 +617,40 @@ export class AdminVendorService {
   }
 
   // ── EP-29: Reactivate vendor ────────────────────────────────────────────────
-  async reactivateVendor(vendorId: string, reason: string, adminId: string) {
+  async reactivateVendor(id: string, reason: string, adminId: string) {
     const vendor = await this.prisma.user.findFirst({
-      where: { id: vendorId, role: Role.VENDOR },
+      where: {
+        OR: [{ id }, { vendor_profile: { id } }],
+        role: Role.VENDOR,
+      },
       select: {
         id: true,
         is_suspended: true,
         tenant_id: true,
         email: true,
         full_name: true,
+        vendor_profile: { select: { id: true } },
       },
     });
-    if (!vendor) throw new NotFoundException('Vendor not found.');
-    if (!vendor.is_suspended)
-      throw new BadRequestException('Vendor is not suspended.');
+    if (!vendor) {
+      throw new NotFoundException({
+        code: 'USER_NOT_FOUND',
+        message: 'Vendor not found.',
+      });
+    }
+    if (!vendor.is_suspended) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Vendor is not currently suspended.',
+      });
+    }
+
+    if (!vendor.vendor_profile) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Vendor profile not found.',
+      });
+    }
 
     await this.prisma.user.update({
       where: { id: vendor.id },
@@ -607,7 +659,7 @@ export class AdminVendorService {
 
     await this.prisma.vendorSuspensionLog.create({
       data: {
-        vendor_id: vendor.id,
+        vendor_id: vendor.vendor_profile.id,
         action: SuspensionAction.REACTIVATED,
         reason,
         actioned_by: adminId,
@@ -623,6 +675,72 @@ export class AdminVendorService {
       metadata: { reason, email: vendor.email, full_name: vendor.full_name },
     });
 
-    return { message: 'Vendor reactivated successfully.' };
+    return { message: 'Reactivated successfully.' };
+  }
+
+  // ── EP-79: Menu Curation ───────────────────────────────────────────────────
+
+  async getMenuCuration(tenantId: string, vendorId?: string) {
+    let where: any = { is_active: true };
+    if (vendorId) {
+      where.vendor_id = vendorId;
+    } else {
+      // Find all vendors assigned to this tenant
+      const assignments = await this.prisma.tenantVendorMapping.findMany({
+        where: { tenant_id: tenantId },
+        select: { vendor_id: true },
+      });
+      const vendorIds = assignments.map((a) => a.vendor_id);
+      where.vendor_id = { in: vendorIds };
+    }
+
+    const items = await this.prisma.menuItem.findMany({
+      where,
+      include: {
+        category: { include: { vendor_profile: true } },
+        constraints: { where: { tenant_id: tenantId } },
+      },
+      orderBy: [{ category: { display_order: 'asc' } }, { display_order: 'asc' }],
+    });
+
+    return items.map((i) => ({
+      id: i.constraints[0]?.id || '',
+      menu_item_id: i.id,
+      name: i.name,
+      category_name: i.category.name,
+      vendor_name: i.category.vendor_profile.business_name,
+      price: Number(i.base_price),
+      food_type: i.food_type,
+      is_available: i.is_available,
+      is_visible: i.constraints[0]?.is_visible ?? true,
+      force_oos: i.constraints[0]?.force_oos ?? false,
+      max_qty_per_item: i.constraints[0]?.max_qty_per_item || null,
+    }));
+  }
+
+  async createMenuConstraint(dto: any, adminId: string) {
+    return this.prisma.menuConstraint.create({
+      data: {
+        tenant_id: dto.tenant_id,
+        vendor_id: dto.vendor_id,
+        item_id: dto.item_id,
+        is_visible: dto.is_visible ?? true,
+        force_oos: dto.force_oos ?? false,
+        max_qty_per_item: dto.max_qty || null,
+        created_by: adminId,
+      },
+    });
+  }
+
+  async updateMenuConstraint(constraintId: string, dto: any, adminId: string) {
+    return this.prisma.menuConstraint.update({
+      where: { id: constraintId },
+      data: {
+        ...(dto.is_visible !== undefined && { is_visible: dto.is_visible }),
+        ...(dto.force_oos !== undefined && { force_oos: dto.force_oos }),
+        ...(dto.max_qty !== undefined && { max_qty_per_item: dto.max_qty }),
+        created_by: adminId,
+      },
+    });
   }
 }

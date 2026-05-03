@@ -86,8 +86,17 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
       final service = ref.read(discoveryServiceProvider);
       final tenantId = _tenantId;
       final siteId = _siteId;
+      final user = ref.read(authNotifierProvider).user;
+      final loc = ref.read(locationNotifierProvider).savedLocation;
+
+      // ── DEBUG: Remove after fix ──
+      debugPrint('[VendorHome] _loadData called');
+      debugPrint('[VendorHome] user.role=${user?.role}, user.tenantId=${user?.tenantId}');
+      debugPrint('[VendorHome] savedLocation: tenantId=${loc?.tenantId}, siteId=${loc?.siteId}, siteName=${loc?.siteName}');
+      debugPrint('[VendorHome] resolved tenantId=$tenantId, siteId=$siteId');
 
       if (tenantId.isEmpty || siteId.isEmpty) {
+        debugPrint('[VendorHome] EARLY RETURN: tenantId or siteId is empty — no vendors loaded');
         if (mounted) {
           setState(() {
             _vendors = [];
@@ -99,11 +108,13 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
         return;
       }
 
+      debugPrint('[VendorHome] Calling API: /tenants/$tenantId/sites/$siteId/vendors');
       final results = await Future.wait([
         service.getVendors(tenantId: tenantId, siteId: siteId),
         service.getPromotions(tenantId: tenantId, siteId: siteId),
       ]);
       final vendors = results[0] as List<VendorCardModel>;
+      debugPrint('[VendorHome] API returned ${vendors.length} vendors');
       final favouriteIds = await _fetchFavouriteVendorIds(service);
       _applyFavouriteFlags(vendors, favouriteIds);
       List<VendorCardModel> recent = [];
@@ -123,7 +134,9 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
           _isLoading = false;
         });
       }
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('[VendorHome] ERROR in _loadData: $e');
+      debugPrint('[VendorHome] Stack: $st');
       if (mounted) {
         setState(() => _isLoading = false);
       }

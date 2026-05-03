@@ -308,4 +308,50 @@ export class TenantsService {
 
     return { success: true, message: 'Site deactivated.' };
   }
+
+  // EP-78 — PATCH /admin/tenants/:tenantId/settings
+  async updateSettings(tenantId: string, dto: any) {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      include: { settings: true },
+    });
+
+    if (!tenant) {
+      throw new NotFoundException({
+        code: 'TENANT_NOT_FOUND',
+        message: 'Tenant not found.',
+      });
+    }
+
+    const updated = await this.prisma.tenantSettings.upsert({
+      where: { tenant_id: tenantId },
+      create: {
+        tenant_id: tenantId,
+        subsidy_per_meal: dto.subsidy_per_meal ?? 0,
+        subsidy_type: dto.subsidy_type || 'FLAT',
+        is_discovery_enabled: dto.is_discovery_enabled ?? true,
+        ordering_windows: dto.ordering_windows || [],
+        allowed_meal_types: dto.allowed_meal_types || [],
+      },
+      update: {
+        ...(dto.subsidy_per_meal !== undefined && {
+          subsidy_per_meal: dto.subsidy_per_meal,
+        }),
+        ...(dto.subsidy_type !== undefined && {
+          subsidy_type: dto.subsidy_type,
+        }),
+        ...(dto.is_discovery_enabled !== undefined && {
+          is_discovery_enabled: dto.is_discovery_enabled,
+        }),
+        ...(dto.ordering_windows !== undefined && {
+          ordering_windows: dto.ordering_windows,
+        }),
+        ...(dto.allowed_meal_types !== undefined && {
+          allowed_meal_types: dto.allowed_meal_types,
+        }),
+      },
+    });
+
+    return updated;
+  }
 }

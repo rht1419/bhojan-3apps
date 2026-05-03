@@ -315,15 +315,18 @@ class RealDiscoveryService implements DiscoveryServiceInterface {
       queryParameters: queryParams,
     );
     final data = _unwrapData(response.data);
-    Map<String, dynamic> inner;
-    if (data is Map<String, dynamic> && data['data'] is Map<String, dynamic>) {
-      inner = data['data'] as Map<String, dynamic>;
-    } else if (data is Map<String, dynamic>) {
-      inner = data;
+    List<dynamic> vendorsJson;
+    if (data is Map<String, dynamic>) {
+      if (data['vendors'] is List) {
+        vendorsJson = data['vendors'] as List<dynamic>;
+      } else if (data['data'] is Map && data['data']['vendors'] is List) {
+        vendorsJson = data['data']['vendors'] as List<dynamic>;
+      } else {
+        vendorsJson = [];
+      }
     } else {
-      return [];
+      vendorsJson = [];
     }
-    final vendorsJson = inner['vendors'] as List<dynamic>? ?? [];
     return vendorsJson
         .map((json) => VendorCardModel.fromJson(json as Map<String, dynamic>))
         .toList();
@@ -408,19 +411,7 @@ class RealDiscoveryService implements DiscoveryServiceInterface {
     final list = data is List ? data : <dynamic>[];
     return list.map((row) {
       final m = row as Map<String, dynamic>;
-      return VendorCardModel(
-        vendorProfileId: m['vendor_profile_id'] as String? ??
-            m['vendor_id'] as String? ??
-            '',
-        businessName: m['business_name'] as String? ?? '',
-        cuisine: m['cuisine'] as String?,
-        logoUrl: m['logo_url'] as String?,
-        bannerUrl: m['banner_url'] as String?,
-        avgRating: (m['avg_rating'] as num?)?.toDouble() ?? 0.0,
-        ratingCount: m['rating_count'] as int? ?? 0,
-        isOpen: m['is_open'] as bool? ?? true,
-        isFavourited: true,
-      );
+      return VendorCardModel.fromJson(m)..isFavourited = true;
     }).toList();
   }
 
@@ -452,18 +443,7 @@ class RealDiscoveryService implements DiscoveryServiceInterface {
       );
       final data = _unwrapData(response.data);
       final list = data is List ? data : <dynamic>[];
-      return list.map((row) {
-        final m = row as Map<String, dynamic>;
-        return VendorCardModel(
-          vendorProfileId: m['vendor_profile_id'] as String? ?? '',
-          businessName: m['business_name'] as String? ?? '',
-          logoUrl: m['logo_url'] as String?,
-          bannerUrl: null,
-          avgRating: 0,
-          ratingCount: 0,
-          isOpen: m['is_open'] as bool? ?? true,
-        );
-      }).toList();
+      return list.map((row) => VendorCardModel.fromJson(row as Map<String, dynamic>)).toList();
     } catch (_) {
       return [];
     }

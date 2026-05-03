@@ -35,20 +35,34 @@ class VendorCardModel {
           json['vendor_id'] as String? ??
           json['id'] as String? ??
           '',
-      businessName: json['business_name'] as String,
+      businessName: json['business_name'] as String? ?? 'Unknown Vendor',
       cuisine: json['cuisine'] as String?,
       logoUrl: json['logo_url'] as String?,
       bannerUrl: json['banner_url'] as String?,
-      avgRating: (json['avg_rating'] as num?)?.toDouble() ?? 0.0,
-      ratingCount: json['rating_count'] as int? ?? 0,
+      avgRating: _toDouble(json['avg_rating']) ?? 0.0,
+      ratingCount: _toInt(json['rating_count']) ?? 0,
       isOpen: json['is_open'] as bool? ?? true,
-      estimatedWaitMins: json['estimated_wait_mins'] as int?,
+      estimatedWaitMins: _toInt(json['estimated_wait_mins']),
       isFeatured: json['is_featured'] as bool? ?? false,
       isFavourited: json['is_favourited'] as bool? ?? false,
       subsidyBadge: json['subsidy_badge'] != null
           ? SubsidyBadge.fromJson(json['subsidy_badge'] as Map<String, dynamic>)
           : null,
     );
+  }
+
+  static double? _toDouble(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
+  }
+
+  static int? _toInt(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value);
+    return null;
   }
 
   Map<String, dynamic> toJson() {
@@ -81,14 +95,21 @@ class SubsidyBadge {
   });
 
   factory SubsidyBadge.fromJson(Map<String, dynamic> json) {
-    final perMeal = (json['subsidy_per_meal'] as num?)?.toDouble() ??
-        (json['amount'] as num?)?.toDouble() ??
+    final perMeal = _toDouble(json['subsidy_per_meal']) ??
+        _toDouble(json['amount']) ??
         0.0;
     return SubsidyBadge(
       applicable: json['applicable'] as bool? ?? false,
       subsidyPerMeal: perMeal,
       label: json['label'] as String? ?? '',
     );
+  }
+
+  static double? _toDouble(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
   }
 
   Map<String, dynamic> toJson() {

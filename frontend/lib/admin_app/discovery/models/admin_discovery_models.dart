@@ -89,6 +89,8 @@ class TenantVendorMapping {
   final bool isFeatured;
   final bool isVisible;
   final int displayOrder;
+  final bool isSuspended;
+  final bool isActivePlatform;
 
   TenantVendorMapping({
     required this.id,
@@ -101,6 +103,8 @@ class TenantVendorMapping {
     this.isFeatured = false,
     this.isVisible = true,
     this.displayOrder = 0,
+    this.isSuspended = false,
+    this.isActivePlatform = true,
   });
 
   factory TenantVendorMapping.fromJson(Map<String, dynamic> json) {
@@ -117,6 +121,8 @@ class TenantVendorMapping {
       isFeatured: json['is_featured'] as bool? ?? false,
       isVisible: json['is_visible'] as bool? ?? true,
       displayOrder: (json['display_order'] as num?)?.toInt() ?? 0,
+      isSuspended: json['is_suspended'] as bool? ?? false,
+      isActivePlatform: json['is_active_platform'] as bool? ?? true,
     );
   }
 }
@@ -140,7 +146,7 @@ class DiscoveryConfig {
   factory DiscoveryConfig.fromJson(Map<String, dynamic> json) {
     return DiscoveryConfig(
       discoveryEnabled: json['discovery_enabled'] as bool? ?? true,
-      subsidyPerMeal: (json['subsidy_per_meal'] as num?)?.toInt() ?? 0,
+      subsidyPerMeal: _toInt(json['subsidy_per_meal']),
       subsidyType: json['subsidy_type']?.toString() ?? 'FLAT',
       orderingWindows: (json['ordering_windows'] as List? ?? [])
           .map((w) => OrderingWindow.fromJson(w as Map<String, dynamic>))
@@ -175,11 +181,17 @@ class DiscoveryConfig {
     final meals = json['allowed_meal_types'];
     return DiscoveryConfig(
       discoveryEnabled: json['is_discovery_enabled'] as bool? ?? true,
-      subsidyPerMeal: (json['subsidy_per_meal'] as num?)?.toInt() ?? 0,
+      subsidyPerMeal: _toInt(json['subsidy_per_meal']),
       subsidyType: json['subsidy_type']?.toString() ?? 'FLAT',
       orderingWindows: windows,
       allowedMealTypes: meals is List ? meals.map((m) => m.toString()).toList() : const [],
     );
+  }
+
+  static int _toInt(dynamic v) {
+    if (v is num) return v.toInt();
+    if (v is String) return double.tryParse(v)?.toInt() ?? 0;
+    return 0;
   }
 
   Map<String, dynamic> toJson() => {
@@ -246,16 +258,29 @@ class MenuCurationItem {
       id: json['id']?.toString() ?? '',
       menuItemId: json['menu_item_id']?.toString() ?? '',
       itemName: json['item_name']?.toString() ?? json['name']?.toString() ?? '',
-      price: (json['price'] as num?)?.toDouble() ?? 0,
+      price: _toDouble(json['price']),
       foodType: json['food_type'] as String?,
       vendorName: json['vendor_name']?.toString() ?? '',
       isVisible: json['is_visible'] as bool? ?? true,
       forceOos: json['force_oos'] as bool? ?? false,
-      maxQtyPerItem: (json['max_qty_per_item'] as num?)?.toInt() ??
-          (json['max_qty'] as num?)?.toInt(),
+      maxQtyPerItem: _toInt(json['max_qty_per_item'] ?? json['max_qty']),
     );
   }
+
+  static int? _toInt(dynamic v) {
+    if (v == null) return null;
+    if (v is num) return v.toInt();
+    if (v is String) return double.tryParse(v)?.toInt();
+    return null;
+  }
+
+  static double _toDouble(dynamic v) {
+    if (v is num) return v.toDouble();
+    if (v is String) return double.tryParse(v) ?? 0.0;
+    return 0.0;
+  }
 }
+
 
 /// A-18: Promotion
 class AdminPromotion {

@@ -6,27 +6,23 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../models/admin_discovery_models.dart';
 
-
 class AdminDiscoveryConfigScreen extends ConsumerStatefulWidget {
   final String tenantId;
   final String tenantName;
   const AdminDiscoveryConfigScreen({super.key, required this.tenantId, required this.tenantName});
+  
   @override
   ConsumerState<AdminDiscoveryConfigScreen> createState() => _CfgState();
 }
 
-class _CfgState extends ConsumerState<AdminDiscoveryConfigScreen> with AutomaticKeepAliveClientMixin {
+class _CfgState extends ConsumerState<AdminDiscoveryConfigScreen> {
   late final AdminDiscoveryServiceInterface _svc;
   bool _loading = true, _saving = false, _enabled = true;
   String _subsidyType = 'FLAT';
-  int _subsidyAmount = 0;
+  final _amountController = TextEditingController();
   List<OrderingWindow> _windows = [];
   final Set<String> _meals = {};
   static const _allMeals = ['BREAKFAST', 'LUNCH', 'DINNER'];
-  final _amountController = TextEditingController();
-
-  @override
-  bool get wantKeepAlive => true;
 
   @override
   void initState() {
@@ -42,20 +38,20 @@ class _CfgState extends ConsumerState<AdminDiscoveryConfigScreen> with Automatic
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() => _loading = true);
     try {
       final cfg = await _svc.getDiscoveryConfig(widget.tenantId);
       _enabled = cfg.discoveryEnabled;
       _subsidyType = cfg.subsidyType;
-      _subsidyAmount = cfg.subsidyPerMeal;
-      _amountController.text = _subsidyAmount.toString();
+      _amountController.text = cfg.subsidyPerMeal.toString();
       _windows = List.from(cfg.orderingWindows);
       _meals.clear();
       _meals.addAll(cfg.allowedMealTypes);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+          SnackBar(content: Text('Failed to load: $e'), backgroundColor: AppColors.error),
         );
       }
     }
@@ -63,26 +59,40 @@ class _CfgState extends ConsumerState<AdminDiscoveryConfigScreen> with Automatic
   }
 
   Future<void> _save() async {
+    final amountText = _amountController.text.trim();
+    if (amountText.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter subsidy amount')));
+      return;
+    }
+
+    final amount = int.tryParse(amountText) ?? 0;
+    if (_subsidyType == 'PERCENTAGE' && (amount < 0 || amount > 100)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Percentage must be 0-100')));
+      return;
+    }
+
     setState(() => _saving = true);
     try {
-      final amount = int.tryParse(_amountController.text) ?? 0;
       await _svc.updateDiscoveryConfig(
-          widget.tenantId,
-          DiscoveryConfig(
-            discoveryEnabled: _enabled,
-            subsidyPerMeal: amount,
-            subsidyType: _subsidyType,
-            orderingWindows: _windows,
-            allowedMealTypes: _meals.toList(),
-          ));
+        widget.tenantId,
+        DiscoveryConfig(
+          discoveryEnabled: _enabled,
+          subsidyPerMeal: amount,
+          subsidyType: _subsidyType,
+          orderingWindows: _windows,
+          allowedMealTypes: _meals.toList(),
+        ),
+      );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Saved'), backgroundColor: AppColors.success));
+          const SnackBar(content: Text('Settings saved successfully'), backgroundColor: AppColors.success),
+        );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('$e'), backgroundColor: AppColors.error));
+          SnackBar(content: Text('Save failed: $e'), backgroundColor: AppColors.error),
+        );
       }
     }
     if (mounted) setState(() => _saving = false);
@@ -90,99 +100,165 @@ class _CfgState extends ConsumerState<AdminDiscoveryConfigScreen> with Automatic
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
     if (_loading) return const Center(child: CircularProgressIndicator());
-    return SingleChildScrollView(
+    
+    return Scaffold(
+      backgroundColor: AppColors.neutral,
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _card([
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text('Discovery Enabled', style: AppTextStyles.labelLarge),
-              Switch(
-                  value: _enabled,
-                  activeColor: AppColors.primary,
-                  onChanged: (v) => setState(() => _enabled = v)),
-            ]),
-            Text('Master on/off for discovery',
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
-          ]),
-          const SizedBox(height: 16),
-          _card([
-            Text('Subsidy Configuration', style: AppTextStyles.labelLarge),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _amountController,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: 'Subsidy Amount',
-                prefixText: '₹ ',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _sectionHeader('System Access', Icons.settings_power),
+            _card([
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Tenant Discovery Enabled', style: TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: const Text('Kill switch for the entire discovery module for this company'),
+                value: _enabled,
+                activeColor: AppColors.primary,
+                onChanged: (v) => setState(() => _enabled = v),
               ),
-            ),
-            const SizedBox(height: 16),
-            Text('Subsidy Type', style: AppTextStyles.labelMedium),
-            const SizedBox(height: 8),
-            Row(children: [
-              _radio('FLAT', 'Flat (₹)'),
-              const SizedBox(width: 16),
-              _radio('PERCENTAGE', 'Percentage (%)')
             ]),
-          ]),
-          const SizedBox(height: 16),
-          _card([
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text('Ordering Windows', style: AppTextStyles.labelLarge),
-              TextButton.icon(
-                  onPressed: _showAddWindow,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add')),
+            const SizedBox(height: 24),
+
+            _sectionHeader('Subsidy Settings', Icons.account_balance_wallet),
+            _card([
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _amountController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Amount',
+                        prefixText: _subsidyType == 'FLAT' ? '₹ ' : null,
+                        suffixText: _subsidyType == 'PERCENTAGE' ? '%' : null,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text('Calculation Type', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  _radio('FLAT', 'Flat Amount (₹)'),
+                  const SizedBox(width: 20),
+                  _radio('PERCENTAGE', 'Percentage (%)'),
+                ],
+              ),
             ]),
-            const SizedBox(height: 8),
-            ..._windows.asMap().entries.map((e) => _windowRow(e.key, e.value)),
-            if (_windows.isEmpty)
-              Text('No windows configured',
-                  style: TextStyle(color: Colors.grey.shade500, fontSize: 13)),
-          ]),
-          const SizedBox(height: 16),
-          _card([
-            Text('Allowed Meal Types', style: AppTextStyles.labelLarge),
-            const SizedBox(height: 12),
-            Wrap(
-                spacing: 8,
-                children: _allMeals
-                    .map((m) => FilterChip(
-                        label: Text(m),
-                        selected: _meals.contains(m),
-                        selectedColor: AppColors.primary.withValues(alpha: 0.2),
-                        checkmarkColor: AppColors.primary,
-                        onSelected: (v) => setState(() {
-                              if (v)
-                                _meals.add(m);
-                              else
-                                _meals.remove(m);
-                            })))
-                    .toList()),
-          ]),
-          const SizedBox(height: 24),
-          SizedBox(
+            const SizedBox(height: 24),
+
+            _sectionHeader('Ordering Time Windows', Icons.access_time_filled),
+            _card([
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Active Slots', style: TextStyle(fontWeight: FontWeight.bold)),
+                  TextButton.icon(
+                    onPressed: _showAddWindow,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add Slot'),
+                  ),
+                ],
+              ),
+              const Divider(),
+              if (_windows.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Center(
+                    child: Text('No windows defined. Users won\'t be able to order.', 
+                      style: TextStyle(color: Colors.grey.shade500, fontSize: 13, fontStyle: FontStyle.italic)),
+                  ),
+                )
+              else
+                ..._windows.asMap().entries.map((e) => _windowRow(e.key, e.value)),
+            ]),
+            const SizedBox(height: 24),
+
+            _sectionHeader('Allowed Meal Types', Icons.restaurant),
+            _card([
+              const Text('Toggle meals allowed for discovery:', style: TextStyle(fontSize: 13, color: Colors.grey)),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 12,
+                children: _allMeals.map((m) => FilterChip(
+                  label: Text(m),
+                  selected: _meals.contains(m),
+                  onSelected: (v) => setState(() => v ? _meals.add(m) : _meals.remove(m)),
+                  selectedColor: AppColors.primary.withValues(alpha: 0.15),
+                  checkmarkColor: AppColors.primary,
+                  labelStyle: TextStyle(
+                    color: _meals.contains(m) ? AppColors.primary : Colors.black87,
+                    fontWeight: _meals.contains(m) ? FontWeight.bold : FontWeight.normal,
+                  ),
+                )).toList(),
+              ),
+            ]),
+            const SizedBox(height: 32),
+
+            SizedBox(
               width: double.infinity,
-              height: 52,
+              height: 56,
               child: ElevatedButton(
                 onPressed: _saving ? null : _save,
                 style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 2,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                ),
                 child: _saving
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                    : const Text('Save Settings',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              )),
-        ]));
+                    ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                    : const Text('Update Configuration', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              ),
+            ),
+            const SizedBox(height: 40),
+          ],
+        ),
+      ),
+    );
   }
+
+  Widget _sectionHeader(String title, IconData icon) => Padding(
+    padding: const EdgeInsets.only(left: 4, bottom: 12),
+    child: Row(
+      children: [
+        Icon(icon, size: 18, color: AppColors.tertiary),
+        const SizedBox(width: 8),
+        Text(title.toUpperCase(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1, color: AppColors.tertiary)),
+      ],
+    ),
+  );
+
+  Widget _windowRow(int idx, OrderingWindow w) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Container(
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: ListTile(
+        visualDensity: VisualDensity.compact,
+        leading: CircleAvatar(
+          radius: 14,
+          backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+          child: Text(w.mealType[0], style: const TextStyle(fontSize: 10, color: AppColors.primary, fontWeight: FontWeight.bold)),
+        ),
+        title: Text(w.mealType, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+        subtitle: Text('${w.fromTime} — ${w.toTime}', style: const TextStyle(fontSize: 13)),
+        trailing: IconButton(
+          icon: const Icon(Icons.delete_outline, size: 20, color: Colors.redAccent),
+          onPressed: () => setState(() => _windows.removeAt(idx)),
+        ),
+      ),
+    ),
+  );
 
   Future<void> _showAddWindow() async {
     String meal = 'LUNCH';
@@ -193,7 +269,7 @@ class _CfgState extends ConsumerState<AdminDiscoveryConfigScreen> with Automatic
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocalState) => AlertDialog(
-          title: const Text('Add Ordering Window'),
+          title: const Text('Define Window'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -201,11 +277,12 @@ class _CfgState extends ConsumerState<AdminDiscoveryConfigScreen> with Automatic
                 value: meal,
                 items: _allMeals.map((m) => DropdownMenuItem(value: m, child: Text(m))).toList(),
                 onChanged: (v) => setLocalState(() => meal = v!),
-                decoration: const InputDecoration(labelText: 'Meal Type'),
+                decoration: const InputDecoration(labelText: 'Meal Slot'),
               ),
               const SizedBox(height: 16),
               ListTile(
-                title: const Text('From Time'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Start Time'),
                 subtitle: Text(from.format(context)),
                 trailing: const Icon(Icons.access_time),
                 onTap: () async {
@@ -214,7 +291,8 @@ class _CfgState extends ConsumerState<AdminDiscoveryConfigScreen> with Automatic
                 },
               ),
               ListTile(
-                title: const Text('To Time'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('End Time'),
                 subtitle: Text(to.format(context)),
                 trailing: const Icon(Icons.access_time),
                 onTap: () async {
@@ -228,14 +306,16 @@ class _CfgState extends ConsumerState<AdminDiscoveryConfigScreen> with Automatic
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(
               onPressed: () {
+                final startStr = '${from.hour.toString().padLeft(2, '0')}:${from.minute.toString().padLeft(2, '0')}';
+                final endStr = '${to.hour.toString().padLeft(2, '0')}:${to.minute.toString().padLeft(2, '0')}';
                 setState(() => _windows.add(OrderingWindow(
                       mealType: meal,
-                      fromTime: from.format(context),
-                      toTime: to.format(context),
+                      fromTime: startStr,
+                      toTime: endStr,
                     )));
                 Navigator.pop(ctx);
               },
-              child: const Text('Add'),
+              child: const Text('Confirm'),
             ),
           ],
         ),
@@ -244,53 +324,32 @@ class _CfgState extends ConsumerState<AdminDiscoveryConfigScreen> with Automatic
   }
 
   Widget _radio(String val, String label) => InkWell(
-      onTap: () => setState(() => _subsidyType = val),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
+    onTap: () => setState(() => _subsidyType = val),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
         Radio<String>(
-            value: val,
-            groupValue: _subsidyType,
-            activeColor: AppColors.primary,
-            onChanged: (v) => setState(() => _subsidyType = v!)),
-        Text(label)
-      ]));
-
-  Widget _windowRow(int idx, OrderingWindow w) => Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-            color: Colors.grey.shade50,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Colors.grey.shade200)),
-        child: Row(children: [
-          Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8)),
-              child: Text(w.mealType,
-                  style: const TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary))),
-          const SizedBox(width: 12),
-          Text('${w.fromTime} — ${w.toTime}', style: const TextStyle(fontSize: 13)),
-          const Spacer(),
-          IconButton(
-              icon: Icon(Icons.close, size: 18, color: Colors.red.shade400),
-              onPressed: () => setState(() => _windows.removeAt(idx)),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints()),
-        ]),
-      );
+          value: val,
+          groupValue: _subsidyType,
+          activeColor: AppColors.primary,
+          onChanged: (v) => setState(() => _subsidyType = v!),
+        ),
+        Text(label, style: const TextStyle(fontSize: 13)),
+      ],
+    ),
+  );
 
   Widget _card(List<Widget> children) => Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 10,
-                offset: const Offset(0, 4))
-          ]),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children));
+    width: double.infinity,
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      boxShadow: [
+        BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 4)),
+      ],
+    ),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+  );
 }
+

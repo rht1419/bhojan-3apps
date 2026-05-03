@@ -14,15 +14,14 @@ class AdminMenuCurationScreen extends ConsumerStatefulWidget {
   ConsumerState<AdminMenuCurationScreen> createState() => _CurationState();
 }
 
-class _CurationState extends ConsumerState<AdminMenuCurationScreen> with AutomaticKeepAliveClientMixin {
+class _CurationState extends ConsumerState<AdminMenuCurationScreen> {
   late final AdminDiscoveryServiceInterface _svc;
   List<MenuCurationItem> _items = [];
   List<TenantVendorMapping> _vendors = [];
   bool _loading = true;
   String? _selectedVendorId;
 
-  @override
-  bool get wantKeepAlive => true;
+
 
   @override
   void initState() {
@@ -54,7 +53,6 @@ class _CurationState extends ConsumerState<AdminMenuCurationScreen> with Automat
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
     if (_loading && _vendors.isEmpty) return const Center(child: CircularProgressIndicator());
     return Column(children: [
       Padding(padding: const EdgeInsets.all(16), child: DropdownButtonFormField<String?>(
@@ -77,6 +75,26 @@ class _CurationState extends ConsumerState<AdminMenuCurationScreen> with Automat
     ]);
   }
 
+  Future<void> _toggleAction(MenuCurationItem item, Map<String, dynamic> data) async {
+    try {
+      if (item.id.isEmpty) {
+        // Create new constraint
+        await _svc.setMenuConstraint({
+          'tenant_id': widget.tenantId,
+          'vendor_id': _selectedVendorId ?? '',
+          'item_id': item.menuItemId,
+          ...data,
+        });
+      } else {
+        // Update existing
+        await _svc.updateMenuConstraint(item.id, data);
+      }
+      await _load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red));
+    }
+  }
+
   Widget _row(MenuCurationItem item) => Container(
     margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8)]),
@@ -91,16 +109,16 @@ class _CurationState extends ConsumerState<AdminMenuCurationScreen> with Automat
       Text(item.vendorName, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
       const SizedBox(height: 10),
       Row(children: [
-        _toggle('Hide', !item.isVisible, Colors.orange, (v) async { try { await _svc.updateMenuConstraint(item.id, {'is_visible': !v}); _load(); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red)); } }),
+        _toggle('Hide', !item.isVisible, Colors.orange, (v) => _toggleAction(item, {'is_visible': !v})),
         const SizedBox(width: 12),
-        _toggle('Force OOS', item.forceOos, Colors.red, (v) async { try { await _svc.updateMenuConstraint(item.id, {'force_oos': v}); _load(); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red)); } }),
+        _toggle('Force OOS', item.forceOos, Colors.red, (v) => _toggleAction(item, {'force_oos': v})),
         const Spacer(),
         SizedBox(width: 70, height: 36, child: TextFormField(
           initialValue: item.maxQtyPerItem?.toString() ?? '', keyboardType: TextInputType.number, style: const TextStyle(fontSize: 13),
           decoration: InputDecoration(hintText: 'Max', isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
             enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300))),
-          onFieldSubmitted: (v) async { try { await _svc.updateMenuConstraint(item.id, {'max_qty_per_item': int.tryParse(v)}); _load(); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: Colors.red)); } },
+          onFieldSubmitted: (v) => _toggleAction(item, {'max_qty': int.tryParse(v)}),
         )),
       ]),
     ]),

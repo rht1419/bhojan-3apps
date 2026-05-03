@@ -236,14 +236,16 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 ModuleCard(
                   title: 'Discovery',
                   icon: Icons.explore,
-                  route: '/admin/tenant-discovery',
-                  extra: {
-                    'tenantId': profile.tenantId ?? '',
-                    'tenantName': (profile.tenantId != null && profile.tenantId!.isNotEmpty)
-                        ? 'Tenant'
-                        : 'All tenants',
-                    'tab': 0,
-                  },
+                  route: (profile.tenantId != null && profile.tenantId!.isNotEmpty)
+                      ? '/admin/tenant-discovery'
+                      : '/admin/switch-tenant',
+                  extra: (profile.tenantId != null && profile.tenantId!.isNotEmpty)
+                      ? {
+                          'tenantId': profile.tenantId!,
+                          'tenantName': 'Tenant',
+                          'tab': 0,
+                        }
+                      : null,
                 ),
               ],
             ),

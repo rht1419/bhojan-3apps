@@ -12,6 +12,7 @@ import {
   Param,
   ParseUUIDPipe,
   ParseEnumPipe,
+  ParseBoolPipe,
   BadRequestException,
 } from '@nestjs/common';
 import { AdminVendorService } from '../services/admin-vendor.service.js';
@@ -182,9 +183,43 @@ export class AdminVendorController {
   @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
   setVendorActive(
     @Param('id', ParseUUIDPipe) vendorId: string,
-    @Body('is_active') isActive: boolean,
+    @Body('is_active', ParseBoolPipe) isActive: boolean,
     @CurrentUser() user: JwtPayload,
   ) {
     return this.adminVendor.setVendorActive(vendorId, isActive, user.sub);
+  }
+
+  // EP-79: Get menu curation items
+  @Get('menu-curation')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  getMenuCuration(
+    @Query('tenant_id', ParseUUIDPipe) tenantId: string,
+    @Query('vendor_id', new ParseUUIDPipe({ optional: true })) vendorId?: string,
+  ) {
+    return this.adminVendor.getMenuCuration(tenantId, vendorId);
+  }
+
+  // EP-80: Update menu curation item
+  @Patch('menu-curation/:id')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  updateMenuConstraint(
+    @Param('id', ParseUUIDPipe) constraintId: string,
+    @Body() dto: any,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.adminVendor.updateMenuConstraint(constraintId, dto, user.sub);
+  }
+
+  // EP-81: Create menu curation item
+  @Post('menu-curation')
+  @HttpCode(HttpStatus.CREATED)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  createMenuConstraint(
+    @Body() dto: any,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.adminVendor.createMenuConstraint(dto, user.sub);
   }
 }

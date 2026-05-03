@@ -239,7 +239,7 @@ export class DiscoveryService {
       };
     });
 
-    return { data: { site, vendors } };
+    return { site, vendors };
   }
 
   async getMenu(vendorId: string, tenantId: string) {

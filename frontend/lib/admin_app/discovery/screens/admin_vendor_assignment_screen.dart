@@ -17,7 +17,7 @@ class AdminVendorAssignmentScreen extends ConsumerStatefulWidget {
   ConsumerState<AdminVendorAssignmentScreen> createState() => _AssignState();
 }
 
-class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> with AutomaticKeepAliveClientMixin {
+class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> {
   late final AdminDiscoveryServiceInterface _svc;
   List<TenantVendorMapping> _assigned = [];
   List<Map<String, dynamic>> _unassigned = [];
@@ -30,8 +30,7 @@ class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> with Autom
   bool _loading = true;
   bool _initializing = true;
 
-  @override
-  bool get wantKeepAlive => true;
+
 
   @override
   void initState() {
@@ -55,10 +54,10 @@ class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> with Autom
 
   Future<void> _load() async {
     if (_currentTenantId == null || _currentTenantId!.isEmpty) {
-      setState(() => _loading = false);
+      if (mounted) setState(() => _loading = false);
       return;
     }
-    setState(() => _loading = true);
+    if (mounted) setState(() => _loading = true);
     try {
       final r = await Future.wait([
         _svc.getAssignments(_currentTenantId!),
@@ -74,8 +73,18 @@ class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> with Autom
           SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
         );
       }
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
-    if (mounted) setState(() => _loading = false);
+  }
+
+  String? _getSiteIdForFilter() {
+    if (_filter == 'All') return null;
+    try {
+      return _sites.firstWhere((s) => s.name == _filter).id;
+    } catch (_) {
+      return null;
+    }
   }
 
   List<TenantVendorMapping> get _filteredAssigned => _filter == 'All'
@@ -87,10 +96,9 @@ class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> with Autom
       await _svc.assignVendor({
         'tenant_id': _currentTenantId,
         'vendor_profile_id': vendorId,
-        if (_filter != 'All')
-          'site_id': _sites.firstWhere((s) => s.name == _filter).id,
+        'site_id': _getSiteIdForFilter(),
       });
-      _load();
+      await _load();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -103,7 +111,7 @@ class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> with Autom
   Future<void> _unassign(String mappingId) async {
     try {
       await _svc.removeAssignment(mappingId);
-      _load();
+      await _load();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -138,7 +146,6 @@ class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> with Autom
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
     if (_initializing) return const Center(child: CircularProgressIndicator());
 
     final profile = ref.watch(adminAuthNotifierProvider).profile;
@@ -147,30 +154,17 @@ class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> with Autom
     return Column(
       children: [
         // Header / Tenant Selector
-        if (isSuper && _tenants.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: DropdownButtonFormField<String>(
-              value: _currentTenantId,
-              decoration: InputDecoration(
-                labelText: 'Switch Tenant',
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              items: _tenants
-                  .map((t) => DropdownMenuItem(value: t.id, child: Text(t.name)))
-                  .toList(),
-              onChanged: (val) {
-                if (val != null) {
-                  setState(() {
-                    _currentTenantId = val;
-                    _currentTenantName =
-                        _tenants.firstWhere((t) => t.id == val).name;
-                  });
-                  _load();
-                }
-              },
+            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+            child: Row(
+              children: [
+                const Icon(Icons.info_outline, size: 14, color: Colors.grey),
+                const SizedBox(width: 4),
+                Text(
+                  'Managing: $_currentTenantName',
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600, fontWeight: FontWeight.w500),
+                ),
+              ],
             ),
           ),
 
@@ -192,76 +186,61 @@ class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> with Autom
 
         // Dual Pane Layout
         Expanded(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : Row(
-                  children: [
-                    // LEFT: Available
-                    Expanded(
-                      flex: 4,
-                      child: _buildColumn(
-                        title: 'Available',
-                        color: Colors.blueGrey.shade50,
-                        child: _unassigned.isEmpty
-                            ? Center(
-                                child: Text('No available vendors',
-                                    style: TextStyle(color: Colors.grey.shade500)))
-                            : ListView.builder(
-                                padding: const EdgeInsets.all(12),
-                                itemCount: _unassigned.length,
-                                itemBuilder: (context, index) {
-                                  final v = _unassigned[index];
-                                  return Draggable<String>(
-                                    data: v['vendor_id']?.toString(),
-                                    feedback: _buildVendorCard(v, isDragging: true),
-                                    childWhenDragging: Opacity(
-                                      opacity: 0.3,
-                                      child: _buildVendorCard(v),
-                                    ),
-                                    child: _buildVendorCard(v),
-                                  );
-                                },
-                              ),
-                        onAccept: (mappingId) => _unassign(mappingId),
-                      ),
+          child: Stack(
+            children: [
+              Row(
+                children: [
+                  // LEFT: Available
+                  Expanded(
+                    flex: 4,
+                    child: _buildColumn(
+                      title: 'Available',
+                      color: Colors.blueGrey.shade50,
+                      child: _unassigned.isEmpty && !_loading
+                          ? Center(
+                              child: Text('No available vendors',
+                                  style: TextStyle(color: Colors.grey.shade500)))
+                          : ListView.builder(
+                              padding: const EdgeInsets.all(12),
+                              itemCount: _unassigned.length,
+                              itemBuilder: (context, index) {
+                                final v = _unassigned[index];
+                                return _buildVendorCard(v, onAdd: () => _assign(v['vendor_id']?.toString() ?? ''));
+                              },
+                            ),
                     ),
+                  ),
 
-                    // RIGHT: Assigned
-                    Expanded(
-                      flex: 6,
-                      child: _buildColumn(
-                        title: 'Assigned to ${_currentTenantName ?? 'Tenant'}',
-                        color: Colors.white,
-                        child: _filteredAssigned.isEmpty
-                            ? Center(
-                                child: Text('Drag vendors here to assign',
-                                    style: TextStyle(color: Colors.grey.shade500)))
-                            : ReorderableListView.builder(
-                                padding: const EdgeInsets.all(12),
-                                itemCount: _filteredAssigned.length,
-                                onReorder: _handleReorder,
-                                itemBuilder: (context, index) {
-                                  final m = _filteredAssigned[index];
-                                  return Draggable<String>(
-                                    key: ValueKey(m.id),
-                                    data: m.id, // For unassignment
-                                    feedback: SizedBox(
-                                      width: MediaQuery.of(context).size.width * 0.4,
-                                      child: _buildMappingCard(m, isDragging: true),
-                                    ),
-                                    childWhenDragging: Opacity(
-                                      opacity: 0.3,
-                                      child: _buildMappingCard(m),
-                                    ),
-                                    child: _buildMappingCard(m),
-                                  );
-                                },
-                              ),
-                        onAccept: (vendorId) => _assign(vendorId),
-                      ),
+                  // RIGHT: Assigned
+                  Expanded(
+                    flex: 6,
+                    child: _buildColumn(
+                      title: 'Assigned to ${_currentTenantName ?? 'Tenant'}',
+                      color: Colors.white,
+                      child: _filteredAssigned.isEmpty && !_loading
+                          ? Center(
+                              child: Text('Add vendors from the left to assign',
+                                  style: TextStyle(color: Colors.grey.shade500)))
+                          : ReorderableListView.builder(
+                              padding: const EdgeInsets.all(12),
+                              itemCount: _filteredAssigned.length,
+                              onReorder: _handleReorder,
+                              itemBuilder: (context, index) {
+                                final m = _filteredAssigned[index];
+                                return _buildMappingCard(m, key: ValueKey(m.id));
+                              },
+                            ),
                     ),
-                  ],
+                  ),
+                ],
+              ),
+              if (_loading)
+                Container(
+                  color: Colors.black12,
+                  child: const Center(child: CircularProgressIndicator()),
                 ),
+            ],
+          ),
         ),
       ],
     );
@@ -285,54 +264,45 @@ class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> with Autom
     required String title,
     required Color color,
     required Widget child,
-    required Function(String) onAccept,
   }) {
-    return DragTarget<String>(
-      onWillAccept: (data) => data != null,
-      onAccept: onAccept,
-      builder: (context, candidateData, rejectedData) {
-        final isOver = candidateData.isNotEmpty;
-        return Container(
-          decoration: BoxDecoration(
-            color: isOver ? AppColors.primary.withValues(alpha: 0.05) : color,
-            border: isOver
-                ? Border.all(color: AppColors.primary, width: 2)
-                : Border(left: BorderSide(color: Colors.grey.shade200)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(12.0),
-                child: Text(
-                  title.toUpperCase(),
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.2,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
+    return Container(
+      decoration: BoxDecoration(
+        color: color,
+        border: Border(left: BorderSide(color: Colors.grey.shade200)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(12.0),
+            child: Text(
+              title == 'Available' ? 'PLATFORM VENDORS' : title.toUpperCase(),
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1.2,
+                color: title == 'Available' ? AppColors.primary : Colors.grey.shade600,
               ),
-              Expanded(child: child),
-            ],
+            ),
           ),
-        );
-      },
+          Expanded(child: child),
+        ],
+      ),
     );
   }
 
-  Widget _buildVendorCard(Map<String, dynamic> v, {bool isDragging = false}) {
+  Widget _buildVendorCard(Map<String, dynamic> v, {VoidCallback? onAdd}) {
     return Card(
-      elevation: isDragging ? 8 : 1,
+      elevation: 1,
       margin: const EdgeInsets.only(bottom: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         leading: CircleAvatar(
           radius: 18,
+          backgroundColor: AppColors.primary.withValues(alpha: 0.1),
           backgroundImage: v['logo_url'] != null ? NetworkImage(v['logo_url']) : null,
-          child: v['logo_url'] == null ? const Icon(Icons.store, size: 18) : null,
+          child: v['logo_url'] == null ? const Icon(Icons.store, size: 18, color: AppColors.primary) : null,
         ),
         title: Text(
           v['business_name'] ?? 'Vendor',
@@ -344,14 +314,18 @@ class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> with Autom
           style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
           overflow: TextOverflow.ellipsis,
         ),
-        trailing: const Icon(Icons.drag_indicator, color: Colors.grey, size: 20),
+        trailing: IconButton(
+          icon: const Icon(Icons.add_circle_outline, color: AppColors.primary, size: 24),
+          onPressed: onAdd,
+        ),
       ),
     );
   }
 
-  Widget _buildMappingCard(TenantVendorMapping m, {bool isDragging = false}) {
+  Widget _buildMappingCard(TenantVendorMapping m, {Key? key}) {
     return Card(
-      elevation: isDragging ? 8 : 2,
+      key: key,
+      elevation: 2,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       child: Padding(
@@ -393,6 +367,8 @@ class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> with Autom
                   icon: const Icon(Icons.remove_circle_outline, color: Colors.red, size: 20),
                   onPressed: () => _unassign(m.id),
                 ),
+                const SizedBox(width: 4),
+                const Icon(Icons.reorder, color: Colors.grey, size: 20),
               ],
             ),
             const Divider(height: 20),

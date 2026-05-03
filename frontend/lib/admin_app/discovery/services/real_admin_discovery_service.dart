@@ -52,6 +52,8 @@ class RealAdminDiscoveryService implements AdminDiscoveryServiceInterface {
       isFeatured: j['is_featured'] as bool? ?? false,
       isVisible: j['is_visible'] as bool? ?? true,
       displayOrder: (j['display_order'] as num?)?.toInt() ?? 0,
+      isSuspended: j['is_suspended'] as bool? ?? false,
+      isActivePlatform: j['is_active_platform'] as bool? ?? true,
     );
   }
 
@@ -231,6 +233,7 @@ class RealAdminDiscoveryService implements AdminDiscoveryServiceInterface {
         '/admin/tenants/$tenantId/settings',
         data: {
           'is_discovery_enabled': config.discoveryEnabled,
+          'subsidy_per_meal': config.subsidyPerMeal,
           'subsidy_type': config.subsidyType,
           'ordering_windows': config.orderingWindows.map((w) => w.toJson()).toList(),
           'allowed_meal_types': config.allowedMealTypes,

@@ -98,6 +98,27 @@ class UpdateTenantSiteDto {
   is_active?: boolean;
 }
 
+class UpdateTenantSettingsDto {
+  @IsOptional()
+  @IsBoolean()
+  is_discovery_enabled?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  subsidy_per_meal?: number;
+
+  @IsOptional()
+  @IsString()
+  subsidy_type?: string;
+
+  @IsOptional()
+  ordering_windows?: any[];
+
+  @IsOptional()
+  allowed_meal_types?: string[];
+}
+
 @Controller('tenants')
 export class TenantsController {
   constructor(private service: TenantsService) {}
@@ -130,8 +151,19 @@ export class TenantsController {
 
 @Controller('admin/tenants')
 @UseGuards(JwtAuthGuard, RolesGuard)
-export class AdminTenantSitesController {
+export class AdminTenantsController {
   constructor(private service: TenantsService) {}
+
+  // EP-78
+  @Patch(':tenantId/settings')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN)
+  updateSettings(
+    @Param('tenantId') tenantId: string,
+    @Body() dto: UpdateTenantSettingsDto,
+  ) {
+    return this.service.updateSettings(tenantId, dto);
+  }
 
   // EP-99
   @Post(':tenantId/sites')

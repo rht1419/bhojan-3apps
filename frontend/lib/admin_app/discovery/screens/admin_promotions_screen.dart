@@ -15,13 +15,12 @@ class AdminPromotionsScreen extends ConsumerStatefulWidget {
   ConsumerState<AdminPromotionsScreen> createState() => _PromoState();
 }
 
-class _PromoState extends ConsumerState<AdminPromotionsScreen> with AutomaticKeepAliveClientMixin {
+class _PromoState extends ConsumerState<AdminPromotionsScreen> {
   late final AdminDiscoveryServiceInterface _svc;
   List<AdminPromotion> _promos = [];
   bool _loading = true;
 
-  @override
-  bool get wantKeepAlive => true;
+
 
   @override
   void initState() {
@@ -133,7 +132,6 @@ class _PromoState extends ConsumerState<AdminPromotionsScreen> with AutomaticKee
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_promos.isEmpty) return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
       Icon(Icons.campaign_outlined, size: 64, color: Colors.grey.shade300), const SizedBox(height: 16),
