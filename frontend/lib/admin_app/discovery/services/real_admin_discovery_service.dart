@@ -54,6 +54,7 @@ class RealAdminDiscoveryService implements AdminDiscoveryServiceInterface {
       displayOrder: (j['display_order'] as num?)?.toInt() ?? 0,
       isSuspended: j['is_suspended'] as bool? ?? false,
       isActivePlatform: j['is_active_platform'] as bool? ?? true,
+      userId: j['user_id'] as String?,
     );
   }
 

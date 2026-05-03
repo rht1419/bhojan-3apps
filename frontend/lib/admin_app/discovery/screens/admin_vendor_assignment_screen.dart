@@ -7,6 +7,7 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../models/admin_discovery_models.dart';
 import '../../../../features/auth/models/tenant_model.dart';
 import '../../auth/providers/admin_auth_provider.dart';
+import '../../vendors/screens/admin_vendor_detail_screen.dart';
 
 
 class AdminVendorAssignmentScreen extends ConsumerStatefulWidget {
@@ -368,7 +369,21 @@ class _AssignState extends ConsumerState<AdminVendorAssignmentScreen> {
                   onPressed: () => _unassign(m.id),
                 ),
                 const SizedBox(width: 4),
-                const Icon(Icons.reorder, color: Colors.grey, size: 20),
+                IconButton(
+                  icon: const Icon(Icons.menu, color: Colors.grey, size: 20),
+                  tooltip: 'View vendor details',
+                  onPressed: m.userId != null
+                      ? () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => AdminVendorDetailScreen(
+                                vendorId: m.userId!,
+                                vendorName: m.businessName,
+                              ),
+                            ),
+                          )
+                      : null,
+                ),
               ],
             ),
             const Divider(height: 20),

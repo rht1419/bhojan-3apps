@@ -179,6 +179,7 @@ export class AdminVendorService {
             logo_url: true,
             user: {
               select: {
+                id: true,
                 is_suspended: true,
                 is_active: true,
               },
@@ -205,6 +206,7 @@ export class AdminVendorService {
       is_visible: m.is_visible,
       is_suspended: m.vendor.user?.is_suspended ?? false,
       is_active_platform: m.vendor.user?.is_active ?? true,
+      user_id: m.vendor.user?.id ?? null,
     };
   });
 }
@@ -912,11 +914,4 @@ export class AdminVendorService {
     });
   }
 
-  async getVendorCategories(vendorId: string) {
-    return this.prisma.menuCategory.findMany({
-      where: { vendor_id: vendorId, is_active: true },
-      select: { id: true, name: true },
-      orderBy: { display_order: 'asc' },
-    });
-  }
 }

@@ -91,6 +91,7 @@ class TenantVendorMapping {
   final int displayOrder;
   final bool isSuspended;
   final bool isActivePlatform;
+  final String? userId;
 
   TenantVendorMapping({
     required this.id,
@@ -105,6 +106,7 @@ class TenantVendorMapping {
     this.displayOrder = 0,
     this.isSuspended = false,
     this.isActivePlatform = true,
+    this.userId,
   });
 
   factory TenantVendorMapping.fromJson(Map<String, dynamic> json) {
@@ -123,6 +125,7 @@ class TenantVendorMapping {
       displayOrder: (json['display_order'] as num?)?.toInt() ?? 0,
       isSuspended: json['is_suspended'] as bool? ?? false,
       isActivePlatform: json['is_active_platform'] as bool? ?? true,
+      userId: json['user_id'] as String?,
     );
   }
 }
