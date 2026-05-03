@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { RedisService } from '../../redis/redis.service.js';
 import { UpsertHoursDto } from '../dto/upsert-hours.dto.js';
 
 // IST is UTC+5:30; we store open/close times as UTC strings in VendorSchedule
@@ -23,7 +24,10 @@ function utcToIst(timeUtc: string): string {
 
 @Injectable()
 export class VendorHoursService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
+  ) {}
 
   private async getVendorProfileId(userId: string): Promise<string> {
     const vp = await this.prisma.vendorProfile.findUnique({ where: { user_id: userId } });
@@ -71,6 +75,18 @@ export class VendorHoursService {
       }),
     );
     await this.prisma.$transaction(ops);
+
+    // Invalidate vendor list cache so open/closed status updates immediately
+    const vp = await this.prisma.vendorProfile.findUnique({
+      where: { id: vpId },
+      include: { tenant_mappings: { select: { site_id: true } } },
+    });
+    if (vp?.tenant_mappings) {
+      await Promise.all(
+        vp.tenant_mappings.filter((m) => m.site_id).map((m) => this.redis.delSiteVendorList(m.site_id!)),
+      );
+    }
+
     return this.getHours(userId);
   }
 }
