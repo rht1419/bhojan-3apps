@@ -41,6 +41,35 @@ export class DiscoveryService {
     return Number(value);
   }
 
+  /** Aligns with getMenu: no rows → null; otherwise delegates to getActiveSlotCategoryIds. */
+  private computeActiveSlotCategoryIdsFromSlots(
+    slots:
+      | Array<{
+          day_of_week: number;
+          start_time: string;
+          end_time: string;
+          slot_categories: { category_id: string }[];
+        }>
+      | undefined
+      | null,
+  ): Set<string> | null {
+    if (!slots?.length) return null;
+    return getActiveSlotCategoryIds(
+      slots.map((s) => ({
+        day_of_week: s.day_of_week,
+        start_time: s.start_time,
+        end_time: s.end_time,
+        slot_categories: s.slot_categories.map((sc) => ({ category_id: sc.category_id })),
+      })),
+    );
+  }
+
+  /** Slots configured for today but current time in a gap → closed for discovery UX. */
+  private effectiveIsOpenGivenSlots(dbIsOpen: boolean, activeSlotCategoryIds: Set<string> | null): boolean {
+    if (activeSlotCategoryIds !== null && activeSlotCategoryIds.size === 0) return false;
+    return dbIsOpen;
+  }
+
   private async getTenantSettings(tenantId: string) {
     const settings = await this.prisma.tenantSettings.findUnique({
       where: { tenant_id: tenantId },
@@ -162,6 +191,14 @@ export class DiscoveryService {
             avg_rating: true,
             rating_count: true,
             accepts_orders: true,
+            schedule_slots: {
+              select: {
+                day_of_week: true,
+                start_time: true,
+                end_time: true,
+                slot_categories: { select: { category_id: true } },
+              },
+            },
             menu_items: filters.food_type
               ? {
                   where: {
@@ -186,9 +223,14 @@ export class DiscoveryService {
     });
 
     const data = filtered
-      .map((m) =>
-        this.mapVendorRow(m, settings.subsidyAmount, settings.subsidyType),
-      )
+      .map((m) => {
+        const row = this.mapVendorRow(m, settings.subsidyAmount, settings.subsidyType);
+        const activeSlotCategoryIds = this.computeActiveSlotCategoryIdsFromSlots(m.vendor.schedule_slots);
+        return {
+          ...row,
+          is_open: this.effectiveIsOpenGivenSlots(m.vendor.is_open, activeSlotCategoryIds),
+        };
+      })
       .sort((a, b) => {
         if (a.is_open !== b.is_open) return a.is_open ? -1 : 1;
         if (filters.sort_by === 'rating')
@@ -326,16 +368,7 @@ export class DiscoveryService {
     const todayCloseUtc = vendorProfile?.schedules?.[0]?.close_time ?? null;
     const closing_time = todayCloseUtc ? utcToIst(todayCloseUtc) : null;
 
-    const activeSlotCategoryIds = vendorProfile?.schedule_slots
-      ? getActiveSlotCategoryIds(
-          vendorProfile.schedule_slots.map((s) => ({
-            day_of_week: s.day_of_week,
-            start_time: s.start_time,
-            end_time: s.end_time,
-            slot_categories: s.slot_categories.map((sc) => ({ category_id: sc.category_id })),
-          })),
-        )
-      : null;
+    const activeSlotCategoryIds = this.computeActiveSlotCategoryIdsFromSlots(vendorProfile?.schedule_slots);
 
     const categories_data = categories
       .filter((cat) => activeSlotCategoryIds === null || activeSlotCategoryIds.has(cat.id))
@@ -365,7 +398,7 @@ export class DiscoveryService {
     }));
 
     const data = {
-      is_open: vendorProfile?.is_open ?? false,
+      is_open: this.effectiveIsOpenGivenSlots(vendorProfile?.is_open ?? false, activeSlotCategoryIds),
       closing_time,
       cuisine: vendorProfile?.cuisine ?? null,
       avg_rating: vendorProfile?.avg_rating ? Number(vendorProfile.avg_rating) : 0,
