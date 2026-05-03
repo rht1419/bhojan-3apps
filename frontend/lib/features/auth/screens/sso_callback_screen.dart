@@ -45,7 +45,7 @@ class _SsoCallbackScreenState extends ConsumerState<SsoCallbackScreen> {
     try {
       await StorageService.instance.saveTokens(token, refresh);
       await ref.read(authNotifierProvider.notifier).loadCurrentUser();
-      if (mounted) context.go('/home');
+      // Router's refreshListenable handles navigation when auth state changes
     } catch (_) {
       if (mounted) context.go('/sso-error?code=SSO_NO_TOKEN');
     }

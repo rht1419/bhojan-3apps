@@ -360,7 +360,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
     state = state.copyWith(
       status: AuthStatus.error,
-      errorMessage: code != null ? ErrorCodes.getMessage(code) : message,
+      errorMessage: message,
       errorCode: code,
     );
   }

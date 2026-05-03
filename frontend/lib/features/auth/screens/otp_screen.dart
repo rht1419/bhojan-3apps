@@ -231,6 +231,8 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                   Text("Didn't receive code?", style: AppTextStyles.labelMedium),
                   if (_resendSeconds > 0)
                     Text('  Resend in ${_resendSeconds}s', style: AppTextStyles.labelLarge.copyWith(color: Colors.grey))
+                  else if (_isLocked)
+                    Text('  Locked for 15 min', style: AppTextStyles.labelLarge.copyWith(color: AppColors.error))
                   else
                     TextButton(
                       onPressed: _resend,
