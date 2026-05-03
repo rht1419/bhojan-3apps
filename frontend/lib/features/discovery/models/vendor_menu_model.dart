@@ -77,6 +77,9 @@ class VendorMenuModel {
       businessName: businessName.isEmpty ? 'Menu' : businessName,
       isOpen: raw['is_open'] as bool? ?? false,
       closingTime: raw['closing_time'] as String?,
+      cuisine: raw['cuisine'] as String?,
+      avgRating: num.tryParse(raw['avg_rating']?.toString() ?? '')?.toDouble() ?? 0.0,
+      ratingCount: num.tryParse(raw['rating_count']?.toString() ?? '')?.toInt() ?? 0,
       categories: categories,
     );
   }

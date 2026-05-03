@@ -259,6 +259,9 @@ export class DiscoveryService {
       where: { id: vendorId },
       select: {
         is_open: true,
+        cuisine: true,
+        avg_rating: true,
+        rating_count: true,
         schedules: {
           where: { day_of_week: new Date().getUTCDay() },
           select: { close_time: true },
@@ -340,6 +343,9 @@ export class DiscoveryService {
     const data = {
       is_open: vendorProfile?.is_open ?? false,
       closing_time,
+      cuisine: vendorProfile?.cuisine ?? null,
+      avg_rating: vendorProfile?.avg_rating ? Number(vendorProfile.avg_rating) : 0,
+      rating_count: vendorProfile?.rating_count ?? 0,
       categories: categories_data,
     };
 

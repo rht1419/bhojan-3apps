@@ -87,26 +87,29 @@ export class VendorService {
 
   async requestRegistrationOtp(dto: VendorRequestOtpDto) {
     const user = await this.prisma.user.findFirst({
-      where: { phone: dto.phone, role: Role.VENDOR, is_active: false },
+      where: { phone: dto.phone, role: Role.VENDOR },
     });
     if (!user) {
-      throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'No pending registration found for this phone.' });
+      throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'No vendor account found for this phone.' });
     }
-    await this.otp.sendOtp(dto.phone, 'VENDOR_REGISTER');
-    return { message: 'OTP resent.' };
+    // Active vendor = login OTP; inactive vendor = registration OTP
+    const otpType = user.is_active ? 'VENDOR_LOGIN' : 'VENDOR_REGISTER';
+    await this.otp.sendOtp(dto.phone, otpType);
+    return { message: 'OTP sent.' };
   }
 
-  // ── Self-Registration: POST /vendor/auth/verify-otp ───────────────────────
+  // ── Self-Registration/Login: POST /vendor/auth/verify-otp ─────────────────
 
   async verifyRegistrationOtp(dto: VendorVerifyOtpDto, ip?: string, device?: string) {
     const user = await this.prisma.user.findFirst({
-      where: { phone: dto.phone, role: Role.VENDOR, is_active: false },
+      where: { phone: dto.phone, role: Role.VENDOR },
     });
     if (!user) {
-      throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'No pending registration found for this phone.' });
+      throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'No vendor account found for this phone.' });
     }
 
-    await this.otp.verifyOtp(dto.phone, dto.otp, 'VENDOR_REGISTER');
+    const otpType = user.is_active ? 'VENDOR_LOGIN' : 'VENDOR_REGISTER';
+    await this.otp.verifyOtp(dto.phone, dto.otp, otpType);
 
     const { accessToken, refreshToken } = await this.createSession(
       user.id, user.role, user.tenant_id, user.is_employee, ip, device,
@@ -117,7 +120,7 @@ export class VendorService {
     return {
       access_token: accessToken,
       refresh_token: refreshToken,
-      user: { id: user.id, phone: user.phone, role: user.role, tenant_id: user.tenant_id, is_verified: false },
+      user: { id: user.id, phone: user.phone, role: user.role, tenant_id: user.tenant_id, is_verified: user.is_active },
     };
   }
 
