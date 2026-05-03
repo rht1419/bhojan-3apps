@@ -125,14 +125,14 @@ class VendorMenuApiService {
     }
   }
 
-  Future<List<Map<String, dynamic>>> getSlots() async {
+  Future<Map<String, dynamic>> getSlots() async {
     try {
       final res = await _api.get('/vendor/hours/slots');
       final inner = _unwrap(res.data);
-      if (inner is List) {
-        return inner.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      if (inner is Map) {
+        return Map<String, dynamic>.from(inner);
       }
-      return [];
+      return {'can_edit_slots': true, 'slots': <Map<String, dynamic>>[]};
     } on DioException catch (e) {
       throw _parse(e);
     }

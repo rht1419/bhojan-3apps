@@ -29,6 +29,8 @@ import { Roles } from '../../auth/decorators/roles.decorator.js';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
 import type { JwtPayload } from '../../auth/services/jwt.service.js';
 import { Role } from '@prisma/client';
+import { CreateSlotDto } from '../../menu/dto/create-slot.dto.js';
+import { UpdateSlotDto } from '../../menu/dto/update-slot.dto.js';
 
 @Controller('admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -187,6 +189,61 @@ export class AdminVendorController {
     @CurrentUser() user: JwtPayload,
   ) {
     return this.adminVendor.setVendorActive(vendorId, isActive, user.sub);
+  }
+
+  @Get('vendors/:vendorId/categories')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  getVendorCategories(@Param('vendorId', ParseUUIDPipe) vendorId: string) {
+    return this.adminVendor.getVendorCategories(vendorId);
+  }
+
+  @Get('vendors/:vendorId/slots')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  getVendorSlots(@Param('vendorId', ParseUUIDPipe) vendorId: string) {
+    return this.adminVendor.getVendorSlots(vendorId);
+  }
+
+  @Post('vendors/:vendorId/slots')
+  @HttpCode(HttpStatus.CREATED)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  createVendorSlot(
+    @Param('vendorId', ParseUUIDPipe) vendorId: string,
+    @Body() dto: CreateSlotDto,
+  ) {
+    return this.adminVendor.createVendorSlot(vendorId, dto);
+  }
+
+  @Patch('vendors/:vendorId/slots/:slotId')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  updateVendorSlot(
+    @Param('vendorId', ParseUUIDPipe) vendorId: string,
+    @Param('slotId', ParseUUIDPipe) slotId: string,
+    @Body() dto: UpdateSlotDto,
+  ) {
+    return this.adminVendor.updateVendorSlot(vendorId, slotId, dto);
+  }
+
+  @Delete('vendors/:vendorId/slots/:slotId')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  deleteVendorSlot(
+    @Param('vendorId', ParseUUIDPipe) vendorId: string,
+    @Param('slotId', ParseUUIDPipe) slotId: string,
+  ) {
+    return this.adminVendor.deleteVendorSlot(vendorId, slotId);
+  }
+
+  @Patch('vendors/:vendorId/slot-access')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  setVendorSlotAccess(
+    @Param('vendorId', ParseUUIDPipe) vendorId: string,
+    @Body() dto: { can_edit_slots: boolean },
+  ) {
+    return this.adminVendor.setVendorSlotAccess(vendorId, dto.can_edit_slots);
   }
 
   // EP-79: Get menu curation items

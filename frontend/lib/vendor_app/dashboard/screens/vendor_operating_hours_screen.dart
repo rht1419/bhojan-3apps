@@ -78,6 +78,7 @@ class _VendorOperatingHoursScreenState
 
   List<CategorySlot> _slots = [];
   List<Map<String, dynamic>> _allCategories = [];
+  bool _canEditSlots = true;
 
   static const _dayNamesShort = [
     'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
@@ -130,9 +131,11 @@ class _VendorOperatingHoursScreenState
         svc.getCategories(),
       ]);
 
-      final hours = results[0];
-      final slots = results[1];
-      final cats = results[2];
+      final hours = results[0] as List<Map<String, dynamic>>;
+      final slotsResponse = results[1] as Map<String, dynamic>;
+      final cats = results[2] as List<Map<String, dynamic>>;
+      final canEditSlots = slotsResponse['can_edit_slots'] as bool? ?? true;
+      final rawSlots = slotsResponse['slots'] as List? ?? [];
 
       for (final row in hours) {
         final dow = (row['day_of_week'] as num?)?.toInt();
@@ -146,7 +149,8 @@ class _VendorOperatingHoursScreenState
       if (mounted) {
         setState(() {
           _allCategories = cats;
-          _slots = slots.map((s) {
+          _canEditSlots = canEditSlots;
+          _slots = rawSlots.map((s) {
             final rawCats = s['categories'] as List? ?? [];
             return CategorySlot(
               id: s['id'] as String?,
@@ -534,21 +538,49 @@ class _VendorOperatingHoursScreenState
           ..._slots.map((slot) => _buildSlotCard(slot)),
           const SizedBox(height: 8),
         ],
-        OutlinedButton.icon(
-          onPressed: () => _showSlotSheet(),
-          icon: const Icon(Icons.add, color: AppColors.primary),
-          label: Text('Add Category Slot',
-              style: GoogleFonts.manrope(
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary)),
-          style: OutlinedButton.styleFrom(
-            side: const BorderSide(color: AppColors.primary),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12)),
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            minimumSize: const Size(double.infinity, 0),
+        if (!_canEditSlots)
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.orange.shade50,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.orange.shade200),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.lock_outline, color: Colors.orange.shade700, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Slot management is currently controlled by admin. Contact your admin to make changes.',
+                    style: GoogleFonts.manrope(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.orange.shade900,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
+        if (_canEditSlots)
+          OutlinedButton.icon(
+            onPressed: () => _showSlotSheet(),
+            icon: const Icon(Icons.add, color: AppColors.primary),
+            label: Text('Add Category Slot',
+                style: GoogleFonts.manrope(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primary)),
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: AppColors.primary),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              minimumSize: const Size(double.infinity, 0),
+            ),
+          ),
       ],
     );
   }
@@ -653,18 +685,20 @@ class _VendorOperatingHoursScreenState
                         color: AppColors.textPrimary),
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined,
-                      size: 20, color: AppColors.primary),
-                  onPressed: () => _showSlotSheet(existing: slot),
-                  visualDensity: VisualDensity.compact,
-                ),
-                IconButton(
-                  icon: Icon(Icons.delete_outline,
-                      size: 20, color: Colors.red.shade400),
-                  onPressed: () => _deleteSlot(slot),
-                  visualDensity: VisualDensity.compact,
-                ),
+                if (_canEditSlots)
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined,
+                        size: 20, color: AppColors.primary),
+                    onPressed: () => _showSlotSheet(existing: slot),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                if (_canEditSlots)
+                  IconButton(
+                    icon: Icon(Icons.delete_outline,
+                        size: 20, color: Colors.red.shade400),
+                    onPressed: () => _deleteSlot(slot),
+                    visualDensity: VisualDensity.compact,
+                  ),
               ],
             ),
             if (slot.label != null && slot.label!.isNotEmpty) ...[

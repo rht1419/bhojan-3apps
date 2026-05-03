@@ -57,6 +57,12 @@ class ApiEndpoints {
       '/admin/vendors/$id/documents';
   static String adminVendorDocumentVerify(String id, String docId) =>
       '/admin/vendors/$id/documents/$docId/verify';
+  static String adminVendorSlots(String vendorId) =>
+      '/admin/vendors/$vendorId/slots';
+  static String adminVendorSlotById(String vendorId, String slotId) =>
+      '/admin/vendors/$vendorId/slots/$slotId';
+  static String adminVendorCategories(String vendorId) =>
+      '/admin/vendors/$vendorId/categories';
 
   static const String delegates = '/admin/delegations'; // EP-30, EP-31
   static String delegateRevoke(String id) => '/admin/delegations/$id'; // EP-32

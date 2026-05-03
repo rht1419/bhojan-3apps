@@ -18,6 +18,32 @@ final _vendorServiceProvider = Provider<AdminVendorService>((ref) {
   return AdminVendorService(api);
 });
 
+final _vendorSlotsServiceProvider = Provider<AdminVendorSlotsService>((ref) {
+  final storage = StorageService.instance;
+  final api = ApiClient();
+  api.dio.interceptors.add(AuthInterceptor(storage, api.dio));
+  api.dio.interceptors.add(ErrorInterceptor());
+  return AdminVendorSlotsService(api);
+});
+
+class _AdminCategorySlot {
+  String? id;
+  List<int> daysOfWeek;
+  TimeOfDay startTime;
+  TimeOfDay endTime;
+  String? label;
+  List<Map<String, dynamic>> categories;
+
+  _AdminCategorySlot({
+    this.id,
+    required this.daysOfWeek,
+    required this.startTime,
+    required this.endTime,
+    this.label,
+    required this.categories,
+  });
+}
+
 class AdminVendorDetailScreen extends ConsumerStatefulWidget {
   final String vendorId;
   final String? vendorName;
@@ -37,12 +63,38 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
   List<Map<String, dynamic>> _documents = [];
   bool _docsLoading = true;
   final Map<String, bool> _docActionLoading = {};
+  bool _slotsLoading = true;
+  List<_AdminCategorySlot> _slots = [];
+  List<Map<String, dynamic>> _allCategories = [];
+  bool _canEditSlots = true;
 
   @override
   void initState() {
     super.initState();
     _loadVendor();
     _loadDocuments();
+    _loadSlotData();
+  }
+
+  static TimeOfDay _parseHm(String? s) {
+    if (s == null || s.length < 4) return const TimeOfDay(hour: 9, minute: 0);
+    final parts = s.split(':');
+    if (parts.length < 2) return const TimeOfDay(hour: 9, minute: 0);
+    return TimeOfDay(
+      hour: (int.tryParse(parts[0]) ?? 9).clamp(0, 23),
+      minute: (int.tryParse(parts[1]) ?? 0).clamp(0, 59),
+    );
+  }
+
+  static String _fmtHm(TimeOfDay t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  static const _dayNamesShort = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  static String _dayChipLabel(int d) {
+    if (d == -1) return 'Every Day';
+    if (d >= 0 && d <= 6) return _dayNamesShort[d];
+    return '?';
   }
 
   Future<void> _loadVendor() async {
@@ -62,6 +114,46 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
       if (mounted) setState(() { _documents = docs; _docsLoading = false; });
     } catch (_) {
       if (mounted) setState(() { _docsLoading = false; });
+    }
+  }
+
+  Future<void> _loadSlotData() async {
+    try {
+      final service = ref.read(_vendorSlotsServiceProvider);
+      final results = await Future.wait([
+        service.getSlots(widget.vendorId),
+        service.getCategories(widget.vendorId),
+      ]);
+      final slotResponse = results[0] as Map<String, dynamic>;
+      final categories = results[1] as List<Map<String, dynamic>>;
+      final slots = slotResponse['slots'] as List? ?? [];
+      final canEditSlots = slotResponse['can_edit_slots'] as bool? ?? true;
+      if (!mounted) return;
+      setState(() {
+        _canEditSlots = canEditSlots;
+        _allCategories = categories;
+        _slots = slots
+            .map(
+              (s) => _AdminCategorySlot(
+                id: s['id'] as String?,
+                daysOfWeek: (s['days_of_week'] as List?)
+                        ?.map((d) => (d as num).toInt())
+                        .toList() ??
+                    [-1],
+                startTime: _parseHm(s['start_time_ist']?.toString()),
+                endTime: _parseHm(s['end_time_ist']?.toString()),
+                label: s['label'] as String?,
+                categories: (s['categories'] as List? ?? [])
+                    .map((c) => Map<String, dynamic>.from(c as Map))
+                    .toList(),
+              ),
+            )
+            .toList();
+        _slotsLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _slotsLoading = false);
     }
   }
 
@@ -293,6 +385,9 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
           _buildDocumentsSection(),
           const SizedBox(height: 24),
 
+          _buildCategorySlotsSection(),
+          const SizedBox(height: 24),
+
           // Action buttons
           if (isActive)
             _actionButton(
@@ -369,6 +464,243 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
               );
             }),
         ],
+      ),
+    );
+  }
+
+  Future<void> _showSlotSheet({_AdminCategorySlot? existing}) async {
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _AdminSlotSheet(
+        existing: existing,
+        allCategories: _allCategories,
+        onSave: (slot) async {
+          final service = ref.read(_vendorSlotsServiceProvider);
+          final body = {
+            'days_of_week': slot.daysOfWeek,
+            'start_time_ist': _fmtHm(slot.startTime),
+            'end_time_ist': _fmtHm(slot.endTime),
+            if (slot.label != null && slot.label!.isNotEmpty) 'label': slot.label,
+            'category_ids': slot.categories.map((c) => c['id'] as String).toList(),
+          };
+          if (existing?.id != null) {
+            await service.updateSlot(widget.vendorId, existing!.id!, body);
+          } else {
+            await service.createSlot(widget.vendorId, body);
+          }
+          await _loadSlotData();
+        },
+      ),
+    );
+  }
+
+  Future<void> _deleteSlot(_AdminCategorySlot slot) async {
+    if (slot.id == null) return;
+    try {
+      final service = ref.read(_vendorSlotsServiceProvider);
+      await service.deleteSlot(widget.vendorId, slot.id!);
+      await _loadSlotData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Slot deleted.'),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not delete slot.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
+  Widget _buildCategorySlotsSection() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 10, offset: const Offset(0, 4))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Category Slots', style: AppTextStyles.headlineSmall),
+              IconButton(
+                onPressed: _loadSlotData,
+                icon: const Icon(Icons.refresh, color: AppColors.primary, size: 20),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Configure slot-wise categories (e.g. Breakfast, Lunch, Snacks).',
+            style: TextStyle(color: Colors.grey.shade600),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Icon(
+                _canEditSlots ? Icons.lock_open_outlined : Icons.lock_outline,
+                size: 18,
+                color: _canEditSlots ? AppColors.success : AppColors.error,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Allow vendor to edit slots',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              Switch.adaptive(
+                value: _canEditSlots,
+                onChanged: (v) async {
+                  try {
+                    await ref.read(_vendorSlotsServiceProvider).setSlotAccess(widget.vendorId, v);
+                    if (!mounted) return;
+                    setState(() => _canEditSlots = v);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(v ? 'Slot access granted' : 'Slot access revoked'),
+                        backgroundColor: AppColors.primary,
+                      ),
+                    );
+                  } catch (_) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Could not update slot access.'),
+                        backgroundColor: AppColors.error,
+                      ),
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (_slotsLoading)
+            const Center(child: Padding(
+              padding: EdgeInsets.all(12),
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ))
+          else if (_slots.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.grey.shade200),
+              ),
+              child: Text('No category slots configured.', style: TextStyle(color: Colors.grey.shade600)),
+            )
+          else
+            ..._slots.map(_buildSlotCard),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _allCategories.isEmpty ? null : () => _showSlotSheet(),
+              icon: const Icon(Icons.add),
+              label: const Text('Add Slot'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSlotCard(_AdminCategorySlot slot) {
+    final sortedDays = [...slot.daysOfWeek]..sort();
+    final dayChips = sortedDays.contains(-1)
+        ? <Widget>[_slotDayChip('Every Day')]
+        : sortedDays
+            .where((d) => d >= 0 && d <= 6)
+            .map((d) => Padding(
+                  padding: const EdgeInsets.only(right: 6, bottom: 4),
+                  child: _slotDayChip(_dayChipLabel(d)),
+                ))
+            .toList();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Wrap(children: dayChips)),
+          const SizedBox(width: 6),
+          Text(
+            '${slot.startTime.format(context)}  →  ${slot.endTime.format(context)}',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          IconButton(
+            icon: const Icon(Icons.edit_outlined, color: AppColors.primary, size: 20),
+            onPressed: () => _showSlotSheet(existing: slot),
+            visualDensity: VisualDensity.compact,
+          ),
+          IconButton(
+            icon: const Icon(Icons.delete_outline, color: AppColors.error, size: 20),
+            onPressed: () => _deleteSlot(slot),
+            visualDensity: VisualDensity.compact,
+          ),
+        ]),
+        if (slot.label != null && slot.label!.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(slot.label!, style: TextStyle(color: Colors.grey.shade700, fontWeight: FontWeight.w600)),
+        ],
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: slot.categories
+              .map((cat) => Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade200,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(cat['name'] as String? ?? '', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  ))
+              .toList(),
+        ),
+      ]),
+    );
+  }
+
+  Widget _slotDayChip(String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: AppColors.primary,
+        ),
       ),
     );
   }
@@ -530,6 +862,274 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
         style: OutlinedButton.styleFrom(
           side: BorderSide(color: color, width: 1.5),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+    );
+  }
+}
+
+class _AdminSlotSheet extends StatefulWidget {
+  final _AdminCategorySlot? existing;
+  final List<Map<String, dynamic>> allCategories;
+  final Future<void> Function(_AdminCategorySlot) onSave;
+
+  const _AdminSlotSheet({
+    required this.existing,
+    required this.allCategories,
+    required this.onSave,
+  });
+
+  @override
+  State<_AdminSlotSheet> createState() => _AdminSlotSheetState();
+}
+
+class _AdminSlotSheetState extends State<_AdminSlotSheet> {
+  late Set<int> _selectedDays;
+  late TimeOfDay _startTime;
+  late TimeOfDay _endTime;
+  late TextEditingController _labelCtrl;
+  late Set<String> _selectedCatIds;
+  bool _saving = false;
+
+  static const _sheetDayChoices = <(int, String)>[
+    (-1, 'Every Day'),
+    (0, 'Mon'),
+    (1, 'Tue'),
+    (2, 'Wed'),
+    (3, 'Thu'),
+    (4, 'Fri'),
+    (5, 'Sat'),
+    (6, 'Sun'),
+  ];
+
+  bool _isDayChipSelected(int day) {
+    if (day == -1) return _selectedDays.length == 1 && _selectedDays.contains(-1);
+    return _selectedDays.contains(day) && !_selectedDays.contains(-1);
+  }
+
+  void _toggleDay(int day) {
+    setState(() {
+      if (day == -1) {
+        _selectedDays = {-1};
+      } else {
+        _selectedDays.remove(-1);
+        if (_selectedDays.contains(day)) {
+          _selectedDays.remove(day);
+        } else {
+          _selectedDays.add(day);
+        }
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    _selectedDays = e != null && e.daysOfWeek.isNotEmpty ? Set<int>.from(e.daysOfWeek) : {-1};
+    _startTime = e?.startTime ?? const TimeOfDay(hour: 7, minute: 0);
+    _endTime = e?.endTime ?? const TimeOfDay(hour: 10, minute: 0);
+    _labelCtrl = TextEditingController(text: e?.label ?? '');
+    _selectedCatIds = Set<String>.from(e?.categories.map((c) => c['id'] as String) ?? []);
+  }
+
+  @override
+  void dispose() {
+    _labelCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickTime(bool isStart) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: isStart ? _startTime : _endTime,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (isStart) {
+        _startTime = picked;
+      } else {
+        _endTime = picked;
+      }
+    });
+  }
+
+  Future<void> _save() async {
+    if (_selectedDays.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Select at least one day.'), backgroundColor: AppColors.error),
+      );
+      return;
+    }
+    if (_selectedCatIds.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Select at least one category.'), backgroundColor: AppColors.error),
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    final selectedCats = widget.allCategories.where((c) => _selectedCatIds.contains(c['id'] as String)).toList();
+    final daysOfWeek = List<int>.from(_selectedDays)..sort();
+    try {
+      await widget.onSave(_AdminCategorySlot(
+        id: widget.existing?.id,
+        daysOfWeek: daysOfWeek,
+        startTime: _startTime,
+        endTime: _endTime,
+        label: _labelCtrl.text.trim().isEmpty ? null : _labelCtrl.text.trim(),
+        categories: selectedCats,
+      ));
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save slot.'), backgroundColor: AppColors.error),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      padding: EdgeInsets.only(
+        left: 24,
+        right: 24,
+        top: 24,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+      ),
+      child: SingleChildScrollView(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(widget.existing == null ? 'Add Category Slot' : 'Edit Slot', style: AppTextStyles.headlineSmall),
+          const SizedBox(height: 16),
+          const Text('Label (optional)', style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _labelCtrl,
+            decoration: InputDecoration(
+              hintText: 'e.g. Breakfast, Lunch, Snacks',
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text('Days', style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _sheetDayChoices.map((choice) {
+              final value = choice.$1;
+              final selected = _isDayChipSelected(value);
+              return GestureDetector(
+                onTap: () => _toggleDay(value),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: selected ? AppColors.primary : Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: selected ? AppColors.primary : Colors.grey.shade200),
+                  ),
+                  child: Text(
+                    choice.$2,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: selected ? Colors.white : AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 16),
+          const Text('Time Range', style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: _timeBtn(_startTime, true)),
+            const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('to')),
+            Expanded(child: _timeBtn(_endTime, false)),
+          ]),
+          const SizedBox(height: 16),
+          const Text('Categories', style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: widget.allCategories.map((cat) {
+              final id = cat['id'] as String;
+              final selected = _selectedCatIds.contains(id);
+              return GestureDetector(
+                onTap: () => setState(() => selected ? _selectedCatIds.remove(id) : _selectedCatIds.add(id)),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: selected ? AppColors.primary : Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: selected ? AppColors.primary : Colors.grey.shade200),
+                  ),
+                  child: Text(
+                    cat['name'] as String? ?? '',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: selected ? Colors.white : AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton(
+              onPressed: _saving ? null : _save,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: _saving
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Text('Save Slot', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _timeBtn(TimeOfDay time, bool isStart) {
+    return InkWell(
+      onTap: () => _pickTime(isStart),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+        decoration: BoxDecoration(
+          color: Colors.grey.shade50,
+          border: Border.all(color: Colors.grey.shade200),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.access_time, size: 16, color: Colors.grey.shade600),
+            const SizedBox(width: 8),
+            Text(time.format(context), style: const TextStyle(fontWeight: FontWeight.w600)),
+          ],
         ),
       ),
     );

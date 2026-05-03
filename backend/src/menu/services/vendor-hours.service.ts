@@ -124,9 +124,13 @@ export class VendorHoursService {
 
   // GET /vendor/hours/slots
   async getSlots(userId: string) {
-    const vpId = await this.getVendorProfileId(userId);
+    const vp = await this.prisma.vendorProfile.findUnique({
+      where: { user_id: userId },
+      select: { id: true, can_edit_slots: true },
+    });
+    if (!vp) throw new NotFoundException('Vendor profile not found');
     const slots = await this.prisma.vendorScheduleSlot.findMany({
-      where: { vendor_id: vpId },
+      where: { vendor_id: vp.id },
       include: {
         slot_categories: {
           include: { category: { select: { id: true, name: true } } },
@@ -134,19 +138,32 @@ export class VendorHoursService {
       },
       orderBy: { start_time: 'asc' },
     });
-    return slots.map((s) => ({
-      id: s.id,
-      days_of_week: s.days_of_week,
-      start_time_ist: utcToIst(s.start_time),
-      end_time_ist: utcToIst(s.end_time),
-      label: s.label,
-      categories: s.slot_categories.map((sc) => ({ id: sc.category.id, name: sc.category.name })),
-    }));
+    return {
+      can_edit_slots: vp.can_edit_slots,
+      slots: slots.map((s) => ({
+        id: s.id,
+        days_of_week: s.days_of_week,
+        start_time_ist: utcToIst(s.start_time),
+        end_time_ist: utcToIst(s.end_time),
+        label: s.label,
+        categories: s.slot_categories.map((sc) => ({ id: sc.category.id, name: sc.category.name })),
+      })),
+    };
   }
 
   // POST /vendor/hours/slots
   async createSlot(userId: string, dto: CreateSlotDto) {
     const vpId = await this.getVendorProfileId(userId);
+    const vp = await this.prisma.vendorProfile.findUnique({
+      where: { id: vpId },
+      select: { can_edit_slots: true },
+    });
+    if (!vp?.can_edit_slots) {
+      throw new ForbiddenException({
+        code: 'SLOT_ACCESS_DENIED',
+        message: 'Slot management has been restricted by admin.',
+      });
+    }
     const slot = await this.prisma.vendorScheduleSlot.create({
       data: {
         vendor_id: vpId,
@@ -176,6 +193,16 @@ export class VendorHoursService {
   // PATCH /vendor/hours/slots/:id
   async updateSlot(userId: string, slotId: string, dto: UpdateSlotDto) {
     const vpId = await this.getVendorProfileId(userId);
+    const vp = await this.prisma.vendorProfile.findUnique({
+      where: { id: vpId },
+      select: { can_edit_slots: true },
+    });
+    if (!vp?.can_edit_slots) {
+      throw new ForbiddenException({
+        code: 'SLOT_ACCESS_DENIED',
+        message: 'Slot management has been restricted by admin.',
+      });
+    }
     await this._assertOwnsSlot(vpId, slotId);
 
     await this.prisma.vendorScheduleSlot.update({
@@ -200,6 +227,16 @@ export class VendorHoursService {
   // DELETE /vendor/hours/slots/:id
   async deleteSlot(userId: string, slotId: string) {
     const vpId = await this.getVendorProfileId(userId);
+    const vp = await this.prisma.vendorProfile.findUnique({
+      where: { id: vpId },
+      select: { can_edit_slots: true },
+    });
+    if (!vp?.can_edit_slots) {
+      throw new ForbiddenException({
+        code: 'SLOT_ACCESS_DENIED',
+        message: 'Slot management has been restricted by admin.',
+      });
+    }
     await this._assertOwnsSlot(vpId, slotId);
     await this.prisma.vendorScheduleSlot.delete({ where: { id: slotId } });
     await this._clearMenuCache(vpId);

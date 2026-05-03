@@ -12,6 +12,9 @@ import { AuditService } from '../../audit/services/audit.service.js';
 import { OtpService } from '../../otp/services/otp.service.js';
 import { CreateVendorDto } from '../dto/create-vendor.dto.js';
 import { CompleteVendorDto } from '../dto/complete-vendor.dto.js';
+import { CreateSlotDto } from '../../menu/dto/create-slot.dto.js';
+import { UpdateSlotDto } from '../../menu/dto/update-slot.dto.js';
+import { istToUtc, utcToIst } from '../../menu/services/vendor-hours.service.js';
 import {
   AuditAction,
   AuditModule,
@@ -677,6 +680,170 @@ export class AdminVendorService {
     });
 
     return { message: 'Reactivated successfully.' };
+  }
+
+  async getVendorCategories(vendorId: string) {
+    const profile = await this.prisma.vendorProfile.findFirst({
+      where: { user_id: vendorId },
+      select: { id: true },
+    });
+    if (!profile) throw new NotFoundException('Vendor profile not found');
+    return this.prisma.menuCategory.findMany({
+      where: { vendor_id: profile.id, is_active: true },
+      select: { id: true, name: true },
+      orderBy: { display_order: 'asc' },
+    });
+  }
+
+  async getVendorSlots(vendorId: string) {
+    const vendor = await this.prisma.vendorProfile.findFirst({
+      where: { user_id: vendorId },
+      select: { id: true, can_edit_slots: true },
+    });
+    if (!vendor) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Vendor profile not found.',
+      });
+    }
+    const slots = await this.prisma.vendorScheduleSlot.findMany({
+      where: { vendor_id: vendor.id },
+      include: {
+        slot_categories: {
+          include: { category: { select: { id: true, name: true } } },
+        },
+      },
+      orderBy: { start_time: 'asc' },
+    });
+    return {
+      can_edit_slots: vendor.can_edit_slots,
+      slots: slots.map((s) => ({
+        id: s.id,
+        days_of_week: s.days_of_week,
+        start_time_ist: utcToIst(s.start_time),
+        end_time_ist: utcToIst(s.end_time),
+        label: s.label,
+        categories: s.slot_categories.map((sc) => ({
+          id: sc.category.id,
+          name: sc.category.name,
+        })),
+      })),
+    };
+  }
+
+  async createVendorSlot(vendorId: string, dto: CreateSlotDto) {
+    const profile = await this.prisma.vendorProfile.findFirst({
+      where: { user_id: vendorId },
+      select: { id: true },
+    });
+    if (!profile) throw new NotFoundException('Vendor profile not found');
+
+    const slot = await this.prisma.vendorScheduleSlot.create({
+      data: {
+        vendor_id: profile.id,
+        days_of_week: dto.days_of_week,
+        start_time: istToUtc(dto.start_time_ist),
+        end_time: istToUtc(dto.end_time_ist),
+        label: dto.label,
+        slot_categories: {
+          create: dto.category_ids.map((cid) => ({ category_id: cid })),
+        },
+      },
+      include: {
+        slot_categories: {
+          include: { category: { select: { id: true, name: true } } },
+        },
+      },
+    });
+    await this.clearVendorMenuCache(vendorId);
+    return {
+      id: slot.id,
+      days_of_week: slot.days_of_week,
+      start_time_ist: utcToIst(slot.start_time),
+      end_time_ist: utcToIst(slot.end_time),
+      label: slot.label,
+      categories: slot.slot_categories.map((sc) => ({
+        id: sc.category.id,
+        name: sc.category.name,
+      })),
+    };
+  }
+
+  async updateVendorSlot(vendorId: string, slotId: string, dto: UpdateSlotDto) {
+    await this.assertSlotBelongsToVendor(vendorId, slotId);
+    await this.prisma.vendorScheduleSlot.update({
+      where: { id: slotId },
+      data: {
+        ...(dto.days_of_week !== undefined && { days_of_week: dto.days_of_week }),
+        ...(dto.start_time_ist && { start_time: istToUtc(dto.start_time_ist) }),
+        ...(dto.end_time_ist && { end_time: istToUtc(dto.end_time_ist) }),
+        ...(dto.label !== undefined && { label: dto.label }),
+        ...(dto.category_ids !== undefined && {
+          slot_categories: {
+            deleteMany: {},
+            create: dto.category_ids.map((cid) => ({ category_id: cid })),
+          },
+        }),
+      },
+    });
+    await this.clearVendorMenuCache(vendorId);
+    return this.getVendorSlots(vendorId);
+  }
+
+  async deleteVendorSlot(vendorId: string, slotId: string) {
+    await this.assertSlotBelongsToVendor(vendorId, slotId);
+    await this.prisma.vendorScheduleSlot.delete({ where: { id: slotId } });
+    await this.clearVendorMenuCache(vendorId);
+    return { message: 'Slot deleted' };
+  }
+
+  private async assertSlotBelongsToVendor(vendorId: string, slotId: string) {
+    const profile = await this.prisma.vendorProfile.findFirst({
+      where: { user_id: vendorId },
+      select: { id: true },
+    });
+    if (!profile) throw new NotFoundException('Vendor profile not found');
+
+    const slot = await this.prisma.vendorScheduleSlot.findUnique({
+      where: { id: slotId },
+      select: { id: true, vendor_id: true },
+    });
+    if (!slot) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Slot not found.',
+      });
+    }
+    if (slot.vendor_id !== profile.id) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Slot does not belong to this vendor.',
+      });
+    }
+  }
+
+  private async clearVendorMenuCache(vendorId: string) {
+    const profile = await this.prisma.vendorProfile.findFirst({
+      where: { user_id: vendorId },
+      select: { id: true },
+    });
+    if (!profile) return;
+    const keys = await this.redis.keys(`menu:${profile.id}:*`);
+    if (keys.length) await this.redis.del(...keys);
+  }
+
+  async setVendorSlotAccess(vendorId: string, canEdit: boolean) {
+    const profile = await this.prisma.vendorProfile.findFirst({
+      where: { user_id: vendorId },
+      select: { id: true },
+    });
+    if (!profile) throw new NotFoundException('Vendor profile not found');
+
+    await this.prisma.vendorProfile.update({
+      where: { id: profile.id },
+      data: { can_edit_slots: canEdit },
+    });
+    return { can_edit_slots: canEdit };
   }
 
   // ── EP-79: Menu Curation ───────────────────────────────────────────────────

@@ -199,6 +199,7 @@ model VendorProfile {
   rating_count     Int      @default(0)
   // FIX: added is_open (written by DB trigger check_vendor_open_status)
   is_open          Boolean  @default(false)
+  can_edit_slots   Boolean  @default(true)
   created_at       DateTime @default(now())
   updated_at       DateTime @updatedAt
   user             User     @relation("UserVendorProfile", fields: [user_id], references: [id], onDelete: Cascade)

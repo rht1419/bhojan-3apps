@@ -111,6 +111,69 @@ class AdminVendorService {
   }
 }
 
+class AdminVendorSlotsService {
+  final ApiClient _api;
+
+  AdminVendorSlotsService(this._api);
+
+  Future<Map<String, dynamic>> getSlots(String vendorId) async {
+    final response = await _api.get(ApiEndpoints.adminVendorSlots(vendorId));
+    final raw = response.data;
+    final inner = (raw is Map && raw['success'] == true && raw['data'] != null)
+        ? raw['data']
+        : raw;
+    if (inner is Map<String, dynamic>) return inner;
+    return {'can_edit_slots': true, 'slots': <Map<String, dynamic>>[]};
+  }
+
+  Future<List<Map<String, dynamic>>> getCategories(String vendorId) async {
+    final response = await _api.get(ApiEndpoints.adminVendorCategories(vendorId));
+    final raw = response.data;
+    final inner = (raw is Map && raw['success'] == true && raw['data'] != null)
+        ? raw['data']
+        : raw;
+    final list = inner is List ? inner : (inner is Map ? (inner['data'] as List? ?? []) : []);
+    return list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+  }
+
+  Future<Map<String, dynamic>> createSlot(
+    String vendorId,
+    Map<String, dynamic> data,
+  ) async {
+    final response = await _api.post(
+      ApiEndpoints.adminVendorSlots(vendorId),
+      data: data,
+    );
+    final raw = response.data;
+    final inner = (raw is Map && raw['success'] == true && raw['data'] != null)
+        ? raw['data']
+        : raw;
+    return Map<String, dynamic>.from(inner as Map);
+  }
+
+  Future<void> updateSlot(
+    String vendorId,
+    String slotId,
+    Map<String, dynamic> data,
+  ) async {
+    await _api.dio.patch(
+      ApiEndpoints.adminVendorSlotById(vendorId, slotId),
+      data: data,
+    );
+  }
+
+  Future<void> deleteSlot(String vendorId, String slotId) async {
+    await _api.delete(ApiEndpoints.adminVendorSlotById(vendorId, slotId));
+  }
+
+  Future<void> setSlotAccess(String vendorId, bool canEdit) async {
+    await _api.dio.patch(
+      '/admin/vendors/$vendorId/slot-access',
+      data: {'can_edit_slots': canEdit},
+    );
+  }
+}
+
 class AdminVendorException implements Exception {
   final String code;
   final String message;
