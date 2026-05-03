@@ -125,6 +125,45 @@ class VendorMenuApiService {
     }
   }
 
+  Future<List<Map<String, dynamic>>> getSlots() async {
+    try {
+      final res = await _api.get('/vendor/hours/slots');
+      final inner = _unwrap(res.data);
+      if (inner is List) {
+        return inner.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      }
+      return [];
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> createSlot(Map<String, dynamic> data) async {
+    try {
+      final res = await _api.post('/vendor/hours/slots', data: data);
+      final inner = _unwrap(res.data);
+      return Map<String, dynamic>.from(inner as Map);
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+
+  Future<void> updateSlot(String slotId, Map<String, dynamic> data) async {
+    try {
+      await _api.dio.patch('/vendor/hours/slots/$slotId', data: data);
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+
+  Future<void> deleteSlot(String slotId) async {
+    try {
+      await _api.delete('/vendor/hours/slots/$slotId');
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+
   Future<List<Map<String, dynamic>>> getHours() async {
     try {
       final res = await _api.get('/vendor/hours');

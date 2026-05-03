@@ -1,40 +1,57 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
 import { UpsertHoursDto } from '../dto/upsert-hours.dto.js';
+import { CreateSlotDto } from '../dto/create-slot.dto.js';
+import { UpdateSlotDto } from '../dto/update-slot.dto.js';
 
-// Returns true if vendor is currently open based on their UTC schedule
 function computeIsOpen(schedules: { day_of_week: number; is_closed: boolean; open_time: string | null; close_time: string | null }[]): boolean {
   const now = new Date();
-  const dow = now.getUTCDay(); // 0=Sun, 1=Mon ... 6=Sat
+  const dow = now.getUTCDay();
   const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
   const todaySchedule = schedules.find((s) => s.day_of_week === dow);
   if (!todaySchedule || todaySchedule.is_closed) return false;
   if (!todaySchedule.open_time || !todaySchedule.close_time) return false;
   const [oh, om] = todaySchedule.open_time.split(':').map(Number);
   const [ch, cm] = todaySchedule.close_time.split(':').map(Number);
-  const openMin = oh * 60 + om;
-  const closeMin = ch * 60 + cm;
-  return nowMinutes >= openMin && nowMinutes < closeMin;
+  return nowMinutes >= oh * 60 + om && nowMinutes < ch * 60 + cm;
 }
 
-// IST is UTC+5:30; we store open/close times as UTC strings in VendorSchedule
-function istToUtc(timeIst: string): string {
+export function istToUtc(timeIst: string): string {
   const [h, m] = timeIst.split(':').map(Number);
-  const totalMinutesIst = h * 60 + m;
-  const totalMinutesUtc = totalMinutesIst - 330; // subtract 5h30m
-  const utcH = Math.floor(((totalMinutesUtc % 1440) + 1440) % 1440 / 60);
-  const utcM = ((totalMinutesUtc % 1440) + 1440) % 1440 % 60;
-  return `${String(utcH).padStart(2, '0')}:${String(utcM).padStart(2, '0')}`;
+  const utcMin = ((h * 60 + m - 330) % 1440 + 1440) % 1440;
+  return `${String(Math.floor(utcMin / 60)).padStart(2, '0')}:${String(utcMin % 60).padStart(2, '0')}`;
 }
 
-function utcToIst(timeUtc: string): string {
+export function utcToIst(timeUtc: string): string {
   const [h, m] = timeUtc.split(':').map(Number);
-  const totalMinutesUtc = h * 60 + m;
-  const totalMinutesIst = (totalMinutesUtc + 330) % 1440;
-  const istH = Math.floor(totalMinutesIst / 60);
-  const istM = totalMinutesIst % 60;
-  return `${String(istH).padStart(2, '0')}:${String(istM).padStart(2, '0')}`;
+  const istMin = (h * 60 + m + 330) % 1440;
+  return `${String(Math.floor(istMin / 60)).padStart(2, '0')}:${String(istMin % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Returns the set of category IDs that are currently active based on schedule slots.
+ * If the vendor has no slots defined for today, returns null (meaning: show all categories).
+ */
+export function getActiveSlotCategoryIds(
+  slots: { day_of_week: number; start_time: string; end_time: string; slot_categories: { category_id: string }[] }[],
+): Set<string> | null {
+  const now = new Date();
+  const dowUtc = now.getUTCDay(); // 0=Sun
+  const nowMinUtc = now.getUTCHours() * 60 + now.getUTCMinutes();
+
+  const todaySlots = slots.filter((s) => s.day_of_week === dowUtc || s.day_of_week === -1);
+  if (todaySlots.length === 0) return null;
+
+  const activeIds = new Set<string>();
+  for (const slot of todaySlots) {
+    const [sh, sm] = slot.start_time.split(':').map(Number);
+    const [eh, em] = slot.end_time.split(':').map(Number);
+    if (nowMinUtc >= sh * 60 + sm && nowMinUtc < eh * 60 + em) {
+      for (const sc of slot.slot_categories) activeIds.add(sc.category_id);
+    }
+  }
+  return activeIds;
 }
 
 @Injectable()
@@ -69,12 +86,7 @@ export class VendorHoursService {
     const vpId = await this.getVendorProfileId(userId);
     const ops = dto.schedules.map((s) =>
       this.prisma.vendorSchedule.upsert({
-        where: {
-          vendor_id_day_of_week: {
-            vendor_id: vpId,
-            day_of_week: s.day_of_week,
-          },
-        },
+        where: { vendor_id_day_of_week: { vendor_id: vpId, day_of_week: s.day_of_week } },
         update: {
           is_closed: s.is_closed,
           open_time: s.open_time_ist ? istToUtc(s.open_time_ist) : '00:00',
@@ -91,7 +103,6 @@ export class VendorHoursService {
     );
     await this.prisma.$transaction(ops);
 
-    // Recompute is_open and update vendor profile
     const allSchedules = await this.prisma.vendorSchedule.findMany({ where: { vendor_id: vpId } });
     const isOpen = computeIsOpen(allSchedules);
     const vp = await this.prisma.vendorProfile.update({
@@ -100,7 +111,6 @@ export class VendorHoursService {
       include: { tenant_mappings: { select: { site_id: true } } },
     });
 
-    // Invalidate vendor list cache so change reflects immediately
     if (vp.tenant_mappings) {
       await Promise.all(
         vp.tenant_mappings.filter((m) => m.site_id).map((m) => this.redis.delSiteVendorList(m.site_id!)),
@@ -108,5 +118,100 @@ export class VendorHoursService {
     }
 
     return this.getHours(userId);
+  }
+
+  // GET /vendor/hours/slots
+  async getSlots(userId: string) {
+    const vpId = await this.getVendorProfileId(userId);
+    const slots = await this.prisma.vendorScheduleSlot.findMany({
+      where: { vendor_id: vpId },
+      include: {
+        slot_categories: {
+          include: { category: { select: { id: true, name: true } } },
+        },
+      },
+      orderBy: [{ day_of_week: 'asc' }, { start_time: 'asc' }],
+    });
+    return slots.map((s) => ({
+      id: s.id,
+      day_of_week: s.day_of_week,
+      start_time_ist: utcToIst(s.start_time),
+      end_time_ist: utcToIst(s.end_time),
+      label: s.label,
+      categories: s.slot_categories.map((sc) => ({ id: sc.category.id, name: sc.category.name })),
+    }));
+  }
+
+  // POST /vendor/hours/slots
+  async createSlot(userId: string, dto: CreateSlotDto) {
+    const vpId = await this.getVendorProfileId(userId);
+    const slot = await this.prisma.vendorScheduleSlot.create({
+      data: {
+        vendor_id: vpId,
+        day_of_week: dto.day_of_week,
+        start_time: istToUtc(dto.start_time_ist),
+        end_time: istToUtc(dto.end_time_ist),
+        label: dto.label,
+        slot_categories: {
+          create: dto.category_ids.map((cid) => ({ category_id: cid })),
+        },
+      },
+      include: {
+        slot_categories: { include: { category: { select: { id: true, name: true } } } },
+      },
+    });
+    await this._clearMenuCache(vpId);
+    return {
+      id: slot.id,
+      day_of_week: slot.day_of_week,
+      start_time_ist: utcToIst(slot.start_time),
+      end_time_ist: utcToIst(slot.end_time),
+      label: slot.label,
+      categories: slot.slot_categories.map((sc) => ({ id: sc.category.id, name: sc.category.name })),
+    };
+  }
+
+  // PATCH /vendor/hours/slots/:id
+  async updateSlot(userId: string, slotId: string, dto: UpdateSlotDto) {
+    const vpId = await this.getVendorProfileId(userId);
+    await this._assertOwnsSlot(vpId, slotId);
+
+    await this.prisma.vendorScheduleSlot.update({
+      where: { id: slotId },
+      data: {
+        ...(dto.day_of_week !== undefined && { day_of_week: dto.day_of_week }),
+        ...(dto.start_time_ist && { start_time: istToUtc(dto.start_time_ist) }),
+        ...(dto.end_time_ist && { end_time: istToUtc(dto.end_time_ist) }),
+        ...(dto.label !== undefined && { label: dto.label }),
+        ...(dto.category_ids !== undefined && {
+          slot_categories: {
+            deleteMany: {},
+            create: dto.category_ids.map((cid) => ({ category_id: cid })),
+          },
+        }),
+      },
+    });
+    await this._clearMenuCache(vpId);
+    return this.getSlots(userId);
+  }
+
+  // DELETE /vendor/hours/slots/:id
+  async deleteSlot(userId: string, slotId: string) {
+    const vpId = await this.getVendorProfileId(userId);
+    await this._assertOwnsSlot(vpId, slotId);
+    await this.prisma.vendorScheduleSlot.delete({ where: { id: slotId } });
+    await this._clearMenuCache(vpId);
+    return { message: 'Slot deleted' };
+  }
+
+  private async _assertOwnsSlot(vpId: string, slotId: string) {
+    const slot = await this.prisma.vendorScheduleSlot.findUnique({ where: { id: slotId } });
+    if (!slot) throw new NotFoundException('Slot not found');
+    if (slot.vendor_id !== vpId) throw new ForbiddenException('Not your slot');
+  }
+
+  private async _clearMenuCache(vpId: string) {
+    const keys = await this.redis.keys(`menu:${vpId}:*`);
+    if (keys.length) await this.redis.del(...keys);
   }
 }

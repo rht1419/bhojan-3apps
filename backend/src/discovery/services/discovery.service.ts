@@ -12,6 +12,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
+import { getActiveSlotCategoryIds } from '../../menu/services/vendor-hours.service.js';
 
 function utcToIst(timeUtc: string): string {
   const [h, m] = timeUtc.split(':').map(Number);
@@ -268,6 +269,14 @@ export class DiscoveryService {
           where: { day_of_week: new Date().getUTCDay() },
           select: { close_time: true },
         },
+        schedule_slots: {
+          select: {
+            day_of_week: true,
+            start_time: true,
+            end_time: true,
+            slot_categories: { select: { category_id: true } },
+          },
+        },
       },
     });
 
@@ -317,7 +326,20 @@ export class DiscoveryService {
     const todayCloseUtc = vendorProfile?.schedules?.[0]?.close_time ?? null;
     const closing_time = todayCloseUtc ? utcToIst(todayCloseUtc) : null;
 
-    const categories_data = categories.map((cat) => ({
+    const activeSlotCategoryIds = vendorProfile?.schedule_slots
+      ? getActiveSlotCategoryIds(
+          vendorProfile.schedule_slots.map((s) => ({
+            day_of_week: s.day_of_week,
+            start_time: s.start_time,
+            end_time: s.end_time,
+            slot_categories: s.slot_categories.map((sc) => ({ category_id: sc.category_id })),
+          })),
+        )
+      : null;
+
+    const categories_data = categories
+      .filter((cat) => activeSlotCategoryIds === null || activeSlotCategoryIds.has(cat.id))
+      .map((cat) => ({
       category_name: cat.name,
       display_order: cat.display_order,
       items: cat.items
