@@ -1,5 +1,7 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { RedisService } from '../../redis/redis.service.js';
 import { CreateCategoryDto } from '../dto/create-category.dto.js';
 import { CreateMenuItemDto } from '../dto/create-menu-item.dto.js';
 import { UpdateMenuItemDto } from '../dto/update-menu-item.dto.js';
@@ -10,8 +12,15 @@ import { MenuRealtimeService } from './menu-realtime.service.js';
 export class VendorMenuService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
     private readonly menuRealtime: MenuRealtimeService,
+    private readonly config: ConfigService,
   ) {}
+
+  private async clearMenuCache(vpId: string): Promise<void> {
+    const keys = await this.redis.keys(`menu:${vpId}:*`);
+    if (keys.length) await this.redis.del(...keys);
+  }
 
   private async getVendorProfileId(userId: string): Promise<string> {
     const vp = await this.prisma.vendorProfile.findUnique({ where: { user_id: userId } });
@@ -53,9 +62,9 @@ export class VendorMenuService {
   // EP-64
   async createItem(userId: string, dto: CreateMenuItemDto) {
     const vpId = await this.getVendorProfileId(userId);
-    return this.prisma.menuItem.create({
-      data: { ...dto, vendor_id: vpId },
-    });
+    const item = await this.prisma.menuItem.create({ data: { ...dto, vendor_id: vpId } });
+    await this.clearMenuCache(vpId);
+    return item;
   }
 
   // EP-65
@@ -63,6 +72,7 @@ export class VendorMenuService {
     await this.assertOwnsItem(userId, itemId);
     const existing = await this.prisma.menuItem.findUniqueOrThrow({ where: { id: itemId } });
     const updated = await this.prisma.menuItem.update({ where: { id: itemId }, data: dto });
+    await this.clearMenuCache(existing.vendor_id);
     if (dto.is_available !== undefined && dto.is_available !== existing.is_available) {
       this.menuRealtime.broadcastMenuOos(existing.vendor_id, itemId, updated.is_available);
     }
@@ -77,6 +87,7 @@ export class VendorMenuService {
       where: { id: itemId },
       data: { is_available: dto.is_available },
     });
+    await this.clearMenuCache(existing.vendor_id);
     this.menuRealtime.broadcastMenuOos(existing.vendor_id, itemId, updated.is_available);
     return updated;
   }
@@ -84,8 +95,39 @@ export class VendorMenuService {
   // EP-67
   async deleteItem(userId: string, itemId: string) {
     await this.assertOwnsItem(userId, itemId);
+    const item = await this.prisma.menuItem.findUniqueOrThrow({ where: { id: itemId } });
     await this.prisma.menuItem.delete({ where: { id: itemId } });
+    await this.clearMenuCache(item.vendor_id);
     return { message: 'Item deleted' };
+  }
+
+  async uploadMenuImage(userId: string, file: any) {
+    if (!file) throw new BadRequestException({ code: 'NO_FILE', message: 'No file provided.' });
+
+    const supabaseUrl = this.config.getOrThrow<string>('SUPABASE_URL');
+    const serviceKey = this.config.getOrThrow<string>('SUPABASE_SERVICE_ROLE_KEY');
+    const bucket = this.config.get<string>('SUPABASE_STORAGE_BUCKET_MENU') ?? 'bhojan-menu-images';
+
+    const ext = file.mimetype === 'image/png' ? 'png' : 'jpg';
+    const vpId = await this.getVendorProfileId(userId);
+    const path = `${vpId}/${Date.now()}.${ext}`;
+
+    const response = await fetch(`${supabaseUrl}/storage/v1/object/${bucket}/${path}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${serviceKey}`,
+        'Content-Type': file.mimetype,
+        'x-upsert': 'true',
+      },
+      body: new Uint8Array(file.buffer),
+    });
+
+    if (!response.ok) {
+      const body = await response.text();
+      throw new BadRequestException({ code: 'UPLOAD_FAILED', message: `Image upload failed: ${body}` });
+    }
+
+    return { url: `${supabaseUrl}/storage/v1/object/public/${bucket}/${path}` };
   }
 
   private async assertOwnsItem(userId: string, itemId: string) {

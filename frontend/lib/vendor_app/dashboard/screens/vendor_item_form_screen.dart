@@ -26,10 +26,12 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
 
   bool _isLoading = true;
   bool _isSaving = false;
+  bool _isUploading = false;
 
   // Form State
   String? _imageUrl;
   Uint8List? _selectedImageBytes;
+  late TextEditingController _imageUrlCtrl;
   late TextEditingController _nameCtrl;
   late TextEditingController _priceCtrl;
   late TextEditingController _descCtrl;
@@ -110,6 +112,7 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
     _descCtrl = TextEditingController();
     _caloriesCtrl = TextEditingController();
     _proteinCtrl = TextEditingController();
+    _imageUrlCtrl = TextEditingController();
 
     _loadData();
   }
@@ -121,6 +124,7 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
     _descCtrl.dispose();
     _caloriesCtrl.dispose();
     _proteinCtrl.dispose();
+    _imageUrlCtrl.dispose();
     super.dispose();
   }
 
@@ -163,6 +167,7 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
 
         if (itemToEdit != null) {
           _imageUrl = itemToEdit.imageUrl;
+          _imageUrlCtrl.text = itemToEdit.imageUrl ?? '';
           _nameCtrl.text = itemToEdit.name;
           _priceCtrl.text = itemToEdit.basePrice.toString();
           _descCtrl.text = itemToEdit.description ?? '';
@@ -217,15 +222,11 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
         data["description"] = desc;
       }
 
-      if (_selectedImageBytes != null) {
-        // TODO: Replace with real image upload when backend API is ready
-        // final uploadedUrl = await svc.uploadImage(_selectedImageBytes!);
-        // data["image_url"] = uploadedUrl;
-        
-        // Simulate upload delay
-        await Future.delayed(const Duration(milliseconds: 500));
-        data["image_url"] = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&q=80"; // Mock URL
-      } else if (_imageUrl != null) {
+      // URL field takes priority; local file picker is preview-only (no upload API yet)
+      final enteredUrl = _imageUrlCtrl.text.trim();
+      if (enteredUrl.isNotEmpty) {
+        data["image_url"] = enteredUrl;
+      } else if (_imageUrl != null && _selectedImageBytes == null) {
         data["image_url"] = _imageUrl;
       }
 
@@ -350,77 +351,130 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
   Future<void> _pickImage() async {
     final picker = ImagePicker();
     try {
-      final XFile? image = await picker.pickImage(source: ImageSource.gallery);
-      if (image != null) {
-        final bytes = await image.readAsBytes();
-        setState(() {
-          _selectedImageBytes = bytes;
-          _imageUrl = null; // Clear asset/network url since we have new bytes
-        });
-      }
-    } catch (e) {
+      final XFile? image = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+      if (image == null) return;
+
+      final bytes = await image.readAsBytes();
+      setState(() {
+        _selectedImageBytes = bytes;
+        _isUploading = true;
+      });
+
+      // Upload immediately to Supabase Storage
+      final svc = ref.read(vendorMenuApiProvider);
+      final ext = image.name.endsWith('.png') ? 'png' : 'jpg';
+      final url = await svc.uploadMenuImage(bytes, 'menu_${DateTime.now().millisecondsSinceEpoch}.$ext');
+
+      setState(() {
+        _imageUrlCtrl.text = url;
+        _isUploading = false;
+      });
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to pick image: $e'), backgroundColor: AppColors.error),
+          const SnackBar(content: Text('Image uploaded successfully'), backgroundColor: AppColors.primary),
+        );
+      }
+    } catch (e) {
+      setState(() => _isUploading = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Upload failed: $e'), backgroundColor: AppColors.error),
         );
       }
     }
   }
 
   Widget _buildImageSection() {
+    // Determine what to preview: URL field > local bytes > existing imageUrl
+    final urlEntered = _imageUrlCtrl.text.trim();
     DecorationImage? decorationImage;
-    if (_selectedImageBytes != null) {
+    if (urlEntered.isNotEmpty) {
+      decorationImage = DecorationImage(image: NetworkImage(urlEntered), fit: BoxFit.cover);
+    } else if (_selectedImageBytes != null) {
       decorationImage = DecorationImage(image: MemoryImage(_selectedImageBytes!), fit: BoxFit.cover);
-    } else if (_imageUrl != null) {
-      if (_imageUrl!.startsWith('http')) {
-        decorationImage = DecorationImage(image: NetworkImage(_imageUrl!), fit: BoxFit.cover);
-      } else {
-        decorationImage = DecorationImage(image: AssetImage(_imageUrl!), fit: BoxFit.cover);
-      }
+    } else if (_imageUrl != null && _imageUrl!.startsWith('http')) {
+      decorationImage = DecorationImage(image: NetworkImage(_imageUrl!), fit: BoxFit.cover);
     }
+
+    final hasImage = decorationImage != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Item Image', style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
         const SizedBox(height: 12),
-        GestureDetector(
-          onTap: _pickImage,
-          child: Container(
-            height: 160,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.grey.shade300, style: BorderStyle.solid),
-              image: decorationImage,
-            ),
-            child: (_selectedImageBytes == null && _imageUrl == null)
-                ? Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.add_photo_alternate_outlined, size: 40, color: Colors.grey.shade400),
-                      const SizedBox(height: 8),
-                      Text('Tap to upload photo', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500)),
-                    ],
+
+        // Image preview
+        Container(
+          height: 160,
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.grey.shade300),
+            image: decorationImage,
+          ),
+          child: !hasImage
+              ? Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.image_outlined, size: 40, color: Colors.grey.shade400),
+                    const SizedBox(height: 8),
+                    Text('No image selected', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500)),
+                  ],
+                )
+              : null,
+        ),
+
+        const SizedBox(height: 12),
+
+        // URL input
+        TextFormField(
+          controller: _imageUrlCtrl,
+          decoration: _inputDecoration('Image URL', 'https://...').copyWith(
+            prefixIcon: const Icon(Icons.link, color: AppColors.primary),
+            suffixIcon: _imageUrlCtrl.text.isNotEmpty
+                ? IconButton(
+                    icon: const Icon(Icons.clear, size: 18),
+                    onPressed: () => setState(() { _imageUrlCtrl.clear(); _imageUrl = null; _selectedImageBytes = null; }),
                   )
-                : Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.9),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.camera_alt_outlined, size: 16, color: AppColors.primary),
-                          const SizedBox(width: 8),
-                          Text('Change Photo', style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary)),
-                        ],
-                      ),
-                    ),
-                  ),
+                : null,
+          ),
+          onChanged: (_) => setState(() {}),
+          keyboardType: TextInputType.url,
+        ),
+
+        const SizedBox(height: 8),
+
+        // Divider with OR
+        Row(
+          children: [
+            Expanded(child: Divider(color: Colors.grey.shade300)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text('OR', style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade500)),
+            ),
+            Expanded(child: Divider(color: Colors.grey.shade300)),
+          ],
+        ),
+
+        const SizedBox(height: 8),
+
+        // Pick from gallery button
+        OutlinedButton.icon(
+          onPressed: _isUploading ? null : _pickImage,
+          style: OutlinedButton.styleFrom(
+            side: BorderSide(color: Colors.grey.shade300),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            minimumSize: const Size(double.infinity, 48),
+          ),
+          icon: _isUploading
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary))
+              : const Icon(Icons.photo_library_outlined, color: AppColors.primary),
+          label: Text(
+            _isUploading ? 'Uploading...' : 'Pick from Gallery',
+            style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary),
           ),
         ),
       ],
@@ -770,7 +824,7 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
               width: double.infinity,
               height: 52,
               child: ElevatedButton.icon(
-                onPressed: _isSaving ? null : _saveItem,
+                onPressed: (_isSaving || _isUploading) ? null : _saveItem,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
