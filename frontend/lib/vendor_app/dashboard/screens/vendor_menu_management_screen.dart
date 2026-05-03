@@ -79,9 +79,9 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
     List<Map<String, dynamic>> cats,
     List<Map<String, dynamic>> items,
   ) {
+    num _ord(dynamic v) => v is num ? v : num.tryParse(v?.toString() ?? '') ?? 0;
     final sorted = [...cats]
-      ..sort((a, b) => ((a['display_order'] as num?) ?? 0)
-          .compareTo((b['display_order'] as num?) ?? 0));
+      ..sort((a, b) => _ord(a['display_order']).compareTo(_ord(b['display_order'])));
     final byCatId = <String, List<MenuItemModel>>{};
     for (final c in sorted) {
       byCatId[c['id']?.toString() ?? ''] = [];
@@ -104,7 +104,7 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
           return MenuCategoryModel(
             id: id,
             name: c['name']?.toString() ?? 'Category',
-            displayOrder: (c['display_order'] as num?)?.toInt() ?? 0,
+            displayOrder: _ord(c['display_order']).toInt(),
             items: byCatId[id] ?? [],
           );
         })
@@ -416,8 +416,9 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
           ),
           const SizedBox(width: 4),
           TextButton.icon(
-            onPressed: () {
-              context.push('/vendor/menu/item-form');
+            onPressed: () async {
+              await context.push('/vendor/menu/item-form');
+              if (mounted) _loadMenu();
             },
             icon: const Icon(Icons.add_rounded, size: 18, color: AppColors.primary),
             label: Text('Add Item', style: GoogleFonts.manrope(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.primary)),
@@ -623,8 +624,9 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
         ),
         // Edit
         IconButton(
-          onPressed: () {
-            context.push('/vendor/menu/item-form?id=${item.id}');
+          onPressed: () async {
+            await context.push('/vendor/menu/item-form?id=${item.id}');
+            if (mounted) _loadMenu();
           },
           icon: Icon(Icons.edit_rounded, size: 16, color: Colors.grey.shade500),
           visualDensity: VisualDensity.compact,

@@ -37,11 +37,11 @@ class VendorMenuModel {
       bannerUrl: json['banner_url'] as String?,
       logoUrl: json['logo_url'] as String?,
       cuisine: json['cuisine'] as String?,
-      avgRating: (json['avg_rating'] as num?)?.toDouble() ?? 0.0,
-      ratingCount: json['rating_count'] as int? ?? 0,
+      avgRating: num.tryParse(json['avg_rating']?.toString() ?? '')?.toDouble() ?? 0.0,
+      ratingCount: num.tryParse(json['rating_count']?.toString() ?? '')?.toInt() ?? 0,
       isOpen: json['is_open'] as bool? ?? true,
       closingTime: json['closing_time'] as String?,
-      subsidyPerMeal: (json['subsidy_per_meal'] as num?)?.toDouble(),
+      subsidyPerMeal: num.tryParse(json['subsidy_per_meal']?.toString() ?? '')?.toDouble(),
       categories: (json['categories'] as List<dynamic>?)
               ?.map(
                   (c) => MenuCategoryModel.fromJson(c as Map<String, dynamic>))
@@ -68,7 +68,7 @@ class VendorMenuModel {
       categories.add(MenuCategoryModel(
         id: 'cat_$i',
         name: name,
-        displayOrder: m['display_order'] as int? ?? i,
+        displayOrder: num.tryParse(m['display_order']?.toString() ?? '')?.toInt() ?? i,
         items: items,
       ));
     }
@@ -112,7 +112,7 @@ class MenuCategoryModel {
     return MenuCategoryModel(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
-      displayOrder: (json['display_order'] as num?)?.toInt() ?? 0,
+      displayOrder: num.tryParse(json['display_order']?.toString() ?? '')?.toInt() ?? 0,
       items: (json['items'] as List<dynamic>?)
               ?.map((i) => MenuItemModel.fromJson(i as Map<String, dynamic>))
               .toList() ??
@@ -195,11 +195,12 @@ class ItemAttributes {
   });
 
   factory ItemAttributes.fromJson(Map<String, dynamic> json) {
+    int? _i(dynamic v) => v == null ? null : num.tryParse(v.toString())?.toInt();
     return ItemAttributes(
-      caloriesKcal: (json['calories_kcal'] as num?)?.toInt(),
-      proteinG: (json['protein_g'] as num?)?.toInt(),
+      caloriesKcal: _i(json['calories_kcal']),
+      proteinG: _i(json['protein_g']),
       isHealthy: json['is_healthy'] as bool?,
-      spiceLevel: (json['spice_level'] as num?)?.toInt(),
+      spiceLevel: _i(json['spice_level']),
     );
   }
 }
@@ -219,8 +220,8 @@ class ItemVariantModel {
     return ItemVariantModel(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
-      priceAdjustment: (json['price_adjustment'] as num?)?.toDouble() ??
-          (json['price_delta'] as num?)?.toDouble() ??
+      priceAdjustment: num.tryParse(json['price_adjustment']?.toString() ?? '')?.toDouble() ??
+          num.tryParse(json['price_delta']?.toString() ?? '')?.toDouble() ??
           0,
     );
   }
