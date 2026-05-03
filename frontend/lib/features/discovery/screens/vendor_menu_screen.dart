@@ -184,6 +184,17 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
     }
   }
 
+  String _fmtTime(String? hhmm) {
+    if (hhmm == null) return '';
+    final parts = hhmm.split(':');
+    if (parts.length < 2) return hhmm;
+    final h = int.tryParse(parts[0]) ?? 0;
+    final m = int.tryParse(parts[1]) ?? 0;
+    final period = h >= 12 ? 'PM' : 'AM';
+    final displayH = h % 12 == 0 ? 12 : h % 12;
+    return m == 0 ? '$displayH $period' : '$displayH:${m.toString().padLeft(2, '0')} $period';
+  }
+
   Future<void> _loadMenu() async {
     setState(() => _isLoading = true);
     try {
@@ -542,7 +553,7 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
                 borderRadius: BorderRadius.circular(8)),
             child: Text(
               menu.isOpen
-                  ? 'Open · Closes at ${menu.closingTime ?? "3 PM"}'
+                  ? 'Open · Closes at ${_fmtTime(menu.closingTime)}'
                   : 'Closed',
               style: GoogleFonts.manrope(
                   fontSize: 12,

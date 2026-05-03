@@ -28,7 +28,6 @@ class VendorMenuModel {
     this.categories = const [],
   });
 
-  /// EP-51 returns a JSON array of categories only; use [fromDiscoveryMenuList] instead.
   factory VendorMenuModel.fromJson(Map<String, dynamic> json) {
     return VendorMenuModel(
       vendorId:
@@ -39,7 +38,7 @@ class VendorMenuModel {
       cuisine: json['cuisine'] as String?,
       avgRating: num.tryParse(json['avg_rating']?.toString() ?? '')?.toDouble() ?? 0.0,
       ratingCount: num.tryParse(json['rating_count']?.toString() ?? '')?.toInt() ?? 0,
-      isOpen: json['is_open'] as bool? ?? true,
+      isOpen: json['is_open'] as bool? ?? false,
       closingTime: json['closing_time'] as String?,
       subsidyPerMeal: num.tryParse(json['subsidy_per_meal']?.toString() ?? '')?.toDouble(),
       categories: (json['categories'] as List<dynamic>?)
@@ -50,15 +49,16 @@ class VendorMenuModel {
     );
   }
 
-  /// Parses GET /discovery/menu body: list of `{ category_name, display_order, items }`.
+  /// Parses GET /discovery/menu body: `{ is_open, closing_time, categories: [...] }`.
   factory VendorMenuModel.fromDiscoveryMenuList(
-    List<dynamic> raw,
+    Map<String, dynamic> raw,
     String vendorProfileId, {
     String businessName = '',
   }) {
+    final catList = raw['categories'] as List<dynamic>? ?? [];
     final categories = <MenuCategoryModel>[];
-    for (var i = 0; i < raw.length; i++) {
-      final m = raw[i] as Map<String, dynamic>;
+    for (var i = 0; i < catList.length; i++) {
+      final m = catList[i] as Map<String, dynamic>;
       final name =
           m['category_name'] as String? ?? m['name'] as String? ?? 'Menu';
       final items = (m['items'] as List<dynamic>?)
@@ -75,6 +75,8 @@ class VendorMenuModel {
     return VendorMenuModel(
       vendorId: vendorProfileId,
       businessName: businessName.isEmpty ? 'Menu' : businessName,
+      isOpen: raw['is_open'] as bool? ?? false,
+      closingTime: raw['closing_time'] as String?,
       categories: categories,
     );
   }

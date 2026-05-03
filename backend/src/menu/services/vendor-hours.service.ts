@@ -3,6 +3,21 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
 import { UpsertHoursDto } from '../dto/upsert-hours.dto.js';
 
+// Returns true if vendor is currently open based on their UTC schedule
+function computeIsOpen(schedules: { day_of_week: number; is_closed: boolean; open_time: string | null; close_time: string | null }[]): boolean {
+  const now = new Date();
+  const dow = now.getUTCDay(); // 0=Sun, 1=Mon ... 6=Sat
+  const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const todaySchedule = schedules.find((s) => s.day_of_week === dow);
+  if (!todaySchedule || todaySchedule.is_closed) return false;
+  if (!todaySchedule.open_time || !todaySchedule.close_time) return false;
+  const [oh, om] = todaySchedule.open_time.split(':').map(Number);
+  const [ch, cm] = todaySchedule.close_time.split(':').map(Number);
+  const openMin = oh * 60 + om;
+  const closeMin = ch * 60 + cm;
+  return nowMinutes >= openMin && nowMinutes < closeMin;
+}
+
 // IST is UTC+5:30; we store open/close times as UTC strings in VendorSchedule
 function istToUtc(timeIst: string): string {
   const [h, m] = timeIst.split(':').map(Number);
@@ -76,12 +91,17 @@ export class VendorHoursService {
     );
     await this.prisma.$transaction(ops);
 
-    // Invalidate vendor list cache so open/closed status updates immediately
-    const vp = await this.prisma.vendorProfile.findUnique({
+    // Recompute is_open and update vendor profile
+    const allSchedules = await this.prisma.vendorSchedule.findMany({ where: { vendor_id: vpId } });
+    const isOpen = computeIsOpen(allSchedules);
+    const vp = await this.prisma.vendorProfile.update({
       where: { id: vpId },
+      data: { is_open: isOpen },
       include: { tenant_mappings: { select: { site_id: true } } },
     });
-    if (vp?.tenant_mappings) {
+
+    // Invalidate vendor list cache so change reflects immediately
+    if (vp.tenant_mappings) {
       await Promise.all(
         vp.tenant_mappings.filter((m) => m.site_id).map((m) => this.redis.delSiteVendorList(m.site_id!)),
       );

@@ -13,6 +13,14 @@ import {
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
 
+function utcToIst(timeUtc: string): string {
+  const [h, m] = timeUtc.split(':').map(Number);
+  const totalMinutesIst = (h * 60 + m + 330) % 1440;
+  const istH = Math.floor(totalMinutesIst / 60);
+  const istM = totalMinutesIst % 60;
+  return `${String(istH).padStart(2, '0')}:${String(istM).padStart(2, '0')}`;
+}
+
 type VendorFilters = {
   food_type?: FoodType;
   is_open?: boolean;
@@ -247,6 +255,17 @@ export class DiscoveryService {
     const cached = await this.redis.get(cacheKey);
     if (cached) return JSON.parse(cached) as unknown;
 
+    const vendorProfile = await this.prisma.vendorProfile.findUnique({
+      where: { id: vendorId },
+      select: {
+        is_open: true,
+        schedules: {
+          where: { day_of_week: new Date().getUTCDay() },
+          select: { close_time: true },
+        },
+      },
+    });
+
     const categories = await this.prisma.menuCategory.findMany({
       where: { vendor_id: vendorId, is_active: true },
       select: {
@@ -290,7 +309,10 @@ export class DiscoveryService {
     });
     const constraintMap = new Map(constraints.map((c) => [c.item_id, c]));
 
-    const data = categories.map((cat) => ({
+    const todayCloseUtc = vendorProfile?.schedules?.[0]?.close_time ?? null;
+    const closing_time = todayCloseUtc ? utcToIst(todayCloseUtc) : null;
+
+    const categories_data = categories.map((cat) => ({
       category_name: cat.name,
       display_order: cat.display_order,
       items: cat.items
@@ -314,6 +336,12 @@ export class DiscoveryService {
         })
         .filter(Boolean),
     }));
+
+    const data = {
+      is_open: vendorProfile?.is_open ?? false,
+      closing_time,
+      categories: categories_data,
+    };
 
     await this.redis.set(
       cacheKey,

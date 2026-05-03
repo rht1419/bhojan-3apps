@@ -345,14 +345,17 @@ class RealDiscoveryService implements DiscoveryServiceInterface {
       },
     );
     final raw = _unwrapData(response.data);
-    if (raw is List) {
-      return VendorMenuModel.fromDiscoveryMenuList(
-        raw,
-        vendorProfileId,
-      );
+    if (raw is Map<String, dynamic> && raw.containsKey('categories')) {
+      return VendorMenuModel.fromDiscoveryMenuList(raw, vendorProfileId);
     }
     if (raw is Map<String, dynamic>) {
       return VendorMenuModel.fromJson(raw);
+    }
+    if (raw is List) {
+      return VendorMenuModel.fromDiscoveryMenuList(
+        {'categories': raw},
+        vendorProfileId,
+      );
     }
     return VendorMenuModel(
       vendorId: vendorProfileId,
