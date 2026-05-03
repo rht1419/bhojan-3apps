@@ -204,6 +204,7 @@ model VendorProfile {
   user             User     @relation("UserVendorProfile", fields: [user_id], references: [id], onDelete: Cascade)
   // FIX: all vendor entity relations now anchor here (not User)
   schedules        VendorSchedule[]
+  schedule_slots   VendorScheduleSlot[]
   menu_categories  MenuCategory[]
   menu_items       MenuItem[]
   tenant_mappings  TenantVendorMapping[] @relation("VendorMappings")
@@ -660,6 +661,36 @@ model VendorSchedule {
   @@map("vendor_schedules")
 }
 
+// Category-based time slots within a vendor's operating day
+// e.g. "Breakfast" 07:00–10:30, "Lunch" 12:00–15:00
+model VendorScheduleSlot {
+  id             String   @id @default(uuid())
+  vendor_id      String
+  days_of_week   Int[] // e.g. [0,1,2] Mon–Wed; [-1] = every day (0=Mon … 6=Sun)
+  start_time     String   // "HH:MM" UTC
+  end_time       String   // "HH:MM" UTC
+  label          String? // display label e.g. "Breakfast"
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  vendor_profile   VendorProfile                @relation(fields: [vendor_id], references: [id], onDelete: Cascade)
+  slot_categories  VendorScheduleSlotCategory[]
+
+  @@index([vendor_id])
+  @@map("vendor_schedule_slots")
+}
+
+model VendorScheduleSlotCategory {
+  slot_id     String
+  category_id String
+
+  slot     VendorScheduleSlot @relation(fields: [slot_id], references: [id], onDelete: Cascade)
+  category MenuCategory       @relation(fields: [category_id], references: [id], onDelete: Cascade)
+
+  @@id([slot_id, category_id])
+  @@map("vendor_schedule_slot_categories")
+}
+
 // Menu categories owned by a vendor
 model MenuCategory {
   id             String        @id @default(uuid())
@@ -672,6 +703,7 @@ model MenuCategory {
   // FIX: references [id] not [user_id]
   vendor_profile VendorProfile @relation(fields: [vendor_id], references: [id], onDelete: Cascade)
   items          MenuItem[]
+  slot_categories VendorScheduleSlotCategory[]
 
   @@unique([vendor_id, name])
   @@index([vendor_id, is_active])
