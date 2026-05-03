@@ -45,7 +45,7 @@ export class DiscoveryService {
   private computeActiveSlotCategoryIdsFromSlots(
     slots:
       | Array<{
-          day_of_week: number;
+          days_of_week: number[];
           start_time: string;
           end_time: string;
           slot_categories: { category_id: string }[];
@@ -56,7 +56,7 @@ export class DiscoveryService {
     if (!slots?.length) return null;
     return getActiveSlotCategoryIds(
       slots.map((s) => ({
-        day_of_week: s.day_of_week,
+        days_of_week: s.days_of_week,
         start_time: s.start_time,
         end_time: s.end_time,
         slot_categories: s.slot_categories.map((sc) => ({ category_id: sc.category_id })),
@@ -193,7 +193,7 @@ export class DiscoveryService {
             accepts_orders: true,
             schedule_slots: {
               select: {
-                day_of_week: true,
+                days_of_week: true,
                 start_time: true,
                 end_time: true,
                 slot_categories: { select: { category_id: true } },
@@ -313,7 +313,7 @@ export class DiscoveryService {
         },
         schedule_slots: {
           select: {
-            day_of_week: true,
+            days_of_week: true,
             start_time: true,
             end_time: true,
             slot_categories: { select: { category_id: true } },

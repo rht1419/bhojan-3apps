@@ -30,7 +30,8 @@ class DaySchedule {
 
 class CategorySlot {
   String? id; // null = not yet saved
-  int dayOfWeek; // -1 = every day, 0=Mon…6=Sun
+  /// -1 = every day; 0=Mon … 6=Sun (matches API `days_of_week`)
+  List<int> daysOfWeek;
   TimeOfDay startTime;
   TimeOfDay endTime;
   String? label;
@@ -38,7 +39,7 @@ class CategorySlot {
 
   CategorySlot({
     this.id,
-    required this.dayOfWeek,
+    required this.daysOfWeek,
     required this.startTime,
     required this.endTime,
     this.label,
@@ -78,9 +79,15 @@ class _VendorOperatingHoursScreenState
   List<CategorySlot> _slots = [];
   List<Map<String, dynamic>> _allCategories = [];
 
-  static const _dayNamesFull = [
-    'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'
+  static const _dayNamesShort = [
+    'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
   ];
+
+  static String _dayChipLabel(int d) {
+    if (d == -1) return 'Every Day';
+    if (d >= 0 && d <= 6) return _dayNamesShort[d];
+    return '?';
+  }
 
   @override
   void initState() {
@@ -143,7 +150,10 @@ class _VendorOperatingHoursScreenState
             final rawCats = s['categories'] as List? ?? [];
             return CategorySlot(
               id: s['id'] as String?,
-              dayOfWeek: (s['day_of_week'] as num?)?.toInt() ?? 0,
+              daysOfWeek: (s['days_of_week'] as List?)
+                      ?.map((d) => (d as num).toInt())
+                      .toList() ??
+                  [0],
               startTime: _parseHm(s['start_time_ist']?.toString()),
               endTime: _parseHm(s['end_time_ist']?.toString()),
               label: s['label'] as String?,
@@ -244,7 +254,7 @@ class _VendorOperatingHoursScreenState
         onSave: (slot) async {
           final svc = ref.read(vendorMenuApiProvider);
           final body = {
-            'day_of_week': slot.dayOfWeek,
+            'days_of_week': slot.daysOfWeek,
             'start_time_ist': _fmtHm(slot.startTime),
             'end_time_ist': _fmtHm(slot.endTime),
             if (slot.label != null && slot.label!.isNotEmpty) 'label': slot.label,
@@ -259,7 +269,10 @@ class _VendorOperatingHoursScreenState
             setState(() {
               _slots.add(CategorySlot(
                 id: created['id'] as String?,
-                dayOfWeek: slot.dayOfWeek,
+                daysOfWeek: (created['days_of_week'] as List?)
+                        ?.map((d) => (d as num).toInt())
+                        .toList() ??
+                    slot.daysOfWeek,
                 startTime: slot.startTime,
                 endTime: slot.endTime,
                 label: slot.label,
@@ -567,9 +580,47 @@ class _VendorOperatingHoursScreenState
   }
 
   Widget _buildSlotCard(CategorySlot slot) {
-    final dayLabel = slot.dayOfWeek == -1
-        ? 'Every Day'
-        : _dayNamesFull[slot.dayOfWeek.clamp(0, 6)];
+    final sortedDays = [...slot.daysOfWeek]..sort();
+    final dayChips = sortedDays.contains(-1)
+        ? <Widget>[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                'Every Day',
+                style: GoogleFonts.manrope(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary),
+              ),
+            ),
+          ]
+        : sortedDays
+            .where((d) => d >= 0 && d <= 6)
+            .map(
+              (d) => Padding(
+                padding: const EdgeInsets.only(right: 6, bottom: 4),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    _dayChipLabel(d),
+                    style: GoogleFonts.manrope(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary),
+                  ),
+                ),
+              ),
+            )
+            .toList();
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -584,29 +635,24 @@ class _VendorOperatingHoursScreenState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
+                Expanded(
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: dayChips,
                   ),
-                  child: Text(dayLabel,
-                      style: GoogleFonts.manrope(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary)),
                 ),
-                const SizedBox(width: 10),
-                Text(
-                  '${slot.startTime.format(context)}  →  ${slot.endTime.format(context)}',
-                  style: GoogleFonts.manrope(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    '${slot.startTime.format(context)}  →  ${slot.endTime.format(context)}',
+                    style: GoogleFonts.manrope(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary),
+                  ),
                 ),
-                const Spacer(),
                 IconButton(
                   icon: const Icon(Icons.edit_outlined,
                       size: 20, color: AppColors.primary),
@@ -676,29 +722,56 @@ class _SlotSheet extends StatefulWidget {
 }
 
 class _SlotSheetState extends State<_SlotSheet> {
-  late int _dayOfWeek;
+  late Set<int> _selectedDays;
   late TimeOfDay _startTime;
   late TimeOfDay _endTime;
   late TextEditingController _labelCtrl;
   late Set<String> _selectedCatIds;
   bool _saving = false;
 
-  static const _dayOptions = [
+  /// Order: Every Day first, then Mon–Sun (matches API 0–6).
+  static const _sheetDayChoices = <(int, String)>[
     (-1, 'Every Day'),
-    (0, 'Monday'),
-    (1, 'Tuesday'),
-    (2, 'Wednesday'),
-    (3, 'Thursday'),
-    (4, 'Friday'),
-    (5, 'Saturday'),
-    (6, 'Sunday'),
+    (0, 'Mon'),
+    (1, 'Tue'),
+    (2, 'Wed'),
+    (3, 'Thu'),
+    (4, 'Fri'),
+    (5, 'Sat'),
+    (6, 'Sun'),
   ];
+
+  bool _isDayChipSelected(int day) {
+    if (day == -1) {
+      return _selectedDays.length == 1 && _selectedDays.contains(-1);
+    }
+    return _selectedDays.contains(day) && !_selectedDays.contains(-1);
+  }
+
+  void _toggleDay(int day) {
+    setState(() {
+      if (day == -1) {
+        _selectedDays = {-1};
+      } else {
+        _selectedDays.remove(-1);
+        if (_selectedDays.contains(day)) {
+          _selectedDays.remove(day);
+        } else {
+          _selectedDays.add(day);
+        }
+      }
+    });
+  }
 
   @override
   void initState() {
     super.initState();
     final e = widget.existing;
-    _dayOfWeek = e?.dayOfWeek ?? -1;
+    if (e != null && e.daysOfWeek.isNotEmpty) {
+      _selectedDays = Set<int>.from(e.daysOfWeek);
+    } else {
+      _selectedDays = {-1};
+    }
     _startTime = e?.startTime ?? const TimeOfDay(hour: 7, minute: 0);
     _endTime = e?.endTime ?? const TimeOfDay(hour: 10, minute: 0);
     _labelCtrl = TextEditingController(text: e?.label ?? '');
@@ -740,6 +813,12 @@ class _SlotSheetState extends State<_SlotSheet> {
   }
 
   Future<void> _save() async {
+    if (_selectedDays.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Select at least one day.'),
+          backgroundColor: Colors.red));
+      return;
+    }
     if (_selectedCatIds.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('Select at least one category.'),
@@ -750,10 +829,11 @@ class _SlotSheetState extends State<_SlotSheet> {
     final selectedCats = widget.allCategories
         .where((c) => _selectedCatIds.contains(c['id'] as String))
         .toList();
+    final daysOfWeek = List<int>.from(_selectedDays)..sort();
     try {
       await widget.onSave(CategorySlot(
         id: widget.existing?.id,
-        dayOfWeek: _dayOfWeek,
+        daysOfWeek: daysOfWeek,
         startTime: _startTime,
         endTime: _endTime,
         label: _labelCtrl.text.trim().isEmpty ? null : _labelCtrl.text.trim(),
@@ -838,36 +918,45 @@ class _SlotSheetState extends State<_SlotSheet> {
 
             const SizedBox(height: 20),
 
-            // Day
-            Text('Day',
+            Text('Days',
                 style: GoogleFonts.manrope(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: Colors.grey.shade600)),
             const SizedBox(height: 8),
-            Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.grey.shade200),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<int>(
-                  value: _dayOfWeek,
-                  isExpanded: true,
-                  style: GoogleFonts.manrope(
-                      fontSize: 14, color: AppColors.textPrimary),
-                  items: _dayOptions
-                      .map((d) => DropdownMenuItem(
-                          value: d.$1,
-                          child: Text(d.$2,
-                              style: GoogleFonts.manrope(fontSize: 14))))
-                      .toList(),
-                  onChanged: (v) =>
-                      setState(() => _dayOfWeek = v ?? -1),
-                ),
-              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _sheetDayChoices.map((choice) {
+                final value = choice.$1;
+                final label = choice.$2;
+                final selected = _isDayChipSelected(value);
+                return GestureDetector(
+                  onTap: () => _toggleDay(value),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      color:
+                          selected ? AppColors.primary : Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                          color: selected
+                              ? AppColors.primary
+                              : Colors.grey.shade200),
+                    ),
+                    child: Text(
+                      label,
+                      style: GoogleFonts.manrope(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: selected
+                              ? Colors.white
+                              : AppColors.textPrimary),
+                    ),
+                  ),
+                );
+              }).toList(),
             ),
 
             const SizedBox(height: 20),

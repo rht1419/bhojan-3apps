@@ -34,13 +34,15 @@ export function utcToIst(timeUtc: string): string {
  * If the vendor has no slots defined for today, returns null (meaning: show all categories).
  */
 export function getActiveSlotCategoryIds(
-  slots: { day_of_week: number; start_time: string; end_time: string; slot_categories: { category_id: string }[] }[],
+  slots: { days_of_week: number[]; start_time: string; end_time: string; slot_categories: { category_id: string }[] }[],
 ): Set<string> | null {
   const now = new Date();
   const dowUtc = now.getUTCDay(); // 0=Sun
   const nowMinUtc = now.getUTCHours() * 60 + now.getUTCMinutes();
 
-  const todaySlots = slots.filter((s) => s.day_of_week === dowUtc || s.day_of_week === -1);
+  const todaySlots = slots.filter(
+    (s) => s.days_of_week.includes(dowUtc) || s.days_of_week.includes(-1),
+  );
   if (todaySlots.length === 0) return null;
 
   const activeIds = new Set<string>();
@@ -130,11 +132,11 @@ export class VendorHoursService {
           include: { category: { select: { id: true, name: true } } },
         },
       },
-      orderBy: [{ day_of_week: 'asc' }, { start_time: 'asc' }],
+      orderBy: { start_time: 'asc' },
     });
     return slots.map((s) => ({
       id: s.id,
-      day_of_week: s.day_of_week,
+      days_of_week: s.days_of_week,
       start_time_ist: utcToIst(s.start_time),
       end_time_ist: utcToIst(s.end_time),
       label: s.label,
@@ -148,7 +150,7 @@ export class VendorHoursService {
     const slot = await this.prisma.vendorScheduleSlot.create({
       data: {
         vendor_id: vpId,
-        day_of_week: dto.day_of_week,
+        days_of_week: dto.days_of_week,
         start_time: istToUtc(dto.start_time_ist),
         end_time: istToUtc(dto.end_time_ist),
         label: dto.label,
@@ -163,7 +165,7 @@ export class VendorHoursService {
     await this._clearMenuCache(vpId);
     return {
       id: slot.id,
-      day_of_week: slot.day_of_week,
+      days_of_week: slot.days_of_week,
       start_time_ist: utcToIst(slot.start_time),
       end_time_ist: utcToIst(slot.end_time),
       label: slot.label,
@@ -179,7 +181,7 @@ export class VendorHoursService {
     await this.prisma.vendorScheduleSlot.update({
       where: { id: slotId },
       data: {
-        ...(dto.day_of_week !== undefined && { day_of_week: dto.day_of_week }),
+        ...(dto.days_of_week !== undefined && { days_of_week: dto.days_of_week }),
         ...(dto.start_time_ist && { start_time: istToUtc(dto.start_time_ist) }),
         ...(dto.end_time_ist && { end_time: istToUtc(dto.end_time_ist) }),
         ...(dto.label !== undefined && { label: dto.label }),

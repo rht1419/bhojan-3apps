@@ -1,11 +1,13 @@
-import { IsInt, IsString, IsOptional, IsArray, Min, Max, Matches } from 'class-validator';
+import { IsInt, IsString, IsOptional, IsArray, Min, Max, Matches, ArrayMinSize } from 'class-validator';
 
 export class UpdateSlotDto {
   @IsOptional()
-  @IsInt()
-  @Min(-1)
-  @Max(6)
-  day_of_week?: number;
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsInt({ each: true })
+  @Min(-1, { each: true })
+  @Max(6, { each: true })
+  days_of_week?: number[];
 
   @IsOptional()
   @IsString()
