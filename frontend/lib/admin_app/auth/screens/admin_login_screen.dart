@@ -49,22 +49,6 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
     }
   }
 
-  Future<void> _handleSso(String provider) async {
-    setState(() { _isLoading = true; _errorMessage = null; });
-    final success = await ref.read(adminAuthNotifierProvider.notifier).ssoLogin(provider, 'mock-id-token');
-    
-    if (!mounted) return;
-
-    if (success) {
-      context.go('/admin/dashboard'); // Assuming SSO skips role selection in mock, or we can route to role select
-    } else {
-      setState(() {
-        _isLoading = false;
-        _errorMessage = 'SSO Authentication failed.';
-      });
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -147,43 +131,6 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                       child: _isLoading 
                           ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                           : const Text('Login with OTP', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                    ),
-                    const SizedBox(height: 24),
-
-                    // OR Divider
-                    Row(
-                      children: [
-                        Expanded(child: Divider(color: Colors.grey.shade200)),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Text('or', style: TextStyle(color: Colors.grey.shade500, fontSize: 14)),
-                        ),
-                        Expanded(child: Divider(color: Colors.grey.shade200)),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-
-                    // SSO Buttons
-                    OutlinedButton.icon(
-                      onPressed: _isLoading ? null : () => _handleSso('google'),
-                      icon: const Icon(Icons.g_mobiledata, color: Colors.red, size: 22),
-                      label: const Text('Continue with Google', style: TextStyle(color: AppColors.textPrimary)),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(double.infinity, 50),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        side: BorderSide(color: Colors.grey.shade300),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _isLoading ? null : () => _handleSso('microsoft'),
-                      icon: const Icon(Icons.window, color: Colors.blue, size: 18),
-                      label: const Text('Continue with Microsoft', style: TextStyle(color: AppColors.textPrimary)),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(double.infinity, 50),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        side: BorderSide(color: Colors.grey.shade300),
-                      ),
                     ),
                   ],
                 ),

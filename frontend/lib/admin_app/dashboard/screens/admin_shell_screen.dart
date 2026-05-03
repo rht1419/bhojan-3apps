@@ -27,10 +27,20 @@ class AdminShellScreen extends ConsumerWidget {
     if (location.startsWith('/admin/logs')) currentIndex = 2;
     if (location.startsWith('/admin/profile')) currentIndex = 3;
 
-    // RBAC Check for Bottom Nav Tabs
+    // RBAC for bottom nav: prefer explicit permission strings from the API.
+    // SUPER_ADMIN is a full platform role — grant Vendors + Logs even when the backend
+    // only sets `role` and returns an empty or differently-shaped `permissions` list
+    // (dashboard module cards already use role for most gating).
     final permissions = profile.permissions;
-    final canAccessVendors = permissions.contains('all') || permissions.contains('vendors_view');
-    final canAccessLogs = permissions.contains('all') || permissions.contains('logs_view');
+    final isSuperAdmin = profile.role == 'SUPER_ADMIN';
+    final canAccessVendors = isSuperAdmin ||
+        permissions.contains('all') ||
+        permissions.contains('vendors_view') ||
+        permissions.contains('vendors_edit');
+    final canAccessLogs = isSuperAdmin ||
+        permissions.contains('all') ||
+        permissions.contains('logs_view') ||
+        permissions.contains('logs_edit');
 
     return Scaffold(
       body: child,

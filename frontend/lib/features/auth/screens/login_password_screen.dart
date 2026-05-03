@@ -61,26 +61,6 @@ class _LoginPasswordScreenState extends ConsumerState<LoginPasswordScreen> {
     }
   }
 
-  Future<void> _simulateSsoLogin(String provider) async {
-    setState(() { _isLoading = true; _errorMessage = null; _isLocked = false; });
-    // Simulate SSO web flow delay
-    await Future.delayed(const Duration(seconds: 2));
-    if (!mounted) return;
-    
-    // In a real flow, this would call EP-15, get the Google auth code, send to backend EP-16, 
-    // and then the backend returns the normal AuthTokenResponse.
-    // For now, we mock success and just use the mock password login to set the state to authenticated.
-    final request = PasswordLoginRequest(phone: '+919999999999', password: 'MockPassword123!');
-    final success = await ref.read(authNotifierProvider.notifier).loginWithPassword(request);
-    
-    if (!mounted) return;
-    if (success) {
-      context.go('/home');
-    } else {
-      setState(() { _isLoading = false; _errorMessage = '$provider login failed (mock)'; });
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -192,41 +172,6 @@ class _LoginPasswordScreenState extends ConsumerState<LoginPasswordScreen> {
                   context.push('/login-otp');
                 },
                 child: Text('Login with OTP instead', style: AppTextStyles.labelLarge.copyWith(color: AppColors.primary)),
-              ),
-
-              const SizedBox(height: 32),
-
-              // SSO Options (AUTH-10)
-              Row(
-                children: [
-                  const Expanded(child: Divider()),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Text('Or continue with', style: AppTextStyles.labelMedium.copyWith(color: Colors.grey)),
-                  ),
-                  const Expanded(child: Divider()),
-                ],
-              ),
-              const SizedBox(height: 24),
-
-              OutlinedButton.icon(
-                onPressed: _isLoading ? null : () => _simulateSsoLogin('Google'),
-                icon: const Icon(Icons.g_mobiledata, size: 28, color: Colors.red),
-                label: const Text('Google'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 50),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                ),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _isLoading ? null : () => _simulateSsoLogin('Microsoft'),
-                icon: const Icon(Icons.window, size: 24, color: Colors.blue),
-                label: const Text('Microsoft'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 50),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                ),
               ),
             ],
           ),
