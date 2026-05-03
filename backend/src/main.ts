@@ -1,9 +1,11 @@
 import { NestFactory } from '@nestjs/core';
+import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
 import { globalValidationPipe } from './common/pipes/validation.pipe.js';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
-import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+
+const SWAGGER_PATH = 'api/docs';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -45,17 +47,24 @@ async function bootstrap() {
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Bhojan API')
-    .setDescription('REST API for the Bhojan food ordering platform')
+    .setDescription('Bhojan backend REST API (auth, discovery, vendor, admin)')
     .setVersion('1.0')
-    .addBearerAuth()
+    .addBearerAuth(
+      { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', in: 'header' },
+      'access-token',
+    )
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api/docs', app, document);
+  SwaggerModule.setup(SWAGGER_PATH, app, document, {
+    swaggerOptions: { persistAuthorization: true },
+  });
 
   const port = process.env['PORT'] ?? 3000;
   await app.listen(port);
-  console.log(`Bhojan backend running on http://localhost:${port}`);
-  console.log(`Swagger docs available at http://localhost:${port}/api/docs`);
+  const base = `http://localhost:${port}`;
+  console.log(`Bhojan backend running on ${base}`);
+  console.log(`API docs (Swagger UI): ${base}/${SWAGGER_PATH}`);
+  console.log(`OpenAPI JSON: ${base}/${SWAGGER_PATH}-json`);
 }
 
 bootstrap();
