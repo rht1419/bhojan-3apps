@@ -5,10 +5,12 @@ on:
     branches:
       - develop
       - main
+      - karthikkashyap-manager-patch-1
   pull_request:
     branches:
       - develop
       - main
+      - karthikkashyap-manager-patch-1
 
 jobs:
   build-backend:
