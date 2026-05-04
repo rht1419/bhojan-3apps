@@ -229,7 +229,7 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
       }
 
       if (_variants.isNotEmpty) {
-        data['variants'] = _variants.map((v) => {
+        data['variants'] = _variants.map((v) => <String, dynamic>{
           'name': v.name,
           'price_delta': v.priceAdjustment,
         }).toList();
@@ -682,7 +682,7 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
                     child: TextFormField(
                       initialValue: variant.name,
                       decoration: _inputDecoration('Name', 'e.g. Full'),
-                      onChanged: (v) => _variants[idx] = ItemVariantModel(id: variant.id, name: v, priceAdjustment: variant.priceAdjustment),
+                      onChanged: (v) => _variants[idx] = ItemVariantModel(id: _variants[idx].id, name: v, priceAdjustment: _variants[idx].priceAdjustment),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -693,7 +693,7 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
                       decoration: _inputDecoration('Price (+₹)', '0'),
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}'))],
-                      onChanged: (v) => _variants[idx] = ItemVariantModel(id: variant.id, name: variant.name, priceAdjustment: double.tryParse(v) ?? 0),
+                      onChanged: (v) => _variants[idx] = ItemVariantModel(id: _variants[idx].id, name: _variants[idx].name, priceAdjustment: double.tryParse(v) ?? 0),
                     ),
                   ),
                   IconButton(
