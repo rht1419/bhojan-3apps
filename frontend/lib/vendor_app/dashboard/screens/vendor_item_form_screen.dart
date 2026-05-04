@@ -209,8 +209,6 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
     final svc = ref.read(vendorMenuApiProvider);
 
     try {
-      // Note: Backend CreateMenuItemDto currently only accepts these fields.
-      // attributes, variants, addons will be supported once the backend DTO is extended.
       final data = <String, dynamic>{
         "name": _nameCtrl.text.trim(),
         "category_id": _selectedCategoryId,
@@ -228,6 +226,15 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
         data["image_url"] = enteredUrl;
       } else if (_imageUrl != null && _selectedImageBytes == null) {
         data["image_url"] = _imageUrl;
+      }
+
+      if (_variants.isNotEmpty) {
+        data['variants'] = _variants.map((v) => {
+          'name': v.name,
+          'price_delta': v.priceAdjustment,
+        }).toList();
+      } else {
+        data['variants'] = <Map<String, dynamic>>[];
       }
 
       if (widget.itemId == null) {

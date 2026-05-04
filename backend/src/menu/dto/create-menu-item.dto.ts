@@ -10,7 +10,23 @@ import {
   IsInt,
   Min,
 } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ValidateNested, IsArray, IsOptional as IsOpt } from 'class-validator';
 import { FoodType } from '@prisma/client';
+
+export class VariantDto {
+  @IsOpt()
+  @IsString()
+  id?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  name: string;
+
+  @IsNumber()
+  @Min(0)
+  price_delta: number;
+}
 
 export class CreateMenuItemDto {
   @IsString()
@@ -47,4 +63,10 @@ export class CreateMenuItemDto {
   @IsInt()
   @Min(0)
   prep_time_mins?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => VariantDto)
+  variants?: VariantDto[];
 }
