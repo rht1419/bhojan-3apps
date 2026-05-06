@@ -250,6 +250,7 @@ model VendorProfile {
   settings                 VendorSettings?
   holidays                 VendorHoliday[]
   cart_sessions            CartSession[]
+  cart_items               CartItem[]             @relation("CartItemsByVendor")
   orders                   Order[]                @relation("OrdersForVendor")
   recurring_orders         RecurringOrder[]
   vendor_notification_pref VendorNotificationPref?
@@ -1181,8 +1182,10 @@ model CartSession {
   abandonment_job CartAbandonmentJob?
 
   @@index([user_id, status])
+  @@index([user_id, vendor_id, status])
   @@index([tenant_id])
   @@index([vendor_id])
+  @@index([expires_at])
   @@map("cart_sessions")
 }
 
@@ -1200,13 +1203,15 @@ model CartItem {
   addons      Json?
   added_at    DateTime     @default(now())
   updated_at  DateTime     @updatedAt
-  cart        CartSession  @relation(fields: [cart_id], references: [id], onDelete: Cascade)
-  user        User         @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  item        MenuItem     @relation(fields: [item_id], references: [id])
-  variant     ItemVariant? @relation(fields: [variant_id], references: [id])
+  cart        CartSession   @relation(fields: [cart_id], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  vendor      VendorProfile @relation("CartItemsByVendor", fields: [vendor_id], references: [id], onDelete: Cascade)
+  item        MenuItem      @relation(fields: [item_id], references: [id])
+  variant     ItemVariant?  @relation(fields: [variant_id], references: [id])
 
   @@index([cart_id])
   @@index([user_id])
+  @@index([vendor_id])
   @@map("cart_items")
 }
 
@@ -1321,8 +1326,10 @@ model Order {
   @@index([vendor_id, status])
   @@index([tenant_id, placed_at(sort: Desc)])
   @@index([vendor_id, placed_at(sort: Desc)])
+  @@index([user_id, placed_at(sort: Desc)])
   @@index([status, payment_status])
   @@index([type, scheduled_for])
+  @@index([recurring_order_id])
   @@map("orders")
 }
 
@@ -1341,6 +1348,8 @@ model OrderItem {
   variant     ItemVariant? @relation(fields: [variant_id], references: [id])
 
   @@index([order_id])
+  @@index([item_id])
+  @@index([variant_id])
   @@map("order_items")
 }
 
@@ -1406,6 +1415,8 @@ model RecurringOrder {
 
   @@index([user_id, is_active])
   @@index([vendor_id, is_active])
+  @@index([tenant_id])
+  @@index([is_active, next_order_at])
   @@index([next_order_at])
   @@map("recurring_orders")
 }
