@@ -13,14 +13,15 @@ function computeNextOrderAt(frequency: RecurringFrequency, from: Date): Date {
     case 'DAILY':
       next.setDate(next.getDate() + 1);
       break;
+    case 'WEEKDAYS':
+      // Advance 1 day, then skip Saturday (6) and Sunday (0)
+      next.setDate(next.getDate() + 1);
+      while (next.getDay() === 0 || next.getDay() === 6) {
+        next.setDate(next.getDate() + 1);
+      }
+      break;
     case 'WEEKLY':
       next.setDate(next.getDate() + 7);
-      break;
-    case 'BIWEEKLY':
-      next.setDate(next.getDate() + 14);
-      break;
-    case 'MONTHLY':
-      next.setMonth(next.getMonth() + 1);
       break;
   }
   return next;
