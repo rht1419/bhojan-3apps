@@ -4,6 +4,8 @@
 
 **Covers:** User App · Vendor App · Admin App  
 
+> **Cross-module numbering guardrail:** Module 1 uses EP-01 → EP-49, Module 2 uses EP-50 → EP-101, and Module 3/5/6 reserves EP-102 → EP-156.
+
 
 Table of Contents
 

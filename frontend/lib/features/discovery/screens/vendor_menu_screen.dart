@@ -8,6 +8,7 @@ import '../../../core/realtime/menu_oos_realtime.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../models/filter_state.dart';
 import '../models/vendor_menu_model.dart';
 import '../providers/location_provider.dart';
 import '../utils/discovery_context.dart';
@@ -32,6 +33,11 @@ class VendorMenuScreen extends ConsumerStatefulWidget {
   ConsumerState<VendorMenuScreen> createState() => _VendorMenuScreenState();
 }
 
+enum _VendorMenuSort {
+  priceLow,
+  healthy,
+}
+
 class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
   VendorMenuModel? _menu;
   bool _isLoading = true;
@@ -41,6 +47,8 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
   final TextEditingController _menuSearchController = TextEditingController();
   final List<GlobalKey> _categoryKeys = [];
   String _menuSearchQuery = '';
+  String? _menuFoodTypeFilter;
+  _VendorMenuSort? _menuSort;
   MenuOosRealtimeSubscription? _menuOosSub;
 
   @override
@@ -88,17 +96,44 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
     });
   }
 
-  /// Client-side filter (EP-51 menu is loaded once; search is local).
+  bool get _hasActiveMenuFilters =>
+      _menuFoodTypeFilter != null || _menuSort != null;
+
+  /// Client-side filter (EP-51 menu is loaded once; search + filters are local).
   List<MenuCategoryModel> _filteredCategories(VendorMenuModel menu) {
     final q = _menuSearchQuery.trim().toLowerCase();
-    if (q.isEmpty) return menu.categories;
-    return menu.categories
+
+    List<MenuItemModel> filterAndSortItems(List<MenuItemModel> items) {
+      var list = items.where((it) {
+        if (_menuFoodTypeFilter != null && it.foodType != _menuFoodTypeFilter) return false;
+        if (q.isEmpty) return true;
+        final name = it.name.toLowerCase();
+        final desc = (it.description ?? '').toLowerCase();
+        return name.contains(q) || desc.contains(q);
+      }).toList();
+
+      switch (_menuSort) {
+        case _VendorMenuSort.priceLow:
+          list.sort((a, b) => a.basePrice.compareTo(b.basePrice));
+          break;
+        case _VendorMenuSort.healthy:
+          list.sort((a, b) {
+            final aScore = (a.attributes?.caloriesKcal ?? 1 << 30) - ((a.attributes?.proteinG ?? 0) * 10);
+            final bScore = (b.attributes?.caloriesKcal ?? 1 << 30) - ((b.attributes?.proteinG ?? 0) * 10);
+            return aScore.compareTo(bScore);
+          });
+          break;
+        case null:
+          break;
+      }
+      return list;
+    }
+
+    if (q.isEmpty && !_hasActiveMenuFilters) return menu.categories;
+
+    final filtered = menu.categories
         .map((cat) {
-          final items = cat.items.where((it) {
-            final name = it.name.toLowerCase();
-            final desc = (it.description ?? '').toLowerCase();
-            return name.contains(q) || desc.contains(q);
-          }).toList();
+          final items = filterAndSortItems(cat.items);
           return MenuCategoryModel(
             id: cat.id,
             name: cat.name,
@@ -108,20 +143,94 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
         })
         .where((c) => c.items.isNotEmpty)
         .toList();
+
+    // Keep sectioned UI, but also reorder sections when sort is applied
+    // so users clearly see global low->high behavior across categories.
+    switch (_menuSort) {
+      case _VendorMenuSort.priceLow:
+        filtered.sort((a, b) {
+          final aMin = a.items.map((e) => e.basePrice).reduce((x, y) => x < y ? x : y);
+          final bMin = b.items.map((e) => e.basePrice).reduce((x, y) => x < y ? x : y);
+          return aMin.compareTo(bMin);
+        });
+        break;
+      case _VendorMenuSort.healthy:
+        int score(MenuItemModel item) =>
+            (item.attributes?.caloriesKcal ?? (1 << 30)) - ((item.attributes?.proteinG ?? 0) * 10);
+        filtered.sort((a, b) {
+          final aBest = a.items.map(score).reduce((x, y) => x < y ? x : y);
+          final bBest = b.items.map(score).reduce((x, y) => x < y ? x : y);
+          return aBest.compareTo(bBest);
+        });
+        break;
+      case null:
+        break;
+    }
+
+    return filtered;
+  }
+
+  void _syncCategoryKeysFromFiltered(List<MenuCategoryModel> filtered) {
+    _categoryKeys
+      ..clear()
+      ..addAll(List.generate(filtered.length, (_) => GlobalKey()));
+    if (filtered.isEmpty) {
+      _activeCategoryIndex = 0;
+    } else if (_activeCategoryIndex >= filtered.length) {
+      _activeCategoryIndex = filtered.length - 1;
+    }
   }
 
   void _onMenuSearchChanged(String value) {
     setState(() {
       _menuSearchQuery = value;
       if (_menu == null) return;
-      final filtered = _filteredCategories(_menu!);
-      _categoryKeys
-        ..clear()
-        ..addAll(List.generate(filtered.length, (_) => GlobalKey()));
-      if (filtered.isEmpty) {
-        _activeCategoryIndex = 0;
-      } else if (_activeCategoryIndex >= filtered.length) {
-        _activeCategoryIndex = filtered.length - 1;
+      _syncCategoryKeysFromFiltered(_filteredCategories(_menu!));
+    });
+  }
+
+  void _setQuickFilter(String? foodType) {
+    setState(() {
+      _menuFoodTypeFilter = _menuFoodTypeFilter == foodType ? null : foodType;
+      if (_menu != null) {
+        _syncCategoryKeysFromFiltered(_filteredCategories(_menu!));
+      }
+    });
+  }
+
+  Future<void> _openFilterSheet() async {
+    final initial = FilterState(
+      foodType: _menuFoodTypeFilter,
+      isOpenOnly: false,
+      sortBy: _menuSort == _VendorMenuSort.priceLow
+          ? 'price_asc'
+          : _menuSort == _VendorMenuSort.healthy
+                  ? 'healthy'
+                  : null,
+    );
+    final result = await _showMenuFilterBottomSheet(context, initial: initial);
+    if (result == null) return;
+    setState(() {
+      _menuFoodTypeFilter = result.foodType;
+      _menuSort = switch (result.sortBy) {
+        'price_asc' => _VendorMenuSort.priceLow,
+        'healthy' => _VendorMenuSort.healthy,
+        _ => null,
+      };
+      if (_menu != null) {
+        _syncCategoryKeysFromFiltered(_filteredCategories(_menu!));
+      }
+    });
+  }
+
+  void _clearSearchAndFilters() {
+    _menuSearchController.clear();
+    setState(() {
+      _menuSearchQuery = '';
+      _menuFoodTypeFilter = null;
+      _menuSort = null;
+      if (_menu != null) {
+        _syncCategoryKeysFromFiltered(_filteredCategories(_menu!));
       }
     });
   }
@@ -215,6 +324,8 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
           _isLoading = false;
           _menuSearchQuery = '';
           _menuSearchController.clear();
+          _menuFoodTypeFilter = null;
+          _menuSort = null;
           _categoryKeys.clear();
           for (var _ in menu.categories) {
             _categoryKeys.add(GlobalKey());
@@ -326,30 +437,36 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(children: [
-          _shimmer(double.infinity, 180, 18),
-          const SizedBox(height: 16),
-          _shimmer(200, 24, 8),
-          const SizedBox(height: 8),
-          _shimmer(160, 16, 8),
-          const SizedBox(height: 24),
-          ...List.generate(
-              3,
-              (_) => Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Row(children: [
-                      Expanded(
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                            _shimmer(180, 18, 6),
-                            const SizedBox(height: 6),
-                            _shimmer(120, 14, 6),
-                          ])),
-                      _shimmer(80, 80, 12),
-                    ]),
-                  )),
-        ]),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _shimmer(double.infinity, 180, 18),
+              const SizedBox(height: 16),
+              _shimmer(200, 24, 8),
+              const SizedBox(height: 8),
+              _shimmer(160, 16, 8),
+              const SizedBox(height: 24),
+              ...List.generate(
+                  3,
+                  (_) => Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: Row(children: [
+                          Expanded(
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                _shimmer(180, 18, 6),
+                                const SizedBox(height: 6),
+                                _shimmer(120, 14, 6),
+                              ])),
+                          _shimmer(80, 80, 12),
+                        ]),
+                      )),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -549,13 +666,16 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
         SliverToBoxAdapter(child: _buildVendorInfo(menu)),
         // Search bar
         SliverToBoxAdapter(child: _buildMenuSearchBar(menu)),
-        if (categories.isEmpty && _menuSearchQuery.trim().isNotEmpty)
+        if (categories.isEmpty &&
+            (_menuSearchQuery.trim().isNotEmpty || _hasActiveMenuFilters))
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(24, 32, 24, 48),
               child: Center(
                 child: Text(
-                  'No dishes match "${_menuSearchQuery.trim()}".\nTry another name.',
+                  _menuSearchQuery.trim().isNotEmpty
+                      ? 'No dishes match "${_menuSearchQuery.trim()}".\nTry another search or adjust filters.'
+                      : 'No dishes match your filters.\nTry clearing filters or different options.',
                   textAlign: TextAlign.center,
                   style: AppTextStyles.bodyMedium
                       .copyWith(color: Colors.grey.shade600, height: 1.4),
@@ -600,7 +720,7 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
         ]),
         const SizedBox(height: 4),
         Text(
-          '${menu.cuisine ?? "Multi-Cuisine"}',
+          menu.cuisine ?? 'Multi-Cuisine',
           style: AppTextStyles.bodyMedium
               .copyWith(color: Colors.grey.shade500, fontSize: 14),
         ),
@@ -667,46 +787,125 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
   }
 
   Widget _buildMenuSearchBar(VendorMenuModel menu) {
+    final showClearRow = _menuSearchQuery.trim().isNotEmpty || _hasActiveMenuFilters;
+
     return Container(
       color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      child: TextField(
-        controller: _menuSearchController,
-        onChanged: _onMenuSearchChanged,
-        textInputAction: TextInputAction.search,
-        style: AppTextStyles.bodyMedium.copyWith(fontSize: 14),
-        decoration: InputDecoration(
-          hintText: 'Search ${menu.businessName} menu…',
-          hintStyle: AppTextStyles.bodyMedium
-              .copyWith(color: Colors.grey.shade400, fontSize: 13),
-          prefixIcon:
-              Icon(Icons.search_rounded, color: Colors.grey.shade400, size: 22),
-          suffixIcon: _menuSearchQuery.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Clear',
-                  icon: Icon(Icons.close_rounded, color: Colors.grey.shade500),
-                  onPressed: () {
-                    _menuSearchController.clear();
-                    _onMenuSearchChanged('');
-                  },
+      padding: const EdgeInsets.fromLTRB(0, 4, 0, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TextField(
+              controller: _menuSearchController,
+              onChanged: _onMenuSearchChanged,
+              textInputAction: TextInputAction.search,
+              style: AppTextStyles.bodyMedium.copyWith(fontSize: 14),
+              decoration: InputDecoration(
+                hintText: 'Search ${menu.businessName} menu…',
+                hintStyle: AppTextStyles.bodyMedium
+                    .copyWith(color: Colors.grey.shade400, fontSize: 13),
+                prefixIcon: Icon(Icons.search_rounded,
+                    color: Colors.grey.shade400, size: 22),
+                suffixIcon: _menuSearchQuery.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        icon: Icon(Icons.close_rounded,
+                            color: Colors.grey.shade500),
+                        onPressed: () {
+                          _menuSearchController.clear();
+                          _onMenuSearchChanged('');
+                        },
+                      ),
+                filled: true,
+                fillColor: AppColors.neutral,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: Colors.grey.shade200),
                 ),
-          filled: true,
-          fillColor: AppColors.neutral,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Colors.grey.shade200),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: Colors.grey.shade200),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide:
+                      const BorderSide(color: AppColors.primary, width: 1.2),
+                ),
+              ),
+            ),
           ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Colors.grey.shade200),
+          const SizedBox(height: 10),
+          Container(
+            color: Colors.white,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+            child: SizedBox(
+              height: 36,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  _menuFilterChip('Filters ▼', null, isMain: true),
+                  _menuFilterChip('Vegan', 'VEGAN'),
+                  _menuFilterChip('Veg', 'VEG'),
+                  _menuFilterChip('Non-Veg', 'NON_VEG'),
+                  _menuFilterChip('Jain', 'JAIN'),
+                ],
+              ),
+            ),
           ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide:
-                const BorderSide(color: AppColors.primary, width: 1.2),
+          if (showClearRow)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 16, top: 4),
+                child: TextButton(
+                  onPressed: _clearSearchAndFilters,
+                  child: Text(
+                    'Clear all',
+                    style: GoogleFonts.manrope(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _menuFilterChip(String label, String? type, {bool isMain = false}) {
+    final isActive = isMain ? _hasActiveMenuFilters : _menuFoodTypeFilter == type;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: GestureDetector(
+        onTap: isMain ? _openFilterSheet : () => _setQuickFilter(type),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: isMain
+                ? const Color(0xFF2D6A4F)
+                : (isActive ? AppColors.primary : Colors.white),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isMain
+                  ? const Color(0xFF2D6A4F)
+                  : (isActive ? AppColors.primary : Colors.grey.shade300),
+            ),
+          ),
+          child: Text(
+            label,
+            style: GoogleFonts.manrope(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: isMain || isActive ? Colors.white : Colors.grey.shade700,
+            ),
           ),
         ),
       ),
@@ -720,7 +919,7 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Text('${category.name}',
+          child: Text(category.name,
               style: GoogleFonts.plusJakartaSans(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
@@ -920,6 +1119,202 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Text('·',
           style: TextStyle(color: Colors.grey.shade400, fontSize: 16)));
+}
+
+Future<FilterState?> _showMenuFilterBottomSheet(
+  BuildContext context, {
+  FilterState initial = FilterState.empty,
+}) {
+  return showModalBottomSheet<FilterState>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _MenuFilterSheet(initial: initial),
+  );
+}
+
+class _MenuFilterSheet extends StatefulWidget {
+  final FilterState initial;
+  const _MenuFilterSheet({required this.initial});
+
+  @override
+  State<_MenuFilterSheet> createState() => _MenuFilterSheetState();
+}
+
+class _MenuFilterSheetState extends State<_MenuFilterSheet> {
+  late String? _foodType;
+  late String? _sortBy;
+
+  @override
+  void initState() {
+    super.initState();
+    _foodType = widget.initial.foodType;
+    _sortBy = widget.initial.sortBy;
+  }
+
+  void _reset() => setState(() {
+        _foodType = null;
+        _sortBy = null;
+      });
+
+  void _apply() {
+    Navigator.pop(
+      context,
+      FilterState(foodType: _foodType, isOpenOnly: false, sortBy: _sortBy),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Center(
+          child: Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+                color: Colors.grey.shade300,
+                borderRadius: BorderRadius.circular(2)),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(children: [
+          Text('Filters',
+              style: GoogleFonts.plusJakartaSans(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary)),
+          const Spacer(),
+          GestureDetector(
+            onTap: _reset,
+            child: Text('Reset',
+                style: GoogleFonts.manrope(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primary)),
+          ),
+        ]),
+        const SizedBox(height: 24),
+        _sectionTitle('Food Type'),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          _foodChip('All', null),
+          _foodChip('Veg', 'VEG'),
+          _foodChip('Non-Veg', 'NON_VEG'),
+          _foodChip('Vegan', 'VEGAN'),
+          _foodChip('Jain', 'JAIN'),
+        ]),
+        const SizedBox(height: 24),
+        _sectionTitle('Sort By'),
+        const SizedBox(height: 10),
+        _sortRadio('Price (Low to High)', 'price_asc'),
+        _sortRadio('Low Calorie / More Protein', 'healthy'),
+        const SizedBox(height: 24),
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: ElevatedButton(
+            onPressed: _apply,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
+              elevation: 0,
+            ),
+            child: Text('Apply Filters',
+                style: GoogleFonts.plusJakartaSans(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white)),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _sectionTitle(String title) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Text(title,
+          style: GoogleFonts.plusJakartaSans(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary)),
+    );
+  }
+
+  Widget _foodChip(String label, String? type) {
+    final isActive = _foodType == type;
+    return GestureDetector(
+      onTap: () => setState(() => _foodType = type),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: isActive ? AppColors.primary : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+              color: isActive ? AppColors.primary : Colors.grey.shade300),
+          boxShadow: isActive
+              ? [
+                  BoxShadow(
+                      color: AppColors.primary.withValues(alpha: 0.2),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2))
+                ]
+              : null,
+        ),
+        child: Text(label,
+            style: GoogleFonts.manrope(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: isActive ? Colors.white : Colors.grey.shade700)),
+      ),
+    );
+  }
+
+  Widget _sortRadio(String label, String? value) {
+    final isSelected = _sortBy == value;
+    return GestureDetector(
+      onTap: () => setState(() => _sortBy = value),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(children: [
+          Container(
+            width: 22,
+            height: 22,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                  color: isSelected ? AppColors.primary : Colors.grey.shade400,
+                  width: 2),
+            ),
+            child: isSelected
+                ? Center(
+                    child: Container(
+                        width: 12,
+                        height: 12,
+                        decoration: const BoxDecoration(
+                            shape: BoxShape.circle, color: AppColors.primary)))
+                : null,
+          ),
+          const SizedBox(width: 12),
+          Text(label,
+              style: GoogleFonts.manrope(
+                  fontSize: 14,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected
+                      ? AppColors.textPrimary
+                      : Colors.grey.shade600)),
+        ]),
+      ),
+    );
+  }
 }
 
 // ── Sticky Category Tab Delegate ────────────────────────────────────

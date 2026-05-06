@@ -49,10 +49,9 @@ lib/
 # Install dependencies
 flutter pub get
 
-# Environment: the app loads bundled assets/app.env.example (empty placeholders in git).
-# Set Supabase + API URL via --dart-define (recommended for secrets) or edit app.env.example locally
-# without committing (not ideal for teams). Optional: copy to assets/app.env for your own notes —
-# that file is gitignored and is NOT loaded by the app unless you switch loader back to app.env.
+# Environment: the app loads bundled assets/app.env.example (tracked dev defaults).
+# Set Supabase + API URL via --dart-define (recommended for secrets). To change defaults for everyone,
+# edit assets/app.env.example in a PR (avoid putting real secrets in git).
 # Example run with defines:
 #   flutter run -d chrome --dart-define=SUPABASE_URL=https://xxx.supabase.co --dart-define=SUPABASE_ANON_KEY=eyJ...
 
@@ -66,7 +65,7 @@ flutter run -d chrome
 |--------|---------|
 | `assets/app.env.example` | Bundled template (tracked). Loaded at startup via `flutter_dotenv`. |
 | `--dart-define=...` | Overrides `API_BASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` (highest precedence; use for secrets). |
-| `assets/app.env` | **Gitignored** — optional local scratch file only; the app does not load it (prevents accidental pushes). |
+| `assets/app.env` | **Gitignored** — optional local file only; **not** listed in pubspec and **not** loaded (use dart-define or edit the example). |
 
 `AppConfig` (`lib/core/config/app_config.dart`) resolves values from **dart-define first**, then keys from `app.env.example`, then defaults (`http://localhost:3000` for API; empty Supabase until set). Menu OOS **Supabase Realtime** is enabled only when not in mock mode, Supabase URL and anon key are set, and `Supabase.initialize` has run.
 

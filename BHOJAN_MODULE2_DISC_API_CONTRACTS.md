@@ -21,8 +21,8 @@
 |---------|-----------|
 | [§1 Discovery – User/Guest](#1-discovery--userguest) | EP-50 → EP-57 |
 | [§2 Favourites – User/Guest](#2-favourites--userguest) | EP-58 → EP-60 |
-| [§3 Vendor Menu Management](#3-vendor-menu-management) | EP-61 → EP-67, EP-102 → EP-103 |
-| [§4 Ratings & Reviews](#4-ratings--reviews) | EP-68 → EP-71, EP-104 |
+| [§3 Vendor Menu Management](#3-vendor-menu-management) | EP-61 → EP-67, X-01 → X-02 |
+| [§4 Ratings & Reviews](#4-ratings--reviews) | EP-68 → EP-71, X-03 |
 | [§5 Admin – Tenant-Vendor Mapping](#5-admin--tenant-vendor-mapping) | EP-72 → EP-76 |
 | [§6 Admin – Tenant Discovery Config](#6-admin--tenant-discovery-config) | EP-77 → EP-78 |
 | [§7 Admin – Menu Curation](#7-admin--menu-curation) | EP-79 → EP-82 |
@@ -449,7 +449,7 @@ Soft-delete a menu item (`is_active = false`).
 
 ---
 
-### EP-102 `GET /vendor/hours`
+### X-01 `GET /vendor/hours`
 Read the authenticated vendor's weekly schedule.
 
 **Auth:** `Bearer` — `VENDOR`
@@ -469,7 +469,7 @@ Read the authenticated vendor's weekly schedule.
 
 ---
 
-### EP-103 `PUT /vendor/hours`
+### X-02 `PUT /vendor/hours`
 Upsert full weekly schedule for authenticated vendor.
 
 **Auth:** `Bearer` — `VENDOR`
@@ -564,7 +564,7 @@ Vendor's own rating summary.
 }
 ```
 
-### EP-104 `GET /vendor/discovery/ratings/reviews`
+### X-03 `GET /vendor/discovery/ratings/reviews`
 Paginated review feed for the authenticated vendor.
 
 **Auth:** `Bearer` — `VENDOR`
@@ -1280,3 +1280,4 @@ Admin soft-deletes a site (`is_active = false`). Existing vendor mappings are pr
 | 2026-05-01 | 1.5 | Implementation audit pass (cross-checked against running service + Playwright test suite — 54/54 passing): (1) EP-51 query param corrected `vendor_id` → `vendor_profile_id`; (2) EP-51 items response: removed `vendor_profile_id` (service never returns it — use query param); (3) EP-56 response corrected `200` → `201` (NestJS POST default); (4) Added `GET /discovery/default-tenant` as EP-95b (read companion to EP-95 PATCH — existed in controller, was undocumented); (5) EP-97 `subsidy_badge.label` corrected to `null` for GUEST (was incorrectly shown as `"₹0 subsidy"`); (6) EP-98 body field corrected `vendor_id` → `vendor_profile_id`; (7) Redis key corrected `discovery_promotions:{tenant_id}` → `discovery_promotions:{tenant_id}:{site_id\|'all'}`; (8) Code bug fixed: `discovery.service.ts` was returning `max_qty` instead of `max_qty_per_item` for menu item constraints (v1.4 had already renamed this in the contract). |
 | 2026-05-01 | 1.6 | **Employee tenant lock:** `PATCH /auth/profile/default-tenant` (EP-95) and `PATCH /auth/profile/default-location` (EP-98) return **403** with `EMPLOYEE_TENANT_LOCKED` when `is_employee = true` and the request `tenant_id` does not match the user’s bound roster `tenant_id`. Non-employees unchanged. |
 | 2026-05-02 | 1.7 | EP-51 / EP-66: Documented Supabase Realtime channel `menu:{vendor_profile_id}`, broadcast event `oos`, full payload (`vendor_id`, `item_id`, `is_available`). Added Flutter client env reference (bundled `assets/app.env.example`, `--dart-define` overrides; `assets/app.env` gitignored / not loaded). |
+| 2026-05-05 | 1.8 | Endpoint numbering overlap fix for Module 3 readiness: Module 2 extensions previously labeled EP-102/103/104 are now labeled `X-01` (`GET /vendor/hours`), `X-02` (`PUT /vendor/hours`), and `X-03` (`GET /vendor/discovery/ratings/reviews`). Path/auth/behavior unchanged. EP-102 onward is reserved for Module 3/5/6 contracts. |

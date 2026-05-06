@@ -45,12 +45,13 @@ export class AuthService {
 
   async register(dto: RegisterDto, ip?: string) {
     const phone = normalizeIndianPhone(dto.phone);
+    const normalizedEmail = dto.email?.trim().toLowerCase();
     this.logger.log(`[DBG-H1] register rawPhone=${dto.phone} normalizedPhone=${phone} userType=${dto.user_type}`);
     // #region agent log
     fetch('http://127.0.0.1:7572/ingest/0165e44f-c140-425a-bb49-5e5c88d4f3e3',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2e5b8f'},body:JSON.stringify({sessionId:'2e5b8f',runId:'run1',hypothesisId:'H1',location:'auth.service.ts:register',message:'register normalized phone',data:{rawPhoneLen:(dto.phone??'').length,normalizedPrefix:phone.slice(0,3),normalizedLen:phone.length,userType:dto.user_type},timestamp:Date.now()})}).catch(()=>{});
     // #endregion
     const existing = await this.prisma.user.findFirst({
-      where: { OR: [{ phone }, ...(dto.email ? [{ email: dto.email }] : [])] },
+      where: { OR: [{ phone }, ...(normalizedEmail ? [{ email: normalizedEmail }] : [])] },
     });
     if (existing) {
       throw new ConflictException({ code: 'USER_ALREADY_EXISTS', message: 'Phone or email already registered.' });
@@ -64,12 +65,18 @@ export class AuthService {
       if (!roster) {
         throw new ConflictException({ code: 'EMPLOYEE_ID_NOT_FOUND', message: 'Employee ID not found. Contact your HR admin.' });
       }
+      if (!normalizedEmail || normalizedEmail !== roster.email.toLowerCase()) {
+        throw new ConflictException({
+          code: 'EMPLOYEE_EMAIL_MISMATCH',
+          message: 'Employee ID and email do not match company records.',
+        });
+      }
       tenantId = roster.tenant_id;
     }
 
     const passwordHash = await hashPassword(dto.password);
     const pending = { full_name: dto.full_name, password_hash: passwordHash, user_type: dto.user_type,
-      ...(dto.email && { email: dto.email }), ...(dto.employee_id && { employee_id: dto.employee_id }),
+      ...(normalizedEmail && { email: normalizedEmail }), ...(dto.employee_id && { employee_id: dto.employee_id }),
       ...(tenantId && { tenant_id: tenantId }) };
 
     await this.redis.set(`reg_pending:${phone}`, JSON.stringify(pending), 600);
