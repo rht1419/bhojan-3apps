@@ -44,10 +44,7 @@ export class RatingsService {
         // Upsert: create or update rating for this user + order combo
         const rating = await this.prisma.vendorRating.upsert({
             where: {
-                user_id_order_id: {
-                    user_id: userId,
-                    order_id: orderId,
-                },
+                order_id: orderId,
             },
             create: {
                 user_id: userId,
@@ -74,10 +71,7 @@ export class RatingsService {
         const incomingVendorId = dto.vendor_profile_id;
         const existing = await this.prisma.vendorRating.findUnique({
             where: {
-                user_id_order_id: {
-                    user_id: userId,
-                    order_id: orderId,
-                },
+                order_id: orderId,
             },
         });
         if (!existing) {

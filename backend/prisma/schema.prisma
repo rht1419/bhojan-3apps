@@ -33,6 +33,13 @@ model Tenant {
   menu_constraints       MenuConstraint[]
   sso_config             TenantSsoConfig?
   sso_deactivation_events SsoDeactivationEvent[]
+  // Module 3/5/6
+  cart_sessions            CartSession[]
+  orders                   Order[]
+  recurring_orders         RecurringOrder[]
+  tax_rules                TaxRule[]
+  user_wallets             UserWallet[]
+  notification_broadcasts  NotificationBroadcast[]
 
   @@map("tenants")
 }
@@ -148,6 +155,30 @@ model User {
   ratings_moderated       VendorRating[]          @relation("RatingModeratedBy")
   promotion_events        PromotionEvent[]
   sso_deactivation_events SsoDeactivationEvent[]
+  // Module 3/5/6
+  wallet                      UserWallet?
+  cart_sessions               CartSession[]
+  cart_items                  CartItem[]
+  abandonment_job             CartAbandonmentJob?
+  orders                      Order[]                   @relation("OrdersByUser")
+  orders_cancelled            Order[]                   @relation("OrderCancelledBy")
+  orders_admin_modified       Order[]                   @relation("OrderAdminModified")
+  recurring_orders            RecurringOrder[]
+  tax_rules_created           TaxRule[]                 @relation("TaxRuleCreatedBy")
+  order_status_changes        OrderStatusHistory[]
+  order_edits                 OrderEditHistory[]
+  refunds_requested           Refund[]                  @relation("RefundRequestedBy")
+  refunds_processed           Refund[]                  @relation("RefundProcessedBy")
+  priority_requests           OrderPriorityLog[]        @relation("PriorityRequestedBy")
+  priority_approvals          OrderPriorityLog[]        @relation("PriorityApprovedBy")
+  batch_logs                  BatchLog[]
+  admin_audit_logs            AdminAuditLog[]           @relation("AdminAuditActor")
+  device_tokens               DeviceToken[]
+  notification_logs           NotificationLog[]
+  notification_delivery_logs  NotificationDeliveryLog[]
+  broadcasts_sent             NotificationBroadcast[]   @relation("BroadcastSentBy")
+  notification_pref           UserNotificationPref?
+  communication_logs          CommunicationLog[]
 
   @@index([phone, is_active, is_deleted])
   @@index([tenant_id, role])
@@ -215,6 +246,15 @@ model VendorProfile {
   favourited_by    UserFavourite[]
   menu_constraints MenuConstraint[]
   default_for_users User[]               @relation("DefaultVendor")
+  // Module 3/5/6
+  settings                 VendorSettings?
+  holidays                 VendorHoliday[]
+  cart_sessions            CartSession[]
+  cart_items               CartItem[]             @relation("CartItemsByVendor")
+  orders                   Order[]                @relation("OrdersForVendor")
+  recurring_orders         RecurringOrder[]
+  vendor_notification_pref VendorNotificationPref?
+  batch_logs               BatchLog[]
 
   // INDEX: user_id is the primary lookup key from JWT (sub = user_id)
   // Always use findUnique({ where: { user_id: userId } }) in backend — never findUnique({ where: { id: userId } })
@@ -612,6 +652,8 @@ model TenantSite {
   default_site_users User[]                @relation("DefaultSite")
   // FIX: added missing inverse relation for Promotion.site_id
   promotions         Promotion[]
+  // Module 3/5/6
+  orders             Order[]
 
   @@unique([tenant_id, name])
   @@index([tenant_id, is_active])
@@ -676,6 +718,9 @@ model VendorScheduleSlot {
 
   vendor_profile   VendorProfile                @relation(fields: [vendor_id], references: [id], onDelete: Cascade)
   slot_categories  VendorScheduleSlotCategory[]
+  // Module 3/5/6
+  orders           Order[]
+  recurring_orders RecurringOrder[]
 
   @@index([vendor_id])
   @@map("vendor_schedule_slots")
@@ -736,6 +781,10 @@ model MenuItem {
   addons         ItemAddon[]
   constraints    MenuConstraint[]
   ratings        VendorRating[]
+  // Module 3/5/6
+  cart_items     CartItem[]
+  order_items    OrderItem[]
+  batch_logs     BatchLog[]
 
   @@index([vendor_id, is_active])
   @@index([vendor_id, category_id])
@@ -751,7 +800,10 @@ model ItemVariant {
   price_delta Decimal  @default(0) @db.Decimal(10, 2)
   is_active   Boolean  @default(true)
   created_at  DateTime @default(now())
-  item        MenuItem @relation(fields: [item_id], references: [id], onDelete: Cascade)
+  item        MenuItem     @relation(fields: [item_id], references: [id], onDelete: Cascade)
+  // Module 3/5/6
+  cart_items  CartItem[]
+  order_items OrderItem[]
 
   @@index([item_id])
   @@map("item_variants")
@@ -801,7 +853,7 @@ model VendorRating {
   vendor_id     String        // FIX: now references VendorProfile.id (not User.id)
   user_id       String
   item_id       String?       // optional: item-level rating
-  order_id      String?       // order that triggered rating
+  order_id      String?       @unique // one rating per order (FK wired once Order model exists)
   rating        Int           // 1–5
   review        String?       @db.Text
   is_hidden     Boolean       @default(false)
@@ -816,8 +868,8 @@ model VendorRating {
   item          MenuItem?     @relation(fields: [item_id], references: [id])
   moderated_by  User?         @relation("RatingModeratedBy", fields: [hidden_by], references: [id])
   flags         RatingFlag[]
+  // FK to Order deferred — will be added in a follow-up migration once orders table has data
 
-  @@unique([user_id, order_id])    // one rating per order
   @@index([vendor_id, is_hidden])
   @@index([vendor_id, rating])
   @@map("vendor_ratings")
@@ -874,6 +926,9 @@ model Promotion {
   site          TenantSite?         @relation(fields: [site_id], references: [id])
   creator       User?               @relation(fields: [created_by], references: [id])
   events        PromotionEvent[]
+  // Module 3/5/6
+  cart_sessions CartSession[]
+  orders        Order[]
 
   @@index([tenant_id, is_active])
   @@index([start_at, end_at])
@@ -920,4 +975,685 @@ enum PromotionTargetType {
 enum PromotionEventType {
   IMPRESSION
   CLICK
+}
+// ─────────────────────────────────────────────────────────────
+// MODULE 3/5/6 – New Enums
+// ─────────────────────────────────────────────────────────────
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+  REJECTED
+}
+
+enum OrderType {
+  INSTANT
+  PRE_ORDER
+  BULK
+  RECURRING
+  ADMIN_PLACED
+}
+
+enum CartStatus {
+  ACTIVE
+  CHECKED_OUT
+  ABANDONED
+  EXPIRED
+}
+
+enum RecurringFrequency {
+  DAILY
+  WEEKDAYS
+  WEEKLY
+}
+
+enum DeliveryType {
+  DINE_IN
+  TAKEAWAY
+  DESK_DELIVERY
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum PaymentMethod {
+  WALLET
+  UPI
+  CASH
+  POSTPAID
+  SPLIT
+}
+
+enum RefundStatus {
+  PENDING
+  APPROVED
+  PROCESSED
+  FAILED
+}
+
+enum PriorityStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum WalletTransactionType {
+  CREDIT
+  DEBIT
+  REFUND
+  TOPUP
+  ADJUSTMENT
+}
+
+enum NotifPlatform {
+  IOS
+  ANDROID
+  WEB
+}
+
+enum AppType {
+  USER
+  VENDOR
+  ADMIN
+}
+
+enum CommunicationChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum CommunicationStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+}
+
+enum BroadcastSegmentType {
+  ALL
+  ALL_VENDORS
+  SPECIFIC_TENANT
+  SPECIFIC_VENDOR
+}
+
+// ─────────────────────────────────────────────────────────────
+// MODULE 3/5/6 – Vendor Settings
+// ─────────────────────────────────────────────────────────────
+
+model VendorSettings {
+  id                    String        @id @default(uuid())
+  vendor_id             String        @unique
+  order_limits          Json?
+  accepts_bulk          Boolean       @default(false)
+  max_bulk_qty_per_item Int           @default(20)
+  batch_mode_enabled    Boolean       @default(false)
+  accepts_pre_orders    Boolean       @default(false)
+  display_mode_token    String?
+  created_at            DateTime      @default(now())
+  updated_at            DateTime      @updatedAt
+  vendor                VendorProfile @relation(fields: [vendor_id], references: [id], onDelete: Cascade)
+
+  @@map("vendor_settings")
+}
+
+// ─────────────────────────────────────────────────────────────
+// MODULE 3/5/6 – Vendor Holidays
+// ─────────────────────────────────────────────────────────────
+
+model VendorHoliday {
+  id         String        @id @default(uuid())
+  vendor_id  String
+  date       DateTime      @db.Date
+  reason     String?
+  created_at DateTime      @default(now())
+  vendor     VendorProfile @relation(fields: [vendor_id], references: [id], onDelete: Cascade)
+
+  @@unique([vendor_id, date])
+  @@index([vendor_id])
+  @@map("vendor_holidays")
+}
+
+// ─────────────────────────────────────────────────────────────
+// MODULE 3/5/6 – Wallet
+// ─────────────────────────────────────────────────────────────
+
+model UserWallet {
+  id           String                @id @default(uuid())
+  user_id      String                @unique
+  tenant_id    String
+  balance      Decimal               @default(0) @db.Decimal(10, 2)
+  updated_at   DateTime              @updatedAt
+  user         User                  @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  tenant       Tenant                @relation(fields: [tenant_id], references: [id])
+  transactions WalletTransaction[]
+
+  @@index([tenant_id])
+  @@map("user_wallets")
+}
+
+// Positive amount = credit, negative = debit
+model WalletTransaction {
+  id         String                @id @default(uuid())
+  wallet_id  String
+  order_id   String?
+  amount     Decimal               @db.Decimal(10, 2)
+  type       WalletTransactionType
+  note       String?
+  created_at DateTime              @default(now())
+  wallet     UserWallet            @relation(fields: [wallet_id], references: [id], onDelete: Cascade)
+  order      Order?                @relation(fields: [order_id], references: [id])
+
+  @@index([wallet_id, created_at(sort: Desc)])
+  @@index([order_id])
+  @@map("wallet_transactions")
+}
+
+// ─────────────────────────────────────────────────────────────
+// MODULE 3/5/6 – Cart
+// ─────────────────────────────────────────────────────────────
+
+model CartSession {
+  id              String          @id @default(uuid())
+  user_id         String
+  tenant_id       String
+  vendor_id       String
+  status          CartStatus      @default(ACTIVE)
+  promo_id        String?
+  notes           String?         @db.Text
+  expires_at      DateTime?
+  created_at      DateTime        @default(now())
+  updated_at      DateTime        @updatedAt
+  user            User            @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  tenant          Tenant          @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  vendor          VendorProfile   @relation(fields: [vendor_id], references: [id], onDelete: Cascade)
+  promo           Promotion?      @relation(fields: [promo_id], references: [id])
+  items           CartItem[]
+  order           Order?
+  abandonment_job CartAbandonmentJob?
+
+  @@index([user_id, status])
+  @@index([user_id, vendor_id, status])
+  @@index([tenant_id])
+  @@index([vendor_id])
+  @@index([expires_at])
+  @@map("cart_sessions")
+}
+
+model CartItem {
+  id          String       @id @default(uuid())
+  cart_id     String
+  user_id     String
+  vendor_id   String
+  tenant_id   String
+  item_id     String
+  variant_id  String?
+  quantity    Int          @default(1)
+  unit_price  Decimal      @db.Decimal(10, 2)
+  subtotal    Decimal      @db.Decimal(10, 2)
+  addons      Json?
+  added_at    DateTime     @default(now())
+  updated_at  DateTime     @updatedAt
+  cart        CartSession   @relation(fields: [cart_id], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  vendor      VendorProfile @relation("CartItemsByVendor", fields: [vendor_id], references: [id], onDelete: Cascade)
+  item        MenuItem      @relation(fields: [item_id], references: [id])
+  variant     ItemVariant?  @relation(fields: [variant_id], references: [id])
+
+  @@index([cart_id])
+  @@index([user_id])
+  @@index([vendor_id])
+  @@map("cart_items")
+}
+
+model CartAbandonmentJob {
+  id           String      @id @default(uuid())
+  user_id      String      @unique
+  cart_id      String      @unique
+  bull_job_id  String
+  scheduled_at DateTime
+  processed_at DateTime?
+  created_at   DateTime    @default(now())
+  user         User        @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  cart         CartSession @relation(fields: [cart_id], references: [id], onDelete: Cascade)
+
+  @@index([scheduled_at])
+  @@map("cart_abandonment_jobs")
+}
+
+// ─────────────────────────────────────────────────────────────
+// MODULE 3/5/6 – Tax
+// ─────────────────────────────────────────────────────────────
+
+model TaxRule {
+  id         String   @id @default(uuid())
+  tenant_id  String
+  category   String
+  label      String
+  rate       Decimal  @db.Decimal(5, 4)
+  is_active  Boolean  @default(true)
+  created_by String?
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  tenant     Tenant   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  creator    User?    @relation("TaxRuleCreatedBy", fields: [created_by], references: [id])
+  orders     Order[]
+
+  @@index([tenant_id, is_active])
+  @@map("tax_rules")
+}
+
+// ─────────────────────────────────────────────────────────────
+// MODULE 3/5/6 – Orders
+// ─────────────────────────────────────────────────────────────
+
+model Order {
+  id                   String              @id @default(uuid())
+  order_number         String              @unique
+  user_id              String
+  vendor_id            String
+  tenant_id            String
+  site_id              String?
+  slot_id              String?
+  cart_id              String?             @unique
+  recurring_order_id   String?
+  type                 OrderType           @default(INSTANT)
+  status               OrderStatus         @default(PLACED)
+  delivery_type        DeliveryType        @default(DINE_IN)
+  delivery_address     String?
+  subtotal             Decimal             @db.Decimal(10, 2)
+  tax_amount           Decimal             @default(0) @db.Decimal(10, 2)
+  tax_rule_id          String?
+  discount_amount      Decimal             @default(0) @db.Decimal(10, 2)
+  subsidy_amount       Decimal             @default(0) @db.Decimal(10, 2)
+  total_amount         Decimal             @db.Decimal(10, 2)
+  promo_id             String?
+  payment_status       PaymentStatus       @default(PENDING)
+  payment_method       PaymentMethod?
+  wallet_amount_used   Decimal             @default(0) @db.Decimal(10, 2)
+  payment_ref          String?
+  paid_at              DateTime?
+  notes                Json?
+  is_priority          Boolean             @default(false)
+  priority_reason      String?
+  eta_minutes          Int?
+  scheduled_for        DateTime?
+  estimated_ready_at   DateTime?
+  placed_at            DateTime            @default(now())
+  accepted_at          DateTime?
+  ready_at             DateTime?
+  completed_at         DateTime?
+  reject_reason        String?
+  cancelled_at         DateTime?
+  cancel_reason        String?             @db.Text
+  cancelled_by         String?
+  cancelled_by_role    String?
+  admin_note           String?             @db.Text
+  last_modified_by_admin String?
+  created_at           DateTime            @default(now())
+  updated_at           DateTime            @updatedAt
+
+  user                 User                @relation("OrdersByUser", fields: [user_id], references: [id])
+  vendor               VendorProfile       @relation("OrdersForVendor", fields: [vendor_id], references: [id])
+  tenant               Tenant              @relation(fields: [tenant_id], references: [id])
+  site                 TenantSite?         @relation(fields: [site_id], references: [id])
+  slot                 VendorScheduleSlot? @relation(fields: [slot_id], references: [id])
+  cart                 CartSession?        @relation(fields: [cart_id], references: [id])
+  recurring_order      RecurringOrder?     @relation("GeneratedOrders", fields: [recurring_order_id], references: [id])
+  tax_rule             TaxRule?            @relation(fields: [tax_rule_id], references: [id])
+  promo                Promotion?          @relation(fields: [promo_id], references: [id])
+  canceller            User?               @relation("OrderCancelledBy", fields: [cancelled_by], references: [id])
+  admin_modifier       User?               @relation("OrderAdminModified", fields: [last_modified_by_admin], references: [id])
+  items                OrderItem[]
+  status_history       OrderStatusHistory[]
+  edit_history         OrderEditHistory[]
+  refunds              Refund[]
+  priority_logs        OrderPriorityLog[]
+  wallet_transactions  WalletTransaction[]
+  notification_logs    NotificationLog[]
+  admin_audit_logs     AdminAuditLog[]
+
+  @@index([user_id, status])
+  @@index([vendor_id, status])
+  @@index([tenant_id, placed_at(sort: Desc)])
+  @@index([vendor_id, placed_at(sort: Desc)])
+  @@index([user_id, placed_at(sort: Desc)])
+  @@index([status, payment_status])
+  @@index([type, scheduled_for])
+  @@index([recurring_order_id])
+  @@map("orders")
+}
+
+model OrderItem {
+  id          String       @id @default(uuid())
+  order_id    String
+  item_id     String
+  variant_id  String?
+  name        String
+  unit_price  Decimal      @db.Decimal(10, 2)
+  quantity    Int          @default(1)
+  subtotal    Decimal      @db.Decimal(10, 2)
+  addons      Json?
+  order       Order        @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  item        MenuItem     @relation(fields: [item_id], references: [id])
+  variant     ItemVariant? @relation(fields: [variant_id], references: [id])
+
+  @@index([order_id])
+  @@index([item_id])
+  @@index([variant_id])
+  @@map("order_items")
+}
+
+model OrderStatusHistory {
+  id              String       @id @default(uuid())
+  order_id        String
+  from_status     OrderStatus?
+  to_status       OrderStatus
+  changed_by      String?
+  changed_by_role String?
+  metadata        Json?
+  changed_at      DateTime     @default(now())
+  order           Order        @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  actor           User?        @relation(fields: [changed_by], references: [id])
+
+  @@index([order_id, changed_at(sort: Desc)])
+  @@map("order_status_history")
+}
+
+model OrderEditHistory {
+  id             String   @id @default(uuid())
+  order_id       String
+  old_items      Json
+  new_items      Json
+  edited_by      String
+  edited_by_role String
+  reason         String?
+  edited_at      DateTime @default(now())
+  order          Order    @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  editor         User     @relation(fields: [edited_by], references: [id])
+
+  @@index([order_id])
+  @@map("order_edit_history")
+}
+
+// ─────────────────────────────────────────────────────────────
+// MODULE 3/5/6 – Recurring Orders
+// ─────────────────────────────────────────────────────────────
+
+model RecurringOrder {
+  id               String              @id @default(uuid())
+  user_id          String
+  vendor_id        String
+  tenant_id        String
+  slot_id          String?
+  frequency        RecurringFrequency
+  days             Int[]
+  cart_snapshot    Json
+  delivery_type    DeliveryType        @default(DINE_IN)
+  delivery_address String?
+  start_date       DateTime            @db.Date
+  end_date         DateTime?           @db.Date
+  is_active        Boolean             @default(true)
+  next_order_at    DateTime?
+  created_at       DateTime            @default(now())
+  updated_at       DateTime            @updatedAt
+  user             User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  vendor           VendorProfile       @relation(fields: [vendor_id], references: [id], onDelete: Cascade)
+  tenant           Tenant              @relation(fields: [tenant_id], references: [id])
+  slot             VendorScheduleSlot? @relation(fields: [slot_id], references: [id])
+  pauses           SubscriptionPause[]
+  generated_orders Order[]             @relation("GeneratedOrders")
+
+  @@index([user_id, is_active])
+  @@index([vendor_id, is_active])
+  @@index([tenant_id])
+  @@index([is_active, next_order_at])
+  @@index([next_order_at])
+  @@map("recurring_orders")
+}
+
+model SubscriptionPause {
+  id              String         @id @default(uuid())
+  subscription_id String
+  paused_by_role  String
+  reason          String?
+  paused_at       DateTime       @default(now())
+  resumed_at      DateTime?
+  subscription    RecurringOrder @relation(fields: [subscription_id], references: [id], onDelete: Cascade)
+
+  @@index([subscription_id])
+  @@map("subscription_pauses")
+}
+
+// ─────────────────────────────────────────────────────────────
+// MODULE 3/5/6 – Admin Audit Logs (orders-specific)
+// ─────────────────────────────────────────────────────────────
+
+model AdminAuditLog {
+  id         String   @id @default(uuid())
+  order_id   String?
+  admin_id   String
+  action     String
+  reason     String?
+  metadata   Json?
+  created_at DateTime @default(now())
+  order      Order?   @relation(fields: [order_id], references: [id])
+  admin      User     @relation("AdminAuditActor", fields: [admin_id], references: [id])
+
+  @@index([order_id])
+  @@index([admin_id])
+  @@index([created_at(sort: Desc)])
+  @@map("admin_audit_logs")
+}
+
+// ─────────────────────────────────────────────────────────────
+// MODULE 3/5/6 – Notifications
+// ─────────────────────────────────────────────────────────────
+
+model DeviceToken {
+  id         String        @id @default(uuid())
+  user_id    String
+  fcm_token  String        @unique
+  platform   NotifPlatform
+  app_type   AppType
+  created_at DateTime      @default(now())
+  updated_at DateTime      @updatedAt
+  user       User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@map("device_tokens")
+}
+
+model NotificationLog {
+  id       String    @id @default(uuid())
+  user_id  String
+  order_id String?
+  title    String
+  body     String    @db.Text
+  data     Json?
+  type     String?
+  is_read  Boolean   @default(false)
+  sent_at  DateTime  @default(now())
+  read_at  DateTime?
+  user     User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  order    Order?    @relation(fields: [order_id], references: [id])
+
+  @@index([user_id, is_read])
+  @@index([user_id, sent_at(sort: Desc)])
+  @@map("notification_logs")
+}
+
+model NotificationBroadcast {
+  id            String               @id @default(uuid())
+  tenant_id     String?
+  title         String
+  body          String               @db.Text
+  data          Json?
+  segment_type  BroadcastSegmentType
+  segment_id    String?
+  deep_link     String?
+  scheduled_at  DateTime?
+  sent_at       DateTime?
+  total_sent    Int                  @default(0)
+  sent_by       String
+  created_at    DateTime             @default(now())
+  tenant        Tenant?              @relation(fields: [tenant_id], references: [id])
+  sender        User                 @relation("BroadcastSentBy", fields: [sent_by], references: [id])
+  delivery_logs NotificationDeliveryLog[]
+
+  @@index([tenant_id])
+  @@index([sent_at])
+  @@map("notification_broadcasts")
+}
+
+model NotificationDeliveryLog {
+  id           String                @id @default(uuid())
+  broadcast_id String
+  user_id      String
+  fcm_token    String
+  delivered    Boolean               @default(false)
+  opened       Boolean               @default(false)
+  opened_at    DateTime?
+  error        String?
+  sent_at      DateTime              @default(now())
+  broadcast    NotificationBroadcast @relation(fields: [broadcast_id], references: [id], onDelete: Cascade)
+  user         User                  @relation(fields: [user_id], references: [id])
+
+  @@index([broadcast_id])
+  @@index([user_id])
+  @@map("notification_delivery_logs")
+}
+
+model UserNotificationPref {
+  id                   String   @id @default(uuid())
+  user_id              String   @unique
+  push_order_updates   Boolean  @default(true)
+  email_order_updates  Boolean  @default(true)
+  sms_order_updates    Boolean  @default(false)
+  push_promotions      Boolean  @default(true)
+  push_broadcasts      Boolean  @default(true)
+  email_digest         Boolean  @default(false)
+  updated_at           DateTime @updatedAt
+  user                 User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@map("user_notification_prefs")
+}
+
+model VendorNotificationPref {
+  id                      String        @id @default(uuid())
+  vendor_id               String        @unique
+  sound_enabled           Boolean       @default(true)
+  volume_level            Int           @default(80)
+  repeat_interval_seconds Int           @default(30)
+  new_order               Boolean       @default(true)
+  order_cancelled         Boolean       @default(true)
+  order_ready             Boolean       @default(true)
+  low_stock               Boolean       @default(false)
+  daily_summary           Boolean       @default(false)
+  updated_at              DateTime      @updatedAt
+  vendor                  VendorProfile @relation(fields: [vendor_id], references: [id], onDelete: Cascade)
+
+  @@map("vendor_notification_prefs")
+}
+
+// ─────────────────────────────────────────────────────────────
+// MODULE 3/5/6 – Operational Support
+// ─────────────────────────────────────────────────────────────
+
+model Refund {
+  id           String       @id @default(uuid())
+  order_id     String
+  amount       Decimal      @db.Decimal(10, 2)
+  reason       String       @db.Text
+  status       RefundStatus @default(PENDING)
+  initiated_by String
+  requested_by String
+  processed_by String?
+  processed_at DateTime?
+  payment_ref  String?
+  created_at   DateTime     @default(now())
+  updated_at   DateTime     @updatedAt
+  order        Order        @relation(fields: [order_id], references: [id])
+  requester    User         @relation("RefundRequestedBy", fields: [requested_by], references: [id])
+  processor    User?        @relation("RefundProcessedBy", fields: [processed_by], references: [id])
+
+  @@index([order_id])
+  @@index([status])
+  @@map("refunds")
+}
+
+model OrderPriorityLog {
+  id           String         @id @default(uuid())
+  order_id     String
+  requested_by String
+  reason       String
+  status       PriorityStatus @default(PENDING)
+  approved_by  String?
+  created_at   DateTime       @default(now())
+  order        Order          @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  requester    User           @relation("PriorityRequestedBy", fields: [requested_by], references: [id])
+  approver     User?          @relation("PriorityApprovedBy", fields: [approved_by], references: [id])
+
+  @@index([order_id])
+  @@map("order_priority_log")
+}
+
+model BatchLog {
+  id            String        @id @default(uuid())
+  vendor_id     String
+  item_id       String
+  count_updated Int
+  from_status   OrderStatus
+  to_status     OrderStatus
+  updated_by    String
+  created_at    DateTime      @default(now())
+  vendor        VendorProfile @relation(fields: [vendor_id], references: [id])
+  item          MenuItem      @relation(fields: [item_id], references: [id])
+  actor         User          @relation(fields: [updated_by], references: [id])
+
+  @@index([vendor_id, created_at(sort: Desc)])
+  @@map("batch_logs")
+}
+
+model BatchRunLog {
+  id         String   @id @default(uuid())
+  run_date   DateTime @db.Date
+  type       String
+  total      Int      @default(0)
+  success    Int      @default(0)
+  failed     Int      @default(0)
+  error      String?  @db.Text
+  created_at DateTime @default(now())
+
+  @@index([run_date, type])
+  @@map("batch_run_logs")
+}
+
+model CommunicationLog {
+  id          String               @id @default(uuid())
+  user_id     String?
+  channel     CommunicationChannel
+  recipient   String
+  subject     String?
+  message     String               @db.Text
+  type        String?
+  status      CommunicationStatus  @default(QUEUED)
+  provider_id String?
+  sent_at     DateTime?
+  error       String?
+  created_at  DateTime             @default(now())
+  user        User?                @relation(fields: [user_id], references: [id])
+
+  @@index([user_id])
+  @@index([channel, status])
+  @@map("communication_logs")
 }
