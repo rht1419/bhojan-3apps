@@ -18,6 +18,14 @@ import { Role } from '@prisma/client';
 // EP-131 PUT   /vendor/orders/batch-status
 // EP-132 GET   /vendor/orders/stats
 // EP-137 GET   /vendor/orders/capacity-check
+import { ListVendorOrdersDto } from './dto/list-vendor-orders.dto.js';
+import { VendorOrdersStatsDto } from './dto/vendor-orders-stats.dto.js';
+import { UpdateOrderStatusDto } from './dto/update-order-status.dto.js';
+import { EditVendorOrderDto } from './dto/edit-vendor-order.dto.js';
+import { UpdateEtaDto } from './dto/update-eta.dto.js';
+import { PriorityRespondDto } from './dto/priority-respond.dto.js';
+import { BulkAcceptDto } from './dto/bulk-accept.dto.js';
+import { BatchStatusDto } from './dto/batch-status.dto.js';
 
 @Controller('vendor/orders')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -26,57 +34,57 @@ export class VendorOrdersController {
   constructor(private readonly vendorOrdersService: VendorOrdersService) {}
 
   @Get('stats')
-  getStats(@Query('date') date?: string) {
-    return this.vendorOrdersService.getStats(date);
+  getStats(@CurrentUser() user: JwtPayload, @Query() query: VendorOrdersStatsDto) {
+    return this.vendorOrdersService.getStats(user, query.date);
   }
 
   @Get('batch-summary')
-  getBatchSummary() {
-    return this.vendorOrdersService.getBatchSummary();
+  getBatchSummary(@CurrentUser() user: JwtPayload) {
+    return this.vendorOrdersService.getBatchSummary(user);
   }
 
   @Get('capacity-check')
   getCapacityCheck(@CurrentUser() user: JwtPayload) {
-    return this.vendorOrdersService.getCapacityCheck(user.sub);
+    return this.vendorOrdersService.getCapacityCheck(user);
   }
 
   @Get()
-  listOrders(@Query() query: any) {
-    return this.vendorOrdersService.listOrders(query);
+  listOrders(@CurrentUser() user: JwtPayload, @Query() query: ListVendorOrdersDto) {
+    return this.vendorOrdersService.listOrders(user, query);
   }
 
   @Get(':id')
-  getOrder(@Param('id') id: string) {
-    return this.vendorOrdersService.getOrder(id);
+  getOrder(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.vendorOrdersService.getOrder(user, id);
   }
 
   @Patch(':id/status')
-  updateStatus(@Param('id') id: string, @Body() dto: any) {
-    return this.vendorOrdersService.updateStatus(id, dto);
+  updateStatus(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() dto: UpdateOrderStatusDto) {
+    return this.vendorOrdersService.updateStatus(user, id, dto);
   }
 
   @Patch(':id/edit')
-  editOrder(@Param('id') id: string, @Body() dto: any) {
-    return this.vendorOrdersService.editOrder(id, dto);
+  editOrder(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() dto: EditVendorOrderDto) {
+    return this.vendorOrdersService.editOrder(user, id, dto);
   }
 
   @Patch(':id/eta')
-  updateEta(@Param('id') id: string, @Body() dto: any) {
-    return this.vendorOrdersService.updateEta(id, dto);
+  updateEta(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() dto: UpdateEtaDto) {
+    return this.vendorOrdersService.updateEta(user, id, dto);
   }
 
   @Post(':id/priority')
-  respondPriority(@Param('id') id: string, @Body() dto: any) {
-    return this.vendorOrdersService.respondPriority(id, dto);
+  respondPriority(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() dto: PriorityRespondDto) {
+    return this.vendorOrdersService.respondPriority(user, id, dto);
   }
 
   @Put('bulk-accept')
-  bulkAccept(@Body() dto: any) {
-    return this.vendorOrdersService.bulkAccept(dto);
+  bulkAccept(@CurrentUser() user: JwtPayload, @Body() dto: BulkAcceptDto) {
+    return this.vendorOrdersService.bulkAccept(user, dto);
   }
 
   @Put('batch-status')
-  batchStatus(@Body() dto: any) {
-    return this.vendorOrdersService.batchStatus(dto);
+  batchStatus(@CurrentUser() user: JwtPayload, @Body() dto: BatchStatusDto) {
+    return this.vendorOrdersService.batchStatus(user, dto);
   }
 }

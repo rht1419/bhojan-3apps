@@ -10,6 +10,7 @@ import { VendorOrdersModule } from './vendor-orders/vendor-orders.module.js';
 import { VendorSettingsModule } from './vendor-settings/vendor-settings.module.js';
 import { VendorHolidaysModule } from './vendor-holidays/vendor-holidays.module.js';
 import { VendorSubscriptionsModule } from './vendor-subscriptions/vendor-subscriptions.module.js';
+import { VendorKitchenModule } from './vendor-kitchen/vendor-kitchen.module.js';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { VendorSubscriptionsModule } from './vendor-subscriptions/vendor-subscri
     VendorSettingsModule,
     VendorHolidaysModule,
     VendorSubscriptionsModule,
+    VendorKitchenModule,
   ],
   controllers: [VendorController],
   providers: [VendorService],

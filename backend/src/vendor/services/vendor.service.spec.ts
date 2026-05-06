@@ -12,9 +12,10 @@ describe('VendorService (EP-19)', () => {
     const redis = { get: jest.fn(), incr: jest.fn(), expire: jest.fn(), del: jest.fn() };
     const tokens = { issueAccessToken: jest.fn(), issueRefreshToken: jest.fn() };
     const audit = { log: jest.fn() };
-
     const otp = { sendOtp: jest.fn(), verifyOtp: jest.fn() };
-    const service = new VendorService(prisma as never, redis as never, tokens as never, otp as never, audit as never);
+    const config = { get: jest.fn() };
+
+    const service = new VendorService(prisma as never, redis as never, tokens as never, otp as never, audit as never, config as never);
     return { service, prisma, audit };
   };
 
@@ -34,18 +35,16 @@ describe('VendorService (EP-19)', () => {
     prisma.vendorProfile.update.mockResolvedValue({
       user_id: 'vendor-1',
       business_name: 'New Outlet Name',
-      business_address: 'Address',
-      city: 'Bengaluru',
+      description: 'Great food',
+      cuisine: 'Indian',
       logo_url: 'https://logo.test/img.png',
-      fssai_number: '123456',
     });
 
     const result = await service.updateProfile('vendor-1', {
       business_name: 'New Outlet Name',
-      business_address: 'Address',
-      city: 'Bengaluru',
+      description: 'Great food',
+      cuisine: 'Indian',
       logo_url: 'https://logo.test/img.png',
-      fssai_number: '123456',
     });
 
     expect(prisma.vendorProfile.update).toHaveBeenCalled();
@@ -71,7 +70,6 @@ describe('VendorService (EP-19)', () => {
     });
     prisma.vendorProfile.findUnique.mockResolvedValue(null);
 
-    await expect(service.updateProfile('vendor-1', { city: 'Bengaluru' })).rejects.toThrow(NotFoundException);
+    await expect(service.updateProfile('vendor-1', { cuisine: 'Indian' })).rejects.toThrow(NotFoundException);
   });
 });
-
