@@ -1,8 +1,14 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards } from '@nestjs/common';
+import { Role } from '@prisma/client';
 import { RecurringOrdersService } from './recurring-orders.service.js';
 import { CreateRecurringOrderDto } from './dto/create-recurring-order.dto.js';
 import { UpdateRecurringOrderDto } from './dto/update-recurring-order.dto.js';
 import { PauseRecurringOrderDto } from './dto/pause-recurring-order.dto.js';
+import { JwtAuthGuard } from '../auth/guards/jwt.guard.js';
+import { RolesGuard } from '../auth/guards/roles.guard.js';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import { Roles } from '../auth/decorators/roles.decorator.js';
+import type { JwtPayload } from '../auth/services/jwt.service.js';
 
 // EP-116 POST   /recurring-orders
 // EP-117 GET    /recurring-orders
@@ -13,41 +19,43 @@ import { PauseRecurringOrderDto } from './dto/pause-recurring-order.dto.js';
 // EP-122 PATCH  /recurring-orders/:id/resume
 
 @Controller('recurring-orders')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.USER)
 export class RecurringOrdersController {
   constructor(private readonly recurringOrdersService: RecurringOrdersService) {}
 
   @Post()
-  create(@Body() dto: CreateRecurringOrderDto) {
-    return this.recurringOrdersService.create(dto);
+  create(@CurrentUser() user: JwtPayload, @Body() dto: CreateRecurringOrderDto) {
+    return this.recurringOrdersService.create(user.sub, dto);
   }
 
   @Get()
-  list() {
-    return this.recurringOrdersService.list();
+  list(@CurrentUser() user: JwtPayload) {
+    return this.recurringOrdersService.list(user.sub);
   }
 
   @Get(':id')
-  get(@Param('id') id: string) {
-    return this.recurringOrdersService.get(id);
+  get(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.recurringOrdersService.get(user.sub, id);
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() dto: UpdateRecurringOrderDto) {
-    return this.recurringOrdersService.update(id, dto);
+  update(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() dto: UpdateRecurringOrderDto) {
+    return this.recurringOrdersService.update(user.sub, id, dto);
   }
 
   @Delete(':id')
-  cancel(@Param('id') id: string) {
-    return this.recurringOrdersService.cancel(id);
+  cancel(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.recurringOrdersService.cancel(user.sub, id);
   }
 
   @Patch(':id/pause')
-  pause(@Param('id') id: string, @Body() dto: PauseRecurringOrderDto) {
-    return this.recurringOrdersService.pause(id, dto);
+  pause(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() dto: PauseRecurringOrderDto) {
+    return this.recurringOrdersService.pause(user.sub, id, dto);
   }
 
   @Patch(':id/resume')
-  resume(@Param('id') id: string) {
-    return this.recurringOrdersService.resume(id);
+  resume(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.recurringOrdersService.resume(user.sub, id);
   }
 }

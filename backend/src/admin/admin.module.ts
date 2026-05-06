@@ -19,13 +19,20 @@ import { AuditExportProcessor } from './processors/audit-export.processor.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { AuditModule } from '../audit/audit.module.js';
 import { OtpModule } from '../otp/otp.module.js';
+import { AdminOrdersController } from './admin-orders/admin-orders.controller.js';
+import { AdminOrdersService } from './admin-orders/admin-orders.service.js';
+import { AdminBroadcastController } from './admin-broadcast/admin-broadcast.controller.js';
+import { AdminBroadcastService } from './admin-broadcast/admin-broadcast.service.js';
+import { AdminAnalyticsController } from './admin-analytics/admin-analytics.controller.js';
+import { AdminAnalyticsService } from './admin-analytics/admin-analytics.service.js';
+import { PrismaModule } from '../prisma/prisma.module.js';
 
 @Module({
   imports: [
     AuthModule,
     AuditModule,
     OtpModule,
-    // Register Bull queues used by AdminEmployeeService
+    PrismaModule,
     BullModule.registerQueue(
       { name: 'employee-bulk-upload' },
       { name: 'audit-export' },
@@ -39,6 +46,9 @@ import { OtpModule } from '../otp/otp.module.js';
     AdminDiscoveryController,
     AdminDiscoveryAnalyticsController,
     AdminDiscoveryRatingsController,
+    AdminOrdersController,
+    AdminBroadcastController,
+    AdminAnalyticsController,
   ],
   providers: [
     AdminAuthService,
@@ -50,6 +60,9 @@ import { OtpModule } from '../otp/otp.module.js';
     AdminDiscoveryRatingsService,
     EmployeeBulkUploadProcessor,
     AuditExportProcessor,
+    AdminOrdersService,
+    AdminBroadcastService,
+    AdminAnalyticsService,
   ],
 })
 export class AdminModule { }

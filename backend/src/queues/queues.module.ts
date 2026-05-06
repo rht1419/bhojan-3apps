@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bull';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
+import { OrdersModule } from '../orders/orders.module.js';
 
 import { OrderDispatchProcessor } from './order-dispatch.processor.js';
 import { OrderStatusChangeProcessor } from './order-status-change.processor.js';
@@ -29,6 +30,7 @@ const QUEUES = [
   imports: [
     PrismaModule,
     NotificationsModule,
+    OrdersModule,
     ...QUEUES.map((name) => BullModule.registerQueue({ name })),
   ],
   providers: [

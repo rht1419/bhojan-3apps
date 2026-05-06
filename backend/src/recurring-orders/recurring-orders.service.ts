@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import type { Queue } from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -34,44 +34,239 @@ export class RecurringOrdersService {
     @InjectQueue('recurring-orders') private readonly recurringQueue: Queue,
   ) {}
 
-  async create(dto: CreateRecurringOrderDto) {
-    // TODO: EP-116 (Nandan)
-    // 1. Validate vendor_profile_id + tenant_id + menu_item_ids exist
-    // 2. Create RecurringOrder with status = ACTIVE
-    // 3. Set next_order_at = computeNextOrderAt(frequency, start_date)
-    // 4. Enqueue recurring-orders job delayed until next_order_at
+  async create(userId: string, dto: CreateRecurringOrderDto) {
+    const vendor = await this.prisma.vendorProfile.findUnique({
+      where: { id: dto.vendor_profile_id },
+      select: { id: true, tenant_mappings: { select: { tenant_id: true }, take: 1 } },
+    });
+    if (!vendor) {
+      throw new NotFoundException({
+        code: 'VENDOR_NOT_FOUND',
+        message: 'Vendor not found.',
+      });
+    }
+
+    const tenantId = vendor.tenant_mappings[0]?.tenant_id ?? dto.tenant_id;
+    const nextOrderAt = computeNextOrderAt(dto.frequency, new Date(dto.start_date));
+
+    const deliveryAddress = dto.delivery_address
+      ? JSON.stringify(dto.delivery_address)
+      : undefined;
+
+    const record = await this.prisma.recurringOrder.create({
+      data: {
+        user_id: userId,
+        vendor_id: vendor.id,
+        tenant_id: tenantId,
+        slot_id: dto.delivery_time_slot,
+        frequency: dto.frequency,
+        days: dto.days,
+        cart_snapshot: { items: dto.items, notes: dto.notes },
+        delivery_type: dto.delivery_type,
+        delivery_address: deliveryAddress,
+        start_date: new Date(dto.start_date),
+        is_active: true,
+        next_order_at: nextOrderAt,
+      },
+    });
+
+    await this.recurringQueue.add(
+      { recurring_order_id: record.id },
+      { delay: Math.max(0, nextOrderAt.getTime() - Date.now()), jobId: `recurring:${record.id}` },
+    );
+    return record;
   }
 
-  async list() {
-    // TODO: EP-117 (Nandan) — list RecurringOrders for authenticated user
+  async list(userId: string) {
+    return this.prisma.recurringOrder.findMany({
+      where: { user_id: userId },
+      include: { pauses: { where: { resumed_at: null } } },
+      orderBy: { created_at: 'desc' },
+    });
   }
 
-  async get(id: string) {
-    // TODO: EP-118 (Nandan) — get single RecurringOrder, verify belongs to user
+  async get(userId: string, id: string) {
+    const record = await this.prisma.recurringOrder.findUnique({
+      where: { id },
+      include: { pauses: true },
+    });
+    if (!record) {
+      throw new NotFoundException({
+        code: 'RECURRING_ORDER_NOT_FOUND',
+        message: 'Recurring order not found.',
+      });
+    }
+    if (record.user_id !== userId) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'You are not allowed to access this recurring order.',
+      });
+    }
+    return record;
   }
 
-  async update(id: string, dto: UpdateRecurringOrderDto) {
-    // TODO: EP-119 (Nandan)
-    // Allow updating: delivery_time_slot, items, notes
-    // Recompute next_order_at if frequency changed, re-enqueue job
+  async update(userId: string, id: string, dto: UpdateRecurringOrderDto) {
+    const existing = await this.prisma.recurringOrder.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'RECURRING_ORDER_NOT_FOUND',
+        message: 'Recurring order not found.',
+      });
+    }
+    if (existing.user_id !== userId) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'You are not allowed to update this recurring order.',
+      });
+    }
+
+    const nextOrderAt =
+      dto.frequency && dto.frequency !== existing.frequency
+        ? computeNextOrderAt(dto.frequency, new Date())
+        : existing.next_order_at;
+
+    const existingSnapshot = existing.cart_snapshot as { items?: unknown; notes?: unknown } | null;
+    const updated = await this.prisma.recurringOrder.update({
+      where: { id },
+      data: {
+        ...(dto.frequency !== undefined && { frequency: dto.frequency }),
+        ...(dto.days !== undefined && { days: dto.days }),
+        ...(dto.delivery_time_slot !== undefined && { slot_id: dto.delivery_time_slot }),
+        ...(dto.start_date !== undefined && { start_date: new Date(dto.start_date) }),
+        ...(dto.delivery_address !== undefined && {
+          delivery_address: dto.delivery_address ? JSON.stringify(dto.delivery_address) : null,
+        }),
+        ...(dto.items !== undefined || dto.notes !== undefined
+          ? {
+              cart_snapshot: {
+                items: dto.items ?? existingSnapshot?.items ?? [],
+                notes: dto.notes ?? existingSnapshot?.notes ?? null,
+              },
+            }
+          : {}),
+        ...(nextOrderAt !== undefined && { next_order_at: nextOrderAt }),
+      },
+    });
+
+    if (dto.frequency && dto.frequency !== existing.frequency && nextOrderAt) {
+      await this.recurringQueue.removeJobs(`recurring:${id}`);
+      await this.recurringQueue.add(
+        { recurring_order_id: id },
+        { delay: Math.max(0, nextOrderAt.getTime() - Date.now()), jobId: `recurring:${id}` },
+      );
+    }
+    return updated;
   }
 
-  async cancel(id: string) {
-    // TODO: EP-120 (Nandan)
-    // Set status = CANCELLED, remove pending Bull job
+  async cancel(userId: string, id: string) {
+    const record = await this.prisma.recurringOrder.findUnique({ where: { id } });
+    if (!record) {
+      throw new NotFoundException({
+        code: 'RECURRING_ORDER_NOT_FOUND',
+        message: 'Recurring order not found.',
+      });
+    }
+    if (record.user_id !== userId) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'You are not allowed to cancel this recurring order.',
+      });
+    }
+    await this.prisma.recurringOrder.update({ where: { id }, data: { is_active: false } });
+    await this.recurringQueue.removeJobs(`recurring:${id}`);
+    return { success: true };
   }
 
-  async pause(id: string, dto: PauseRecurringOrderDto) {
-    // TODO: EP-121 (Nandan)
-    // Create SubscriptionPause record
-    // Delay/remove Bull job until resume_at
-    // Set RecurringOrder.paused_until
+  async pause(userId: string, id: string, dto: PauseRecurringOrderDto) {
+    const record = await this.prisma.recurringOrder.findUnique({ where: { id } });
+    if (!record) {
+      throw new NotFoundException({
+        code: 'RECURRING_ORDER_NOT_FOUND',
+        message: 'Recurring order not found.',
+      });
+    }
+    if (record.user_id !== userId) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'You are not allowed to pause this recurring order.',
+      });
+    }
+    if (!record.is_active) {
+      throw new BadRequestException({
+        code: 'RECURRING_ORDER_INACTIVE',
+        message: 'Cannot pause an inactive recurring order.',
+      });
+    }
+
+    const openPause = await this.prisma.subscriptionPause.findFirst({
+      where: { subscription_id: id, resumed_at: null },
+      select: { id: true },
+    });
+    if (openPause) {
+      throw new BadRequestException({
+        code: 'RECURRING_ORDER_ALREADY_PAUSED',
+        message: 'Recurring order is already paused.',
+      });
+    }
+
+    await this.prisma.subscriptionPause.create({
+      data: {
+        subscription_id: id,
+        paused_by_role: 'USER',
+        reason: dto.reason,
+      },
+    });
+
+    await this.recurringQueue.removeJobs(`recurring:${id}`);
+    if (dto.resume_at) {
+      await this.prisma.recurringOrder.update({
+        where: { id },
+        data: { next_order_at: new Date(dto.resume_at) },
+      });
+    }
+    return { success: true };
   }
 
-  async resume(id: string) {
-    // TODO: EP-122 (Nandan)
-    // Close open SubscriptionPause (set actual_resume_at = now())
-    // Recompute next_order_at = computeNextOrderAt(frequency, now)
-    // Re-enqueue Bull job
+  async resume(userId: string, id: string) {
+    const record = await this.prisma.recurringOrder.findUnique({ where: { id } });
+    if (!record) {
+      throw new NotFoundException({
+        code: 'RECURRING_ORDER_NOT_FOUND',
+        message: 'Recurring order not found.',
+      });
+    }
+    if (record.user_id !== userId) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'You are not allowed to resume this recurring order.',
+      });
+    }
+
+    const openPause = await this.prisma.subscriptionPause.findFirst({
+      where: { subscription_id: id, resumed_at: null },
+      select: { id: true },
+    });
+    if (!openPause) {
+      throw new BadRequestException({
+        code: 'NO_OPEN_PAUSE',
+        message: 'No active pause found for this recurring order.',
+      });
+    }
+
+    await this.prisma.subscriptionPause.update({
+      where: { id: openPause.id },
+      data: { resumed_at: new Date() },
+    });
+
+    const nextOrderAt = computeNextOrderAt(record.frequency, new Date());
+    await this.prisma.recurringOrder.update({
+      where: { id },
+      data: { next_order_at: nextOrderAt },
+    });
+    await this.recurringQueue.add(
+      { recurring_order_id: id },
+      { delay: Math.max(0, nextOrderAt.getTime() - Date.now()), jobId: `recurring:${id}` },
+    );
+    return { success: true };
   }
 }

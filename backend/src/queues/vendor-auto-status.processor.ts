@@ -1,6 +1,8 @@
 import { Processor, Process } from '@nestjs/bull';
+import { InjectQueue } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import type { Job } from 'bull';
+import type { Queue } from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export interface VendorAutoStatusJob {
@@ -13,19 +15,64 @@ export interface VendorAutoStatusJob {
 export class VendorAutoStatusProcessor {
   private readonly logger = new Logger(VendorAutoStatusProcessor.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @InjectQueue('refund-processing') private readonly refundQueue: Queue,
+  ) {}
 
   @Process()
   async handle(job: Job<VendorAutoStatusJob>): Promise<void> {
     if (job.data.type === 'AUTO_REJECT') {
-      // TODO: Nandan — EP-136 cron side
-      // If order still PENDING after vendor timeout window:
-      // auto-reject, enqueue refund-processing, notify user
-      this.logger.log(`Auto-rejecting order ${job.data.order_id} (vendor timeout)`);
+      const orderId = job.data.order_id;
+      if (!orderId) return;
+      const order = await this.prisma.order.findUnique({ where: { id: orderId } });
+      if (!order || order.status !== 'PLACED') return;
+
+      await this.prisma.order.update({
+        where: { id: orderId },
+        data: {
+          status: 'REJECTED',
+          reject_reason: 'Auto-rejected: vendor did not respond in time',
+        },
+      });
+      await this.prisma.orderStatusHistory.create({
+        data: {
+          order_id: orderId,
+          from_status: 'PLACED',
+          to_status: 'REJECTED',
+          changed_by_role: 'SYSTEM',
+        },
+      });
+      await this.prisma.notificationLog.create({
+        data: {
+          user_id: order.user_id,
+          order_id: orderId,
+          title: 'Order Not Accepted',
+          body: 'Your order could not be accepted by the vendor. A refund will be processed shortly.',
+          type: 'ORDER_AUTO_REJECTED',
+        },
+      });
+      await this.refundQueue.add({
+        order_id: orderId,
+        user_id: order.user_id,
+        amount: Number(order.total_amount),
+        reason: 'Auto-rejected by system',
+        initiated_by: 'ADMIN',
+      });
+      this.logger.log(`Auto-rejected order ${orderId} (vendor timeout)`);
     } else if (job.data.type === 'PAUSE_RESUME') {
-      // TODO: Nandan — scheduled resume after pause_until expires
-      // Set VendorSettings.is_accepting_orders = true, clear pause_until
-      this.logger.log(`Auto-resuming vendor ${job.data.vendor_profile_id} after pause`);
+      const vendorProfileId = job.data.vendor_profile_id;
+      if (!vendorProfileId) return;
+      const settings = await this.prisma.vendorSettings.findUnique({
+        where: { vendor_id: vendorProfileId },
+      });
+      if (!settings) return;
+
+      await this.prisma.vendorProfile.update({
+        where: { id: vendorProfileId },
+        data: { accepts_orders: true },
+      });
+      this.logger.log(`Auto-resumed vendor ${vendorProfileId}`);
     }
   }
 }
