@@ -17,6 +17,11 @@ import { JwtModule } from '@nestjs/jwt';
 import { FavouritesModule } from './favourites/favourites.module.js';
 import { RatingsModule } from './ratings/ratings.module.js';
 import { SsoModule } from './sso/sso.module.js';
+import { CartModule } from './cart/cart.module.js';
+import { OrdersModule } from './orders/orders.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
+import { RecurringOrdersModule } from './recurring-orders/recurring-orders.module.js';
+import { QueuesModule } from './queues/queues.module.js';
 
 const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
 const parsedRedisUrl = new URL(redisUrl);
@@ -51,6 +56,11 @@ const redisPassword = parsedRedisUrl.password || undefined;
     FavouritesModule,
     RatingsModule,
     SsoModule,
+    CartModule,
+    OrdersModule,
+    NotificationsModule,
+    RecurringOrdersModule,
+    QueuesModule,
   ],
 })
 export class AppModule {
