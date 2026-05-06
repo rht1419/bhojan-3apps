@@ -1,38 +1,58 @@
-import { Controller, Get, Post, Patch, Body, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { NotificationsService } from './notifications.service.js';
-
-// EP-143 POST  /notifications/register-device
-// EP-144 GET   /notifications
-// EP-145 PATCH /notifications/:id/read
-// EP-146 PATCH /notifications/read-all
-// EP-147 GET   /notifications/unread-count
+import { RegisterDeviceDto } from './dto/register-device.dto.js';
+import { UpdateNotificationPrefDto } from './dto/update-notification-pref.dto.js';
+import { JwtAuthGuard } from '../auth/guards/jwt.guard.js';
+import { RolesGuard } from '../auth/guards/roles.guard.js';
+import { Roles } from '../auth/decorators/roles.decorator.js';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import type { JwtPayload } from '../auth/services/jwt.service.js';
+import { Role } from '@prisma/client';
 
 @Controller('notifications')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.USER)
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 
+  // EP-143
   @Post('register-device')
-  registerDevice(@Body() dto: any) {
-    return this.notificationsService.registerDevice(dto);
+  registerDevice(@CurrentUser() user: JwtPayload, @Body() dto: RegisterDeviceDto) {
+    return this.notificationsService.registerDevice(user.sub, dto);
   }
 
+  // EP-144
   @Get()
-  listNotifications(@Query('cursor') cursor?: string, @Query('limit') limit?: string) {
-    return this.notificationsService.listNotifications(cursor, limit ? parseInt(limit) : undefined);
+  listNotifications(@CurrentUser() user: JwtPayload, @Query('cursor') cursor?: string, @Query('limit') limit?: string) {
+    return this.notificationsService.listNotifications(user.sub, cursor, limit ? parseInt(limit) : undefined);
   }
 
+  // EP-146 — must be before /:id routes
   @Patch('read-all')
-  markAllRead() {
-    return this.notificationsService.markAllRead();
+  markAllRead(@CurrentUser() user: JwtPayload) {
+    return this.notificationsService.markAllRead(user.sub);
   }
 
-  @Patch(':id/read')
-  markRead(@Param('id') id: string) {
-    return this.notificationsService.markRead(id);
-  }
-
+  // unread count
   @Get('unread-count')
-  unreadCount() {
-    return this.notificationsService.unreadCount();
+  unreadCount(@CurrentUser() user: JwtPayload) {
+    return this.notificationsService.unreadCount(user.sub);
+  }
+
+  // preferences
+  @Get('preferences')
+  getPreferences(@CurrentUser() user: JwtPayload) {
+    return this.notificationsService.getPreferences(user.sub);
+  }
+
+  @Patch('preferences')
+  updatePreferences(@CurrentUser() user: JwtPayload, @Body() dto: UpdateNotificationPrefDto) {
+    return this.notificationsService.updatePreferences(user.sub, dto);
+  }
+
+  // EP-145
+  @Patch(':id/read')
+  markRead(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.notificationsService.markRead(user.sub, id);
   }
 }

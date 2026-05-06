@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { FcmService } from '../fcm.service.js';
+import { RegisterDeviceDto } from '../dto/register-device.dto.js';
 
 @Injectable()
 export class VendorNotificationsService {
@@ -9,15 +10,44 @@ export class VendorNotificationsService {
     private readonly fcm: FcmService,
   ) {}
 
-  async registerDevice(dto: any) {
-    // TODO: EP-148 — upsert DeviceToken for vendor user (role = VENDOR)
+  async registerDevice(userId: string, dto: RegisterDeviceDto) {
+    await this.prisma.deviceToken.upsert({
+      where: { fcm_token: dto.fcm_token },
+      create: { user_id: userId, fcm_token: dto.fcm_token, platform: dto.platform, app_type: dto.app_type },
+      update: { user_id: userId, platform: dto.platform, app_type: dto.app_type },
+    });
+    return { success: true };
   }
 
-  async listNotifications() {
-    // TODO: EP-149 — paginate NotificationLog for authenticated vendor user
+  async listNotifications(userId: string) {
+    const notifications = await this.prisma.notificationLog.findMany({
+      where: { user_id: userId },
+      orderBy: { sent_at: 'desc' },
+      take: 50,
+    });
+    return { data: notifications, total: notifications.length };
   }
 
-  async markRead(id: string) {
-    // TODO: EP-150 — set read_at = now() on NotificationLog row belonging to vendor
+  async markRead(userId: string, id: string) {
+    const log = await this.prisma.notificationLog.findUnique({ where: { id } });
+    if (!log || log.user_id !== userId) throw new NotFoundException({ code: 'NOTIFICATION_NOT_FOUND', message: 'Notification not found.' });
+
+    await this.prisma.notificationLog.update({ where: { id }, data: { is_read: true, read_at: new Date() } });
+    return { success: true };
+  }
+
+  async testPush(userId: string) {
+    const tokens = await this.prisma.deviceToken.findMany({
+      where: { user_id: userId, app_type: 'VENDOR' },
+      select: { fcm_token: true },
+    });
+    if (!tokens.length) return { sent: false, reason: 'No registered device tokens.' };
+
+    await this.fcm.sendToTokens(tokens.map(t => t.fcm_token), {
+      title: 'Test Notification',
+      body: 'Your Bhojan vendor app notifications are working correctly.',
+      data: { type: 'TEST' },
+    });
+    return { sent: true, tokens_count: tokens.length };
   }
 }

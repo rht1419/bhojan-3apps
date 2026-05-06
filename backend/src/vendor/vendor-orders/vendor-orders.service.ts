@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
 @Injectable()
@@ -48,7 +48,25 @@ export class VendorOrdersService {
     // TODO: EP-132 — Redis: vendor_stats:{vendor_id}:{date} TTL 60s
   }
 
-  async getCapacityCheck() {
-    // TODO: EP-137
+  async getCapacityCheck(userId: string) {
+    const vendor = await this.prisma.vendorProfile.findUnique({
+      where: { user_id: userId },
+      include: { settings: true },
+    });
+    if (!vendor) throw new NotFoundException({ code: 'VENDOR_NOT_FOUND', message: 'Vendor profile not found.' });
+
+    const activeOrders = await this.prisma.order.count({
+      where: { vendor_id: vendor.id, status: { in: ['ACCEPTED', 'PREPARING'] } },
+    });
+
+    const orderLimits = vendor.settings?.order_limits as { daily_max?: number; concurrent_max?: number } | null;
+    const concurrentMax = orderLimits?.concurrent_max ?? 20;
+
+    return {
+      current_active_orders: activeOrders,
+      concurrent_max: concurrentMax,
+      utilization_pct: Math.round((activeOrders / concurrentMax) * 100),
+      accepts_orders: vendor.accepts_orders,
+    };
   }
 }

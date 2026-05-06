@@ -1,26 +1,37 @@
-import { Controller, Get, Post, Patch, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Param, UseGuards } from '@nestjs/common';
 import { VendorNotificationsService } from './vendor-notifications.service.js';
-
-// EP-148 POST  /vendor/notifications/register-device
-// EP-149 GET   /vendor/notifications
-// EP-150 PATCH /vendor/notifications/:id/read
+import { RegisterDeviceDto } from '../dto/register-device.dto.js';
+import { JwtAuthGuard } from '../../auth/guards/jwt.guard.js';
+import { RolesGuard } from '../../auth/guards/roles.guard.js';
+import { Roles } from '../../auth/decorators/roles.decorator.js';
+import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
+import type { JwtPayload } from '../../auth/services/jwt.service.js';
+import { Role } from '@prisma/client';
 
 @Controller('vendor/notifications')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.VENDOR)
 export class VendorNotificationsController {
   constructor(private readonly vendorNotificationsService: VendorNotificationsService) {}
 
+  // EP-148
   @Post('register-device')
-  registerDevice(@Body() dto: any) {
-    return this.vendorNotificationsService.registerDevice(dto);
+  registerDevice(@CurrentUser() user: JwtPayload, @Body() dto: RegisterDeviceDto) {
+    return this.vendorNotificationsService.registerDevice(user.sub, dto);
   }
 
   @Get()
-  listNotifications() {
-    return this.vendorNotificationsService.listNotifications();
+  listNotifications(@CurrentUser() user: JwtPayload) {
+    return this.vendorNotificationsService.listNotifications(user.sub);
   }
 
   @Patch(':id/read')
-  markRead(@Param('id') id: string) {
-    return this.vendorNotificationsService.markRead(id);
+  markRead(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.vendorNotificationsService.markRead(user.sub, id);
+  }
+
+  @Post('test')
+  testPush(@CurrentUser() user: JwtPayload) {
+    return this.vendorNotificationsService.testPush(user.sub);
   }
 }

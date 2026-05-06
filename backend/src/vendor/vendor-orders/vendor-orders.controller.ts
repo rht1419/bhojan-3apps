@@ -1,5 +1,11 @@
-import { Controller, Get, Post, Put, Patch, Body, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { VendorOrdersService } from './vendor-orders.service.js';
+import { JwtAuthGuard } from '../../auth/guards/jwt.guard.js';
+import { RolesGuard } from '../../auth/guards/roles.guard.js';
+import { Roles } from '../../auth/decorators/roles.decorator.js';
+import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
+import type { JwtPayload } from '../../auth/services/jwt.service.js';
+import { Role } from '@prisma/client';
 
 // EP-123 GET  /vendor/orders
 // EP-124 GET  /vendor/orders/:id
@@ -14,6 +20,8 @@ import { VendorOrdersService } from './vendor-orders.service.js';
 // EP-137 GET   /vendor/orders/capacity-check
 
 @Controller('vendor/orders')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.VENDOR)
 export class VendorOrdersController {
   constructor(private readonly vendorOrdersService: VendorOrdersService) {}
 
@@ -28,8 +36,8 @@ export class VendorOrdersController {
   }
 
   @Get('capacity-check')
-  getCapacityCheck() {
-    return this.vendorOrdersService.getCapacityCheck();
+  getCapacityCheck(@CurrentUser() user: JwtPayload) {
+    return this.vendorOrdersService.getCapacityCheck(user.sub);
   }
 
   @Get()
