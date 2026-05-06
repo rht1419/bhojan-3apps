@@ -1,0 +1,171 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import 'package:bhojan_frontend/vendor_app/core/widgets/ops_app_bar.dart';
+import 'package:bhojan_frontend/vendor_app/core/widgets/realtime_connection_banner.dart';
+import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
+import 'package:bhojan_frontend/vendor_app/features/orders/models/vendor_order_model.dart';
+import 'package:bhojan_frontend/vendor_app/features/orders/providers/vendor_orders_provider.dart';
+import 'package:bhojan_frontend/vendor_app/features/kitchen/widgets/kitchen_ticket_card.dart';
+
+class VendorKitchenScreen extends ConsumerStatefulWidget {
+  final String? filterItem;
+  const VendorKitchenScreen({super.key, this.filterItem});
+
+  @override
+  ConsumerState<VendorKitchenScreen> createState() => _VendorKitchenScreenState();
+}
+
+class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
+  final PageController _pageController = PageController(viewportFraction: 0.9);
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  void _advanceWithUndo(BuildContext context, String orderId) {
+    final notifier = ref.read(vendorOrdersProvider.notifier);
+    final error = notifier.advanceOrder(orderId);
+    
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error),
+          backgroundColor: Colors.red.shade600,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Order #$orderId advanced'),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 5),
+        action: SnackBarAction(
+          label: 'UNDO',
+          textColor: Colors.yellow,
+          onPressed: () {
+            notifier.undoLastAction();
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stateAsync = ref.watch(vendorOrdersProvider);
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF9FAFB),
+      appBar: OpsAppBar(
+        title: widget.filterItem != null ? 'Kitchen: ${widget.filterItem}' : 'Kitchen Board',
+        actions: [
+          if (widget.filterItem != null)
+            TextButton(
+              onPressed: () => context.go('/vendor/kitchen'),
+              child: const Text('Clear', style: TextStyle(color: Colors.white)),
+            ),
+        ],
+      ),
+      body: stateAsync.when(
+        data: (state) {
+          var filteredOrders = state.orders;
+          if (widget.filterItem != null) {
+            filteredOrders = state.orders.where((o) => 
+              o.items.any((item) => item.name == widget.filterItem)
+            ).toList();
+          }
+
+          final accepted = filteredOrders.where((o) => o.status == OpsOrderStatus.accepted).toList();
+          final preparing = filteredOrders.where((o) => o.status == OpsOrderStatus.preparing).toList();
+          final ready = filteredOrders.where((o) => o.status == OpsOrderStatus.ready).toList();
+
+          return Column(
+            children: [
+              RealtimeConnectionBanner(status: state.connectionStatus),
+              Expanded(
+                child: PageView(
+                  controller: _pageController,
+                  padEnds: false,
+                  children: [
+                    _buildColumn('Accepted', accepted, Colors.indigo.shade100, (id) => _advanceWithUndo(context, id), 'Start Preparing', Colors.indigo),
+                    _buildColumn('Preparing', preparing, Colors.orange.shade100, (id) => _advanceWithUndo(context, id), 'Mark Ready', Colors.orange.shade700),
+                    _buildColumn('Ready', ready, Colors.green.shade100, (id) => _advanceWithUndo(context, id), 'Complete', Colors.green.shade700),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (err, _) => Center(child: Text('Error: $err')),
+      ),
+    );
+  }
+
+  Widget _buildColumn(String title, List<VendorOrderModel> orders, Color headerColor, Function(String) onAction, String actionLabel, Color actionColor) {
+    return Container(
+      margin: const EdgeInsets.only(top: 16, bottom: 16, left: 16, right: 8),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade100,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Column(
+        children: [
+          // Column Header
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+            decoration: BoxDecoration(
+              color: headerColor,
+              borderRadius: const BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(title, style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800)),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                  child: Text(orders.length.toString(), style: GoogleFonts.manrope(fontWeight: FontWeight.w800)),
+                )
+              ],
+            ),
+          ),
+          // Column Content
+          Expanded(
+            child: orders.isEmpty
+                ? Center(
+                    child: Text('No orders', style: GoogleFonts.manrope(color: Colors.grey.shade500)),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.all(12),
+                    itemCount: orders.length,
+                    itemBuilder: (context, index) {
+                      final order = orders[index];
+                      // Use ImplicitlyAnimatedList logic manually by keying if we wanted pure animation,
+                      // but standard ListView.builder rebuilds properly when items change.
+                      return KitchenTicketCard(
+                        key: ValueKey(order.id),
+                        order: order,
+                        primaryActionLabel: actionLabel,
+                        primaryActionColor: actionColor,
+                        onPrimaryAction: () => onAction(order.id),
+                        onTap: () => context.push('/vendor/orders/${order.id}'),
+                      );
+                    },
+                  ),
+          )
+        ],
+      ),
+    );
+  }
+}

@@ -12,6 +12,7 @@ import '../providers/location_provider.dart';
 import '../utils/discovery_context.dart';
 import '../providers/vendor_list_provider.dart';
 import '../services/discovery_service.dart';
+import '../../cart/providers/cart_provider.dart';
 import '../widgets/vendor_card.dart';
 import '../widgets/promotion_carousel.dart';
 import '../widgets/filter_chip_row.dart';
@@ -260,24 +261,81 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
     return Scaffold(
       backgroundColor: AppColors.neutral,
       body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: _onRefresh,
-          color: AppColors.primary,
-          child: CustomScrollView(
-            slivers: [
-              // ── App Bar ──────────────────────────────
-              _buildSliverAppBar(),
-              // ── Body Content ─────────────────────────
-              SliverToBoxAdapter(
-                child: _isLoading && !_isRefreshing
-                    ? _buildLoadingSkeleton()
-                    : _buildContent(),
+        child: Stack(
+          children: [
+            RefreshIndicator(
+              onRefresh: _onRefresh,
+              color: AppColors.primary,
+              child: CustomScrollView(
+                slivers: [
+                  // ── App Bar ──────────────────────────────
+                  _buildSliverAppBar(),
+                  // ── Body Content ─────────────────────────
+                  SliverToBoxAdapter(
+                    child: _isLoading && !_isRefreshing
+                        ? _buildLoadingSkeleton()
+                        : _buildContent(),
+                  ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 80)),
+                ],
               ),
-            ],
-          ),
+            ),
+            _buildCartStickyBar(),
+          ],
         ),
       ),
       bottomNavigationBar: _buildBottomNav(),
+    );
+  }
+
+  Widget _buildCartStickyBar() {
+    final cartState = ref.watch(cartProvider);
+    return cartState.when(
+      data: (cart) {
+        if (cart == null || cart.items.isEmpty) return const SizedBox.shrink();
+        return Positioned(
+          bottom: 0,
+          left: 0,
+          right: 0,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              boxShadow: [
+                BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 10, offset: const Offset(0, -4)),
+              ],
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('${cart.items.length} ITEM${cart.items.length > 1 ? 'S' : ''}', 
+                         style: AppTextStyles.labelMedium.copyWith(color: Colors.white70)),
+                    Text('₹${cart.subtotal.toStringAsFixed(2)}', 
+                         style: AppTextStyles.labelLarge.copyWith(color: Colors.white, fontSize: 16)),
+                  ],
+                ),
+                TextButton(
+                  onPressed: () => context.push('/cart'),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('View Cart', style: AppTextStyles.labelLarge.copyWith(color: Colors.white)),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.shopping_bag_outlined, color: Colors.white, size: 18),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+      loading: () => const SizedBox.shrink(),
+      error: (_, __) => const SizedBox.shrink(),
     );
   }
 
@@ -342,6 +400,10 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
         ),
       ),
       actions: [
+        IconButton(
+          icon: const Icon(Icons.notifications_outlined, color: AppColors.textPrimary),
+          onPressed: () => context.push('/notifications'),
+        ),
         IconButton(
           icon: const Icon(Icons.search_rounded, color: AppColors.textPrimary),
           onPressed: () => context.push('/search'),
@@ -671,13 +733,7 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
         currentIndex: 0,
         onTap: (index) {
           if (index == 1) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                  content: Text('Order History coming soon!',
-                      style: GoogleFonts.manrope()),
-                  backgroundColor: AppColors.primary,
-                  duration: const Duration(seconds: 2)),
-            );
+            context.push('/orders');
           }
           if (index == 2) _openFavouritesAndRefresh();
           if (index == 3) context.push('/profile');

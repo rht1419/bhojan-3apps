@@ -12,7 +12,9 @@ import '../models/vendor_menu_model.dart';
 import '../providers/location_provider.dart';
 import '../utils/discovery_context.dart';
 import '../services/discovery_service.dart';
-import '../widgets/item_detail_sheet.dart';
+import '../../cart/providers/cart_provider.dart';
+import '../../cart/widgets/item_detail_sheet.dart' as new_sheet;
+import '../../cart/models/cart_model.dart' as cart_models;
 import '../widgets/discovery_remote_image.dart';
 
 class VendorMenuScreen extends ConsumerStatefulWidget {
@@ -260,7 +262,63 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.neutral,
-      body: _isLoading ? _buildSkeleton() : _buildContent(),
+      body: Stack(
+        children: [
+          _isLoading ? _buildSkeleton() : _buildContent(),
+          _buildCartStickyBar(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCartStickyBar() {
+    final cartState = ref.watch(cartProvider);
+    return cartState.when(
+      data: (cart) {
+        if (cart == null || cart.items.isEmpty) return const SizedBox.shrink();
+        return Positioned(
+          bottom: 0,
+          left: 0,
+          right: 0,
+          child: Container(
+            padding: EdgeInsets.fromLTRB(16, 12, 16, MediaQuery.of(context).padding.bottom + 12),
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              boxShadow: [
+                BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 10, offset: const Offset(0, -4)),
+              ],
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('${cart.items.length} ITEM${cart.items.length > 1 ? 'S' : ''}', 
+                         style: AppTextStyles.labelMedium.copyWith(color: Colors.white70)),
+                    Text('₹${cart.subtotal.toStringAsFixed(2)}', 
+                         style: AppTextStyles.labelLarge.copyWith(color: Colors.white, fontSize: 16)),
+                  ],
+                ),
+                TextButton(
+                  onPressed: () => context.push('/cart'),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('View Cart', style: AppTextStyles.labelLarge.copyWith(color: Colors.white)),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.shopping_bag_outlined, color: Colors.white, size: 18),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+      loading: () => const SizedBox.shrink(),
+      error: (_, __) => const SizedBox.shrink(),
     );
   }
 
@@ -342,6 +400,25 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
             ),
           ),
           actions: [
+            IconButton(
+              onPressed: () => context.push('/cart'),
+              icon: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.9),
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.1),
+                          blurRadius: 8)
+                    ]),
+                child: const Icon(
+                  Icons.shopping_cart_outlined,
+                  size: 20,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
             IconButton(
               onPressed: _toggleMenuFavourite,
               icon: Container(
@@ -658,8 +735,22 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
   Widget _buildMenuItem(MenuItemModel item) {
     final isOOS = !item.isAvailable;
     return GestureDetector(
-      onTap: () => showItemDetailSheet(context,
-          item: item, vendorName: _menu?.businessName ?? ''),
+      onTap: () {
+        if (isOOS) return;
+        showModalBottomSheet(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+          builder: (_) => new_sheet.ItemDetailSheet(
+            menuId: item.id,
+            itemName: item.name,
+            itemBasePrice: item.basePrice,
+            isVeg: item.foodType != 'NON_VEG', // Basic inference
+            availableVariants: item.variants.map((v) => cart_models.Variant(id: v.id, name: v.name, price: item.basePrice + v.priceAdjustment)).toList(),
+            availableAddOns: item.addons.map((a) => cart_models.AddOn(id: a.id, name: a.name, price: a.price)).toList(),
+          ),
+        );
+      },
       child: Opacity(
         opacity: isOOS ? 0.5 : 1.0,
         child: Padding(

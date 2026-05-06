@@ -256,6 +256,63 @@ class VendorProfileScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
+                _buildDivider(),
+                InkWell(
+                  onTap: () => context.push('/vendor/settings/order-limits'),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12.0),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.speed,
+                            color: AppColors.primary, size: 20),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text('Order Limits',
+                              style: AppTextStyles.bodyLarge),
+                        ),
+                        const Icon(Icons.chevron_right, color: Colors.grey),
+                      ],
+                    ),
+                  ),
+                ),
+                _buildDivider(),
+                InkWell(
+                  onTap: () => context.push('/vendor/kitchen/pairing'),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12.0),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.phonelink_setup,
+                            color: AppColors.primary, size: 20),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text('Pair Kitchen Display',
+                              style: AppTextStyles.bodyLarge),
+                        ),
+                        const Icon(Icons.chevron_right, color: Colors.grey),
+                      ],
+                    ),
+                  ),
+                ),
+                _buildDivider(),
+                InkWell(
+                  onTap: () => context.push('/vendor/settings/notifications'),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12.0),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.notifications_active_outlined,
+                            color: AppColors.primary, size: 20),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text('Notification Settings',
+                              style: AppTextStyles.bodyLarge),
+                        ),
+                        const Icon(Icons.chevron_right, color: Colors.grey),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 32),

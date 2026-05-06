@@ -231,6 +231,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 12),
 
           OutlinedButton.icon(
+            onPressed: () => context.push('/recurring-orders'),
+            icon: const Icon(Icons.calendar_today_outlined, color: AppColors.primary),
+            label: const Text('Recurring Orders'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(double.infinity, 50),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          OutlinedButton.icon(
+            onPressed: () => context.push('/notification-preferences'),
+            icon: const Icon(Icons.notifications_active_outlined, color: AppColors.primary),
+            label: const Text('Notification Preferences'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(double.infinity, 50),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          OutlinedButton.icon(
             onPressed: () async {
               await ref.read(authNotifierProvider.notifier).logout();
               if (mounted) context.go('/welcome');

@@ -31,10 +31,36 @@ import '../features/discovery/screens/favourites_screen.dart';
 import '../features/discovery/screens/rate_order_screen.dart';
 import '../features/discovery/screens/my_reviews_screen.dart';
 import '../features/discovery/providers/location_provider.dart';
+import '../features/cart/screens/cart_screen.dart';
+import '../features/cart/screens/checkout_screen.dart';
+import '../features/cart/screens/order_confirmation_screen.dart';
+import '../features/orders/screens/order_tracker_screen.dart';
+import '../features/orders/screens/order_detail_screen.dart';
+import '../features/orders/screens/orders_list_screen.dart';
+import '../features/orders/screens/recurring_order_setup_screen.dart';
+import '../features/orders/screens/recurring_orders_list_screen.dart';
+import '../features/orders/screens/recurring_order_detail_screen.dart';
+import '../features/notifications/screens/notification_history_screen.dart';
+import '../features/notifications/screens/notification_preferences_screen.dart';
 
 // ── Vendor App Imports ──────────────────────────────────────────────
 import '../vendor_app/auth/screens/vendor_welcome_screen.dart';
+import '../vendor_app/features/orders/screens/vendor_orders_screen.dart';
+import '../vendor_app/features/orders/screens/vendor_bulk_orders_screen.dart';
+import '../vendor_app/features/orders/screens/vendor_order_detail_screen.dart';
+import '../vendor_app/features/kitchen/screens/vendor_kitchen_screen.dart';
+import '../vendor_app/features/kitchen/screens/vendor_batch_summary_screen.dart';
+import '../vendor_app/features/subscriptions/screens/vendor_subscriptions_screen.dart';
+import '../vendor_app/features/settings/screens/vendor_notification_settings_screen.dart';
+import '../vendor_app/features/kitchen/screens/vendor_kitchen_pairing_screen.dart';
+import '../vendor_app/features/settings/screens/vendor_order_limits_screen.dart';
 import '../vendor_app/auth/screens/vendor_register_screen.dart';
+import '../admin_app/features/orders/screens/admin_live_orders_screen.dart';
+import '../admin_app/features/orders/screens/admin_order_detail_screen.dart';
+import '../admin_app/features/broadcasts/screens/admin_broadcast_composer_screen.dart';
+import '../admin_app/features/broadcasts/screens/admin_broadcast_history_screen.dart';
+import '../admin_app/features/analytics/screens/admin_notif_analytics_screen.dart';
+import 'package:bhojan_frontend/features/orders/models/order_tracker_model.dart' as common;
 import '../vendor_app/auth/screens/vendor_verify_phone_screen.dart';
 import '../vendor_app/auth/screens/vendor_registration_status_screen.dart';
 import '../vendor_app/auth/screens/vendor_activate_screen.dart';
@@ -259,6 +285,57 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
           path: '/favourites', builder: (_, __) => const FavouritesScreen()),
 
+      // ── Cart & Checkout (U-28, U-32, U-33) ────────────────────────
+      GoRoute(path: '/cart', builder: (_, __) => const CartScreen()),
+      GoRoute(path: '/checkout', builder: (_, __) => const CheckoutScreen()),
+      GoRoute(
+        path: '/order-confirmation/:orderId',
+        builder: (context, state) {
+          final id = state.pathParameters['orderId']!;
+          return OrderConfirmationScreen(orderId: id);
+        },
+      ),
+      GoRoute(
+        path: '/orders/:orderId/track',
+        builder: (context, state) {
+          final id = state.pathParameters['orderId']!;
+          return OrderTrackerScreen(orderId: id);
+        },
+      ),
+      GoRoute(
+        path: '/orders/:orderId',
+        builder: (context, state) {
+          final id = state.pathParameters['orderId']!;
+          return OrderDetailScreen(orderId: id);
+        },
+      ),
+      GoRoute(
+        path: '/orders',
+        builder: (context, state) => const OrdersListScreen(),
+      ),
+      GoRoute(
+        path: '/recurring-setup',
+        builder: (context, state) => const RecurringOrderSetupScreen(),
+      ),
+      GoRoute(
+        path: '/recurring-orders',
+        builder: (context, state) => const RecurringOrdersListScreen(),
+      ),
+      GoRoute(
+        path: '/recurring-orders/:orderId',
+        builder: (context, state) => RecurringOrderDetailScreen(
+          orderId: state.pathParameters['orderId']!,
+        ),
+      ),
+      GoRoute(
+        path: '/notifications',
+        builder: (context, state) => const NotificationHistoryScreen(),
+      ),
+      GoRoute(
+        path: '/notification-preferences',
+        builder: (context, state) => const NotificationPreferencesScreen(),
+      ),
+
       // ── Ratings / reviews (U-25, U-26) ───────────────────────────
       GoRoute(
         path: '/rate-order',
@@ -289,6 +366,29 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
           path: '/vendor/welcome',
           builder: (_, __) => const VendorWelcomeScreen()),
+      GoRoute(
+          path: '/vendor/orders',
+          builder: (_, __) => const VendorOrdersScreen()),
+      GoRoute(
+          path: '/vendor/orders/:id',
+          builder: (context, state) => VendorOrderDetailScreen(orderId: state.pathParameters['id']!)),
+      GoRoute(
+          path: '/vendor/bulk-orders',
+          builder: (_, __) => const VendorBulkOrdersScreen()),
+      GoRoute(
+          path: '/vendor/kitchen',
+          builder: (_, state) => VendorKitchenScreen(
+            filterItem: state.uri.queryParameters['filter'],
+          )),
+      GoRoute(
+          path: '/vendor/kitchen/batch',
+          builder: (_, __) => const VendorBatchSummaryScreen()),
+      GoRoute(
+          path: '/vendor/kitchen/pairing',
+          builder: (_, __) => const VendorKitchenPairingScreen()),
+      GoRoute(
+          path: '/vendor/subscriptions',
+          builder: (_, __) => const VendorSubscriptionsScreen()),
       GoRoute(
           path: '/vendor/register',
           builder: (_, __) => const VendorRegisterScreen()),
@@ -360,6 +460,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
               path: '/vendor/profile/edit',
               builder: (_, __) => const VendorEditProfileScreen()),
+          GoRoute(
+              path: '/vendor/settings/order-limits',
+              builder: (_, __) => const VendorOrderLimitsScreen()),
+          GoRoute(
+              path: '/vendor/settings/notifications',
+              builder: (_, __) => const VendorNotificationSettingsScreen()),
         ],
       ),
       // Item form should be a full screen route (not inside the shell bottom nav)
@@ -372,7 +478,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/vendor/menu/hours',
         builder: (_, __) => const VendorOperatingHoursScreen(),
       ),
-
       // ── Admin App Routes ───────────────────────────────────────
       GoRoute(
           path: '/admin/login', builder: (_, __) => const AdminLoginScreen()),
@@ -407,6 +512,21 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
               path: '/admin/profile',
               builder: (_, __) => const AdminProfileScreen()),
+          GoRoute(
+              path: '/admin/live-orders',
+              builder: (_, __) => const AdminLiveOrdersScreen()),
+          GoRoute(
+              path: '/admin/orders/:id',
+              builder: (context, state) => AdminOrderDetailScreen(orderId: state.pathParameters['id']!)),
+          GoRoute(
+              path: '/admin/broadcasts',
+              builder: (_, __) => const AdminBroadcastHistoryScreen()),
+          GoRoute(
+              path: '/admin/broadcasts/new',
+              builder: (_, __) => const AdminBroadcastComposerScreen()),
+          GoRoute(
+              path: '/admin/notif-analytics',
+              builder: (_, __) => const AdminNotifAnalyticsScreen()),
         ],
       ),
 
@@ -448,7 +568,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           );
         },
       ),
-      // ── Admin Discovery (A-13 → A-20) ─────────────────────────────
       GoRoute(
         path: '/admin/tenant-discovery',
         builder: (_, state) {

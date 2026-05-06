@@ -206,6 +206,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 ),
                 const ModuleCard(title: 'Sessions', icon: Icons.devices, route: '/admin/sessions'),
                 const ModuleCard(title: 'Permissions', icon: Icons.vpn_key, route: '/admin/permissions'),
+                const ModuleCard(title: 'Live Orders', icon: Icons.shutter_speed, route: '/admin/live-orders'),
+                const ModuleCard(title: 'Broadcasts', icon: Icons.campaign, route: '/admin/broadcasts'),
+                const ModuleCard(title: 'Notif Analytics', icon: Icons.bar_chart, route: '/admin/notif-analytics'),
                 ModuleCard(
                   title: 'Discovery',
                   icon: Icons.explore,
