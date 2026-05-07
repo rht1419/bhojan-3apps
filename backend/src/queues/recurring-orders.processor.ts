@@ -93,6 +93,35 @@ export class RecurringOrdersProcessor {
         items?: unknown[];
         notes?: unknown;
       };
+      const snapshotItems = Array.isArray(snapshot?.items)
+        ? snapshot.items
+            .filter(
+              (
+                item,
+              ): item is {
+                item_id: string;
+                variant_id?: string;
+                quantity: number;
+                unit_price: number;
+                subtotal: number;
+                addons?: unknown;
+              } =>
+                typeof item === 'object' &&
+                item !== null &&
+                typeof (item as { item_id?: unknown }).item_id === 'string' &&
+                typeof (item as { quantity?: unknown }).quantity === 'number' &&
+                typeof (item as { unit_price?: unknown }).unit_price === 'number' &&
+                typeof (item as { subtotal?: unknown }).subtotal === 'number',
+            )
+            .map((item) => ({
+              item_id: item.item_id,
+              variant_id: item.variant_id,
+              quantity: item.quantity,
+              unit_price: item.unit_price,
+              subtotal: item.subtotal,
+              addons: item.addons,
+            }))
+        : [];
       await this.ordersService.createOrder({
         user_id: record.user_id,
         vendor_id: record.vendor_id,
@@ -102,7 +131,7 @@ export class RecurringOrdersProcessor {
         delivery_type: record.delivery_type,
         delivery_address: record.delivery_address,
         slot_id: record.slot_id,
-        items: snapshot?.items ?? [],
+        items: snapshotItems,
         notes: snapshot?.notes ?? null,
       });
 

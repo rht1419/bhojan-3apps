@@ -5,6 +5,7 @@ import { PlaceOrderDto } from './dto/place-order.dto.js';
 import { EditOrderDto } from './dto/edit-order.dto.js';
 import { CancelOrderDto } from './dto/cancel-order.dto.js';
 import { RateOrderDto } from './dto/rate-order.dto.js';
+import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class OrdersService {
@@ -158,8 +159,79 @@ export class OrdersService {
   }
 
   // Exposed for recurring-orders processor (Nandan)
-  async createOrder(payload: any) {
-    // TODO: shared order creation logic called by recurring orders processor
+  async createOrder(payload: {
+    user_id: string;
+    vendor_id: string;
+    tenant_id: string;
+    cart_snapshot: unknown;
+    recurring_order_id: string;
+    delivery_type: string;
+    delivery_address: string | null;
+    slot_id: string | null;
+    items: Array<{
+      item_id: string;
+      variant_id?: string;
+      quantity: number;
+      unit_price: number;
+      subtotal: number;
+      addons?: unknown;
+    }>;
+    notes: unknown;
+  }) {
+    const orderNumber = `ORD-${Date.now()}`;
+    const subtotal = payload.items.reduce((sum, item) => sum + Number(item.subtotal || 0), 0);
+    const menuItems = await this.prisma.menuItem.findMany({
+      where: { id: { in: payload.items.map((item) => item.item_id) } },
+      select: { id: true, name: true },
+    });
+    const nameByItemId = new Map(menuItems.map((item) => [item.id, item.name]));
+
+    const order = await this.prisma.order.create({
+      data: {
+        order_number: orderNumber,
+        user_id: payload.user_id,
+        vendor_id: payload.vendor_id,
+        tenant_id: payload.tenant_id,
+        slot_id: payload.slot_id,
+        recurring_order_id: payload.recurring_order_id,
+        type: 'RECURRING',
+        status: 'PLACED',
+        payment_status: 'PENDING',
+        delivery_type: payload.delivery_type as never,
+        delivery_address: payload.delivery_address,
+        subtotal,
+        total_amount: subtotal,
+        notes:
+          payload.notes !== undefined && payload.notes !== null
+            ? (payload.notes as Prisma.InputJsonValue)
+            : undefined,
+        items: {
+          createMany: {
+            data: payload.items.map((item) => ({
+              item_id: item.item_id,
+              variant_id: item.variant_id,
+              name: nameByItemId.get(item.item_id) ?? item.item_id,
+              unit_price: item.unit_price,
+              quantity: item.quantity,
+              subtotal: item.subtotal,
+              addons:
+                item.addons === undefined
+                  ? undefined
+                  : (item.addons as Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput),
+            })),
+          },
+        },
+        status_history: {
+          create: {
+            from_status: null,
+            to_status: 'PLACED',
+            changed_by_role: 'SYSTEM',
+          },
+        },
+      },
+    });
+
+    return order;
   }
 
   async listOrders(userId: string, query: any) {

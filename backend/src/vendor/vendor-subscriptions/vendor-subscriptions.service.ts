@@ -87,6 +87,10 @@ export class VendorSubscriptionsService {
         reason: dto.reason,
       },
     });
+    await this.prisma.recurringOrder.update({
+      where: { id },
+      data: { is_active: false },
+    });
     await this.recurringQueue.removeJobs(`recurring:${id}`);
     await this.prisma.notificationLog.create({
       data: {
@@ -140,7 +144,7 @@ export class VendorSubscriptionsService {
     const nextOrderAt = computeNextOrderAt(record.frequency, new Date());
     await this.prisma.recurringOrder.update({
       where: { id },
-      data: { next_order_at: nextOrderAt },
+      data: { is_active: true, next_order_at: nextOrderAt },
     });
     await this.recurringQueue.add(
       { recurring_order_id: id },

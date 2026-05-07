@@ -40,9 +40,19 @@ export class RecurringOrdersService {
       select: { id: true, tenant_mappings: { select: { tenant_id: true }, take: 1 } },
     });
     if (!vendor) {
-      throw new NotFoundException({
+      throw new BadRequestException({
         code: 'VENDOR_NOT_FOUND',
         message: 'Vendor not found.',
+      });
+    }
+    const settings = await this.prisma.vendorSettings.findUnique({
+      where: { vendor_id: vendor.id },
+      select: { accepts_pre_orders: true },
+    });
+    if (settings?.accepts_pre_orders === false) {
+      throw new BadRequestException({
+        code: 'PRE_ORDERS_DISABLED',
+        message: 'Vendor does not accept pre-orders.',
       });
     }
 
@@ -74,7 +84,11 @@ export class RecurringOrdersService {
       { recurring_order_id: record.id },
       { delay: Math.max(0, nextOrderAt.getTime() - Date.now()), jobId: `recurring:${record.id}` },
     );
-    return record;
+    return {
+      recurring_order_id: record.id,
+      is_active: record.is_active,
+      next_order_at: record.next_order_at,
+    };
   }
 
   async list(userId: string) {
