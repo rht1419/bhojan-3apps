@@ -106,4 +106,60 @@ class ApiEndpoints {
   static String orderRatings(String orderId) =>
       '/orders/$orderId/ratings'; // EP-68/69
   static const String myOrderRatings = '/orders/ratings/me'; // EP-70
+
+  // ── Module 3 · Cart (EP-102 → EP-107) ────────────────────────
+  static const String cartGet = '/cart'; // EP-102 GET, EP-107 DELETE (clear)
+  static const String cartAddItem = '/cart/items'; // EP-102 POST
+  static String cartUpdateItem(String id) => '/cart/items/$id'; // EP-103 PATCH
+  static String cartRemoveItem(String id) => '/cart/items/$id'; // EP-104 DELETE
+  static const String cartClear = '/cart'; // EP-105 DELETE ?vendor_id=
+  static const String cartTaxRules = '/cart/tax-rules'; // EP-106
+
+  // ── Module 3 · User Orders (EP-108 → EP-114) ─────────────────
+  static const String placeOrder = '/orders'; // EP-108 POST
+  static const String ordersList = '/orders'; // EP-109 GET
+  static String orderById(String id) => '/orders/$id'; // EP-110 GET
+  static String orderEdit(String id) => '/orders/$id/edit'; // EP-111 PATCH
+  static String orderCancel(String id) => '/orders/$id/cancel'; // EP-112 PATCH
+  static String orderTrack(String id) => '/orders/$id/track'; // EP-113 GET
+  static String orderRate(String id) => '/orders/$id/rate'; // EP-114 POST
+
+  // ── Module 3 · Recurring Orders (EP-116 → EP-122) ─────────────
+  static const String recurringOrdersList = '/recurring-orders'; // EP-116 GET
+  static const String recurringOrderCreate = '/recurring-orders'; // EP-116 POST
+  static String recurringOrderById(String id) =>
+      '/recurring-orders/$id'; // EP-117 GET
+  static String recurringOrderUpdate(String id) =>
+      '/recurring-orders/$id'; // EP-118 PATCH
+  static String recurringOrderPause(String id) =>
+      '/recurring-orders/$id/pause'; // EP-121 PATCH
+  static String recurringOrderResume(String id) =>
+      '/recurring-orders/$id/resume'; // EP-122 PATCH
+  static String recurringOrderCancel(String id) =>
+      '/recurring-orders/$id'; // EP-119 DELETE
+
+  // ── Module 3 · Vendor Orders (EP-123 → EP-137) ────────────────
+  static const String vendorOrders = '/vendor/orders'; // EP-123 GET
+  static String vendorOrderById(String id) =>
+      '/vendor/orders/$id'; // EP-124 GET
+  static String vendorOrderStatus(String id) =>
+      '/vendor/orders/$id/status'; // EP-125 PATCH
+  static String vendorOrderEdit(String id) =>
+      '/vendor/orders/$id/edit'; // EP-126 PATCH
+  static String vendorOrderEta(String id) =>
+      '/vendor/orders/$id/eta'; // EP-127 PATCH
+  static String vendorOrderPriority(String id) =>
+      '/vendor/orders/$id/priority'; // EP-128 PATCH
+  static const String vendorBulkAccept = '/vendor/orders/bulk-accept'; // EP-129 PUT
+  static const String vendorBatchSummary =
+      '/vendor/orders/batch-summary'; // EP-130 GET
+  static const String vendorBatchStatus =
+      '/vendor/orders/batch-status'; // EP-131 PUT
+  static const String vendorOrderStats = '/vendor/orders/stats'; // EP-132 GET
+  static const String vendorCapacityCheck =
+      '/vendor/orders/capacity-check'; // EP-137 GET
+  static const String vendorSettingsOrderLimits =
+      '/vendor/settings/order-limits'; // EP-134 PATCH
+  static const String vendorSettingsCapacity =
+      '/vendor/settings/capacity'; // EP-135 PATCH
 }

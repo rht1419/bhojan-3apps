@@ -227,7 +227,101 @@ class CheckoutScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 24),
 
-
+                    // --- DELIVERY TYPE PICKER ---
+                    Text('HOW DO YOU WANT YOUR ORDER?',
+                        style: AppTextStyles.labelMedium.copyWith(
+                            color: Colors.grey.shade700, letterSpacing: 0.5)),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: DeliveryType.values.map((type) {
+                        final isSelected =
+                            checkoutState.deliveryType == type;
+                        return Expanded(
+                          child: GestureDetector(
+                            onTap: () => ref
+                                .read(checkoutProvider.notifier)
+                                .setDeliveryType(type),
+                            child: Container(
+                              margin: EdgeInsets.only(
+                                right: type != DeliveryType.deskDelivery
+                                    ? 8
+                                    : 0,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                  vertical: 14, horizontal: 4),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? AppColors.primary.withValues(alpha: 0.08)
+                                    : Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? AppColors.primary
+                                      : Colors.grey.shade300,
+                                  width: isSelected ? 1.5 : 1,
+                                ),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(type.emoji,
+                                      style:
+                                          const TextStyle(fontSize: 22)),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    type.label,
+                                    style: AppTextStyles.labelLarge
+                                        .copyWith(
+                                      fontSize: 11,
+                                      color: isSelected
+                                          ? AppColors.primary
+                                          : AppColors.textPrimary,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    // Desk number field — only shown for DESK_DELIVERY
+                    if (checkoutState.deliveryType ==
+                        DeliveryType.deskDelivery) ...[
+                      const SizedBox(height: 12),
+                      TextField(
+                        onChanged: (val) => ref
+                            .read(checkoutProvider.notifier)
+                            .setDeliveryAddress(val),
+                        decoration: InputDecoration(
+                          hintText: 'Desk / Seat number  e.g. "Desk 4B, Engineering"',
+                          hintStyle: AppTextStyles.bodyLarge
+                              .copyWith(color: Colors.grey.shade400),
+                          prefixIcon: const Icon(Icons.place_outlined,
+                              color: AppColors.primary),
+                          filled: true,
+                          fillColor: Colors.white,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide:
+                                BorderSide(color: Colors.grey.shade200),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide:
+                                BorderSide(color: Colors.grey.shade200),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                                color: AppColors.primary),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                              vertical: 14, horizontal: 16),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 24),
 
                     // --- SPECIAL INSTRUCTIONS ---
                     Text('SPECIAL INSTRUCTIONS', style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade700, letterSpacing: 0.5)),
@@ -258,7 +352,9 @@ class CheckoutScreen extends ConsumerWidget {
                     const SizedBox(height: 24),
 
                     // --- PAYMENT METHOD ---
-                    Text('PAYMENT METHOD', style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade700, letterSpacing: 0.5)),
+                    Text('PAYMENT METHOD',
+                        style: AppTextStyles.labelMedium.copyWith(
+                            color: Colors.grey.shade700, letterSpacing: 0.5)),
                     const SizedBox(height: 12),
                     Container(
                       decoration: BoxDecoration(
@@ -266,29 +362,35 @@ class CheckoutScreen extends ConsumerWidget {
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: Colors.grey.shade200),
                       ),
-                      child: Column(
-                        children: [
-                          ListTile(
-                            leading: const Icon(Icons.credit_card, color: AppColors.primary),
-                            title: Text('•••• 4242', style: AppTextStyles.bodyLarge),
-                            trailing: Container(
-                              width: 24,
-                              height: 24,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(color: AppColors.primary, width: 6),
-                                color: Colors.white,
-                              ),
-                            ),
+                      child: ListTile(
+                        leading: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(10),
                           ),
-                          Divider(height: 1, color: Colors.grey.shade200),
-                          ListTile(
-                            leading: const Icon(Icons.account_balance_wallet_outlined, color: Colors.grey),
-                            title: Text('Add new payment method', style: AppTextStyles.bodyLarge),
-                            trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-                            onTap: () {},
+                          child: const Icon(Icons.payments_outlined,
+                              color: AppColors.primary),
+                        ),
+                        title: Text('Cash on Delivery',
+                            style: AppTextStyles.bodyLarge
+                                .copyWith(fontWeight: FontWeight.w600)),
+                        subtitle: Text('Pay when you receive your order',
+                            style: AppTextStyles.bodyMedium
+                                .copyWith(color: Colors.grey.shade500)),
+                        trailing: Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppColors.primary,
+                            border: Border.all(
+                                color: AppColors.primary, width: 2),
                           ),
-                        ],
+                          child: const Icon(Icons.check,
+                              color: Colors.white, size: 14),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 24),

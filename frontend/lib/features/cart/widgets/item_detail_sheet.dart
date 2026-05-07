@@ -9,13 +9,15 @@ import '../providers/cart_provider.dart';
 
 class ItemDetailSheet extends ConsumerStatefulWidget {
   final CartItem? initialItem; // If null, Add mode; else Edit mode
-  // The following fields are used if we are in Add mode (simulating fetching item details)
   final String? menuId;
   final String? itemName;
   final double? itemBasePrice;
   final bool isVeg;
   final List<Variant> availableVariants;
   final List<AddOn> availableAddOns;
+  // Required for real add-to-cart API calls
+  final String? vendorId;
+  final String? tenantId;
 
   const ItemDetailSheet({
     super.key,
@@ -26,6 +28,8 @@ class ItemDetailSheet extends ConsumerStatefulWidget {
     this.isVeg = true,
     this.availableVariants = const [],
     this.availableAddOns = const [],
+    this.vendorId,
+    this.tenantId,
   });
 
   @override
@@ -95,28 +99,28 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
         .toList();
 
     if (widget.initialItem != null) {
-      // Edit mode
-      final updatedItem = widget.initialItem!.copyWith(
-        quantity: _quantity,
-        selectedVariant: _selectedVariant,
-        selectedAddOns: addOnsList,
-        instructions: _notesController.text,
-      );
-      ref.read(cartProvider.notifier).updateItem(updatedItem);
+      // Edit mode — update quantity (and notes via the real API)
+      ref.read(cartProvider.notifier).updateQuantity(
+            widget.initialItem!.id,
+            _quantity,
+          );
     } else {
-      // Add mode
-      final newItem = CartItem(
-        id: DateTime.now().millisecondsSinceEpoch.toString(), // Mock ID
-        menuId: widget.menuId!,
-        name: widget.itemName!,
-        basePrice: widget.itemBasePrice!,
-        quantity: _quantity,
-        isVeg: widget.isVeg,
-        instructions: _notesController.text,
-        selectedVariant: _selectedVariant,
-        selectedAddOns: addOnsList,
-      );
-      ref.read(cartProvider.notifier).addItem(newItem);
+      // Add mode — call real API when vendorId/tenantId are available
+      final vid = widget.vendorId;
+      final tid = widget.tenantId;
+      if (vid != null && tid != null && widget.menuId != null) {
+        ref.read(cartProvider.notifier).addItem(
+              vendorId: vid,
+              tenantId: tid,
+              menuItemId: widget.menuId!,
+              variantId: _selectedVariant?.id,
+              addonIds: addOnsList.map((a) => a.id).toList(),
+              quantity: _quantity,
+              notes: _notesController.text.isNotEmpty
+                  ? _notesController.text
+                  : null,
+            );
+      }
     }
 
     Navigator.of(context).pop();

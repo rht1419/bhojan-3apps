@@ -493,5 +493,36 @@ USING (
 
 
 -- ============================================================
+-- SUPABASE REALTIME PUBLICATION SETUP
+-- Required for Flutter .stream() subscriptions (order tracker)
+-- These tables will push row-level changes to subscribed clients.
+-- RLS policies above control WHICH rows each client sees.
+-- ============================================================
+
+-- Enable Realtime on orders (order tracker — order_tracker_provider.dart)
+ALTER PUBLICATION supabase_realtime ADD TABLE orders;
+
+-- Enable Realtime on order_status_history (status timeline updates)
+ALTER PUBLICATION supabase_realtime ADD TABLE order_status_history;
+
+-- Enable Realtime on cart_sessions (cart expiry detection)
+ALTER PUBLICATION supabase_realtime ADD TABLE cart_sessions;
+
+-- NOTE: If any table is already in the publication, Postgres returns
+-- "ERROR: relation already exists in publication" — safe to ignore.
+-- Alternatively use:
+--   SELECT schemaname, tablename FROM pg_publication_tables
+--   WHERE pubname = 'supabase_realtime';
+-- to check which tables are already added before running.
+
+
+-- ============================================================
+-- HOW TO APPLY
+-- ============================================================
+-- 1. Open your Supabase project → SQL Editor
+-- 2. Paste this entire file and click RUN
+-- 3. Verify in Authentication → Policies that all tables show policies
+-- 4. Verify Realtime → Tables that orders/order_status_history appear
+-- ============================================================
 -- END OF MODULE 3/5/6 RLS POLICIES (v1.1)
 -- ============================================================

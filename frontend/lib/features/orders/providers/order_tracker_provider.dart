@@ -1,114 +1,175 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/order_tracker_model.dart';
+import '../services/order_service.dart';
 
-final orderTrackerProvider = AsyncNotifierProviderFamily<OrderTrackerNotifier, OrderTrackerState, String>(() {
-  return OrderTrackerNotifier();
-});
+final orderTrackerProvider =
+    AsyncNotifierProviderFamily<OrderTrackerNotifier, OrderTrackerState, String>(
+  () => OrderTrackerNotifier(),
+);
 
-class OrderTrackerNotifier extends FamilyAsyncNotifier<OrderTrackerState, String> {
-  Timer? _mockSocketTimer;
+class OrderTrackerNotifier
+    extends FamilyAsyncNotifier<OrderTrackerState, String> {
   late String _orderId;
+  StreamSubscription<List<Map<String, dynamic>>>? _realtimeSub;
+  Timer? _pollTimer;
 
   @override
   FutureOr<OrderTrackerState> build(String arg) async {
     _orderId = arg;
-    
-    // Initial state
-    final initialState = OrderTrackerState(
-      orderId: _orderId,
-      currentStatus: OrderStatus.placed,
-      vendorName: 'The Green Bowl', // Mock vendor
-      items: [
-        OrderItem(id: '1', name: 'Cold Pressed Green Juice', quantity: 2, unitPrice: 11.0),
-        OrderItem(id: '2', name: 'Avocado Chicken Salad', quantity: 1, unitPrice: 14.50, instructions: 'No onions, extra dressing'),
-      ],
-      estimatedReadyTime: DateTime.now().add(const Duration(minutes: 30)),
-      timeline: {
-        OrderStatus.placed: DateTime.now(),
-      },
-    );
 
-    // Simulate socket connection to progress order statuses every 8 seconds
-    _startMockSocket();
+    // Cleanup on dispose
+    ref.onDispose(() {
+      _realtimeSub?.cancel();
+      _pollTimer?.cancel();
+    });
 
-    return initialState;
+    final initial = await ref.read(orderServiceProvider).trackOrder(_orderId);
+    _subscribeRealtime();
+    return initial;
   }
 
-  void _startMockSocket() {
-    _mockSocketTimer?.cancel();
-    _mockSocketTimer = Timer.periodic(const Duration(seconds: 8), (timer) {
+  void _subscribeRealtime() {
+    try {
+      _realtimeSub = Supabase.instance.client
+          .from('orders')
+          .stream(primaryKey: ['id'])
+          .eq('id', _orderId)
+          .listen(_applyServerUpdate, onError: (_) => _startFallbackPoll());
+    } catch (_) {
+      _startFallbackPoll();
+    }
+  }
+
+  void _applyServerUpdate(List<Map<String, dynamic>> rows) {
+    if (rows.isEmpty || !state.hasValue) { return; }
+    final row = rows.first;
+    final current = state.value!;
+
+    final newStatus = _statusFromString(row['status'] as String?);
+    final etaMins = (row['eta_mins'] as num?)?.toInt();
+
+    final updatedTimeline =
+        Map<OrderStatus, DateTime>.from(current.timeline);
+
+    // Populate timeline from DB timestamps
+    final Map<String, OrderStatus> tsMap = {
+      'placed_at': OrderStatus.placed,
+      'accepted_at': OrderStatus.accepted,
+      'preparing_at': OrderStatus.preparing,
+      'ready_at': OrderStatus.ready,
+      'completed_at': OrderStatus.completed,
+      'cancelled_at': OrderStatus.cancelled,
+    };
+    tsMap.forEach((col, status) {
+      final ts = row[col] as String?;
+      if (ts != null) updatedTimeline[status] = DateTime.parse(ts);
+    });
+
+    final estimatedReady = row['ready_at'] != null
+        ? DateTime.parse(row['ready_at'] as String)
+        : DateTime.now().add(Duration(minutes: etaMins ?? 30));
+
+    state = AsyncData(current.copyWith(
+      currentStatus: newStatus,
+      timeline: updatedTimeline,
+      etaMins: etaMins,
+      estimatedReadyTime: estimatedReady,
+    ));
+
+    // Stop polling/subscription once terminal
+    if (newStatus == OrderStatus.completed ||
+        newStatus == OrderStatus.cancelled) {
+      _realtimeSub?.cancel();
+      _pollTimer?.cancel();
+    }
+  }
+
+  void _startFallbackPoll() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
       if (!state.hasValue) return;
-      final current = state.value!;
-      
-      OrderStatus nextStatus;
-      switch (current.currentStatus) {
-        case OrderStatus.placed:
-          nextStatus = OrderStatus.accepted;
-          break;
-        case OrderStatus.accepted:
-          nextStatus = OrderStatus.preparing;
-          break;
-        case OrderStatus.preparing:
-          nextStatus = OrderStatus.ready;
-          break;
-        case OrderStatus.ready:
-          nextStatus = OrderStatus.completed;
-          timer.cancel(); // Stop tracking when completed
-          break;
-        default:
-          timer.cancel();
-          return;
-      }
-
-      final updatedTimeline = Map<OrderStatus, DateTime>.from(current.timeline);
-      updatedTimeline[nextStatus] = DateTime.now();
-
-      state = AsyncData(current.copyWith(
-        currentStatus: nextStatus,
-        timeline: updatedTimeline,
-      ));
+      try {
+        final updated =
+            await ref.read(orderServiceProvider).trackOrder(_orderId);
+        state = AsyncData(updated);
+        if (updated.currentStatus == OrderStatus.completed ||
+            updated.currentStatus == OrderStatus.cancelled) {
+          _pollTimer?.cancel();
+        }
+      } catch (_) {}
     });
   }
 
-  Future<void> updateQuantity(String itemId, int newQuantity) async {
+  Future<void> cancelOrder({String? reason}) async {
     if (!state.hasValue) return;
     final current = state.value!;
-    
-    // Only allow edit in early stages
-    if (current.currentStatus != OrderStatus.placed && current.currentStatus != OrderStatus.accepted) {
-      return;
-    }
+    if (current.currentStatus != OrderStatus.placed &&
+        current.currentStatus != OrderStatus.accepted) { return; }
 
-    final newItems = current.items.map((item) {
-      if (item.id == itemId) {
-        return item.copyWith(quantity: newQuantity);
-      }
-      return item;
-    }).where((item) => item.quantity > 0).toList();
+    try {
+      await ref
+          .read(orderServiceProvider)
+          .cancelOrder(_orderId, reason: reason);
+      _realtimeSub?.cancel();
+      _pollTimer?.cancel();
 
-    state = AsyncData(current.copyWith(items: newItems));
-  }
-
-  // A method for support or cancelling (for future integration)
-  Future<void> cancelOrder() async {
-    if (!state.hasValue) return;
-    final current = state.value!;
-    
-    if (current.currentStatus == OrderStatus.placed || current.currentStatus == OrderStatus.accepted) {
-      _mockSocketTimer?.cancel();
-      final updatedTimeline = Map<OrderStatus, DateTime>.from(current.timeline);
-      updatedTimeline[OrderStatus.cancelled] = DateTime.now();
-      
+      final updatedTimeline =
+          Map<OrderStatus, DateTime>.from(current.timeline)
+            ..[OrderStatus.cancelled] = DateTime.now();
       state = AsyncData(current.copyWith(
         currentStatus: OrderStatus.cancelled,
         timeline: updatedTimeline,
       ));
+    } catch (e) {
+      // Surface the error to the UI without losing current state
+      state = AsyncError(e, StackTrace.current);
+      await Future.delayed(const Duration(milliseconds: 100));
+      state = AsyncData(current);
     }
   }
 
-  @override
-  void kDispose() {
-    _mockSocketTimer?.cancel();
+  /// Adjusts the quantity of an item on an in-progress order (EP-111).
+  Future<void> updateQuantity(String itemId, int newQuantity) async {
+    if (!state.hasValue) return;
+    final current = state.value!;
+    if (current.currentStatus != OrderStatus.placed &&
+        current.currentStatus != OrderStatus.accepted) {
+      return;
+    }
+    // Optimistic local update
+    final newItems = current.items
+        .map((i) => i.id == itemId ? i.copyWith(quantity: newQuantity) : i)
+        .where((i) => i.quantity > 0)
+        .toList();
+    state = AsyncData(current.copyWith(items: newItems));
+    // Persist via edit endpoint; Realtime will confirm
+    await editOrder({'items': newItems.map((i) => {'id': i.id, 'quantity': i.quantity}).toList()});
+  }
+
+  Future<void> editOrder(Map<String, dynamic> changes) async {
+    if (!state.hasValue) return;
+    await ref.read(orderServiceProvider).editOrder(_orderId, changes);
+    // Realtime subscription will push the confirmed update
+  }
+
+  OrderStatus _statusFromString(String? raw) {
+    switch (raw?.toLowerCase()) {
+      case 'placed':
+        return OrderStatus.placed;
+      case 'accepted':
+        return OrderStatus.accepted;
+      case 'preparing':
+        return OrderStatus.preparing;
+      case 'ready':
+        return OrderStatus.ready;
+      case 'completed':
+        return OrderStatus.completed;
+      case 'cancelled':
+        return OrderStatus.cancelled;
+      default:
+        return OrderStatus.placed;
+    }
   }
 }

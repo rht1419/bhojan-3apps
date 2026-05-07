@@ -15,8 +15,18 @@ class VendorOrderItem {
     this.addons = const [],
   });
 
-  double get lineTotal {
-    // Mock simple logic: ignore addon prices for now, just qty * price
-    return quantity * price;
+  double get lineTotal => quantity * price;
+
+  factory VendorOrderItem.fromJson(Map<String, dynamic> json) {
+    final rawAddons = (json['addons'] as List?)?.cast<String>() ?? [];
+    return VendorOrderItem(
+      id: json['id'] as String? ?? '',
+      name: json['name'] as String? ?? '',
+      quantity: (json['quantity'] as num?)?.toInt() ?? 1,
+      price: (json['unit_price'] as num?)?.toDouble() ??
+          (json['price'] as num?)?.toDouble() ?? 0.0,
+      variant: json['variant_name'] as String?,
+      addons: rawAddons,
+    );
   }
 }

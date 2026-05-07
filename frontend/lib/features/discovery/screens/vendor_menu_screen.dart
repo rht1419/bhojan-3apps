@@ -42,6 +42,7 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
   VendorMenuModel? _menu;
   bool _isLoading = true;
   bool _isFavourited = false;
+  String? _tenantId; // cached for passing to ItemDetailSheet
   int _activeCategoryIndex = 0;
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _menuSearchController = TextEditingController();
@@ -313,6 +314,7 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
       final user = ref.read(authNotifierProvider).user;
       final loc = ref.read(locationNotifierProvider).savedLocation;
       final tenantId = discoveryTenantId(user, loc);
+      _tenantId = tenantId;
       final menuRaw = await service.getVendorMenu(
         vendorProfileId: widget.vendorId,
         tenantId: tenantId,
@@ -944,9 +946,11 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
             menuId: item.id,
             itemName: item.name,
             itemBasePrice: item.basePrice,
-            isVeg: item.foodType != 'NON_VEG', // Basic inference
+            isVeg: item.foodType != 'NON_VEG',
             availableVariants: item.variants.map((v) => cart_models.Variant(id: v.id, name: v.name, price: item.basePrice + v.priceAdjustment)).toList(),
             availableAddOns: item.addons.map((a) => cart_models.AddOn(id: a.id, name: a.name, price: a.price)).toList(),
+            vendorId: widget.vendorId,
+            tenantId: _tenantId,
           ),
         );
       },

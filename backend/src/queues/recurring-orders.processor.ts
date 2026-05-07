@@ -38,7 +38,7 @@ export class RecurringOrdersProcessor {
     @InjectQueue('recurring-orders') private readonly recurringQueue: Queue,
   ) {}
 
-  @Process()
+  @Process('auto-place-order')
   async handle(job: Job<RecurringOrdersJob>): Promise<void> {
     const id = job.data.recurring_order_id;
     try {
@@ -59,6 +59,7 @@ export class RecurringOrdersProcessor {
           data: { next_order_at: nextOrderAt },
         });
         await this.recurringQueue.add(
+          'auto-place-order',
           { recurring_order_id: id },
           { delay: Math.max(0, nextOrderAt.getTime() - Date.now()), jobId: `recurring:${id}` },
         );
@@ -83,6 +84,7 @@ export class RecurringOrdersProcessor {
           data: { next_order_at: nextOrderAt },
         });
         await this.recurringQueue.add(
+          'auto-place-order',
           { recurring_order_id: id },
           { delay: Math.max(0, nextOrderAt.getTime() - Date.now()), jobId: `recurring:${id}` },
         );
@@ -135,12 +137,14 @@ export class RecurringOrdersProcessor {
         notes: snapshot?.notes ?? null,
       });
 
+
       const nextOrderAt = computeNextOrderAt(record.frequency, new Date());
       await this.prisma.recurringOrder.update({
         where: { id },
         data: { next_order_at: nextOrderAt },
       });
       await this.recurringQueue.add(
+        'auto-place-order',
         { recurring_order_id: id },
         { delay: Math.max(0, nextOrderAt.getTime() - Date.now()), jobId: `recurring:${id}` },
       );

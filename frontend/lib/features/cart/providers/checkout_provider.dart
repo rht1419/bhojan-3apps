@@ -1,9 +1,49 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../orders/services/order_service.dart';
+import '../providers/cart_provider.dart';
 
 enum OrderType { instant, preOrder, bulk }
-enum PaymentMethod { cash, creditCard, upi }
+
+// CASH hardcoded this sprint; WALLET/UPI deferred to payment module
+enum PaymentMethod { cash, wallet, upi, postpaid, split }
+
+enum DeliveryType { dineIn, takeaway, deskDelivery }
+
+extension DeliveryTypeApi on DeliveryType {
+  String get apiValue {
+    switch (this) {
+      case DeliveryType.dineIn:
+        return 'DINE_IN';
+      case DeliveryType.takeaway:
+        return 'TAKEAWAY';
+      case DeliveryType.deskDelivery:
+        return 'DESK_DELIVERY';
+    }
+  }
+
+  String get label {
+    switch (this) {
+      case DeliveryType.dineIn:
+        return 'Dine In';
+      case DeliveryType.takeaway:
+        return 'Takeaway';
+      case DeliveryType.deskDelivery:
+        return 'Desk Delivery';
+    }
+  }
+
+  String get emoji {
+    switch (this) {
+      case DeliveryType.dineIn:
+        return '🪑';
+      case DeliveryType.takeaway:
+        return '🥡';
+      case DeliveryType.deskDelivery:
+        return '🏢';
+    }
+  }
+}
 
 class CheckoutState {
   final OrderType orderType;
@@ -12,6 +52,8 @@ class CheckoutState {
   final String specialInstructions;
   final Set<String> dietaryTags;
   final PaymentMethod paymentMethod;
+  final DeliveryType deliveryType;
+  final String deliveryAddress; // only used when deliveryType == deskDelivery
   final bool isSubmitting;
   final String? error;
 
@@ -21,7 +63,9 @@ class CheckoutState {
     this.scheduledTime,
     this.specialInstructions = '',
     this.dietaryTags = const {},
-    this.paymentMethod = PaymentMethod.upi,
+    this.paymentMethod = PaymentMethod.cash,
+    this.deliveryType = DeliveryType.dineIn,
+    this.deliveryAddress = '',
     this.isSubmitting = false,
     this.error,
   });
@@ -29,6 +73,9 @@ class CheckoutState {
   bool get isValid {
     if (orderType != OrderType.instant) {
       if (scheduledDate == null || scheduledTime == null) return false;
+    }
+    if (deliveryType == DeliveryType.deskDelivery && deliveryAddress.trim().isEmpty) {
+      return false;
     }
     return true;
   }
@@ -40,6 +87,8 @@ class CheckoutState {
     String? specialInstructions,
     Set<String>? dietaryTags,
     PaymentMethod? paymentMethod,
+    DeliveryType? deliveryType,
+    String? deliveryAddress,
     bool? isSubmitting,
     String? error,
   }) {
@@ -50,58 +99,85 @@ class CheckoutState {
       specialInstructions: specialInstructions ?? this.specialInstructions,
       dietaryTags: dietaryTags ?? this.dietaryTags,
       paymentMethod: paymentMethod ?? this.paymentMethod,
+      deliveryType: deliveryType ?? this.deliveryType,
+      deliveryAddress: deliveryAddress ?? this.deliveryAddress,
       isSubmitting: isSubmitting ?? this.isSubmitting,
-      error: error, // Clear error if not provided
+      error: error, // intentionally null-clears on every copyWith call
     );
   }
 }
 
 class CheckoutNotifier extends StateNotifier<CheckoutState> {
-  CheckoutNotifier() : super(CheckoutState());
+  final Ref _ref;
 
-  void setOrderType(OrderType type) {
-    state = state.copyWith(orderType: type);
-  }
+  CheckoutNotifier(this._ref) : super(CheckoutState());
 
-  void setSchedule(DateTime date, TimeOfDay time) {
-    state = state.copyWith(scheduledDate: date, scheduledTime: time);
-  }
+  void setOrderType(OrderType type) => state = state.copyWith(orderType: type);
 
-  void setInstructions(String instructions) {
-    state = state.copyWith(specialInstructions: instructions);
-  }
+  void setSchedule(DateTime date, TimeOfDay time) =>
+      state = state.copyWith(scheduledDate: date, scheduledTime: time);
+
+  void setInstructions(String instructions) =>
+      state = state.copyWith(specialInstructions: instructions);
 
   void toggleDietaryTag(String tag) {
     final tags = Set<String>.from(state.dietaryTags);
-    if (tags.contains(tag)) {
-      tags.remove(tag);
-    } else {
-      tags.add(tag);
-    }
+    tags.contains(tag) ? tags.remove(tag) : tags.add(tag);
     state = state.copyWith(dietaryTags: tags);
   }
 
-  void setPaymentMethod(PaymentMethod method) {
-    state = state.copyWith(paymentMethod: method);
-  }
+  void setPaymentMethod(PaymentMethod method) =>
+      state = state.copyWith(paymentMethod: method);
 
+  void setDeliveryType(DeliveryType type) =>
+      state = state.copyWith(deliveryType: type);
+
+  void setDeliveryAddress(String address) =>
+      state = state.copyWith(deliveryAddress: address);
+
+  /// EP-108 POST /orders — returns the real order UUID on success.
   Future<String?> submitOrder() async {
     if (!state.isValid) return null;
+
+    final cart = _ref.read(cartProvider).value;
+    if (cart == null || cart.cartSessionId.isEmpty) {
+      state = state.copyWith(error: 'Cart is empty or session expired.');
+      return null;
+    }
 
     state = state.copyWith(isSubmitting: true, error: null);
 
     try {
-      // Simulate EP-107
-      await Future.delayed(const Duration(seconds: 2));
-      
-      // Mock validation failure example
-      if (state.orderType == OrderType.preOrder && state.scheduledTime?.hour == 3) {
-        throw Exception("Meal window violation: Cannot order for 3 AM.");
+      String? scheduledFor;
+      if (state.orderType != OrderType.instant &&
+          state.scheduledDate != null &&
+          state.scheduledTime != null) {
+        final dt = DateTime(
+          state.scheduledDate!.year,
+          state.scheduledDate!.month,
+          state.scheduledDate!.day,
+          state.scheduledTime!.hour,
+          state.scheduledTime!.minute,
+        );
+        scheduledFor = dt.toUtc().toIso8601String();
       }
 
-      final mockOrderId = 'ORD-${DateTime.now().millisecondsSinceEpoch}';
+      final orderId = await _ref.read(orderServiceProvider).placeOrder(
+            cartSessionId: cart.cartSessionId,
+            orderType: state.orderType == OrderType.instant ? 'INSTANT' : 'PRE_ORDER',
+            paymentMethod: 'CASH',
+            deliveryType: state.deliveryType.apiValue,
+            deliveryAddress: state.deliveryType == DeliveryType.deskDelivery
+                ? state.deliveryAddress
+                : null,
+            scheduledFor: scheduledFor,
+            notes: state.specialInstructions.isNotEmpty
+                ? state.specialInstructions
+                : null,
+          );
+
       state = state.copyWith(isSubmitting: false);
-      return mockOrderId;
+      return orderId;
     } catch (e) {
       state = state.copyWith(isSubmitting: false, error: e.toString());
       return null;
@@ -109,6 +185,6 @@ class CheckoutNotifier extends StateNotifier<CheckoutState> {
   }
 }
 
-final checkoutProvider = StateNotifierProvider.autoDispose<CheckoutNotifier, CheckoutState>((ref) {
-  return CheckoutNotifier();
-});
+final checkoutProvider = StateNotifierProvider.autoDispose<CheckoutNotifier, CheckoutState>(
+  (ref) => CheckoutNotifier(ref),
+);

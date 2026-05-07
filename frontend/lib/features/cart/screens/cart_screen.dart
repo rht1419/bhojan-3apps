@@ -23,9 +23,8 @@ class CartScreen extends ConsumerWidget {
         actions: [
           if (cartState.value?.items.isNotEmpty == true)
             TextButton(
-              onPressed: () {
-                // Clear cart logic could go here
-              },
+              onPressed: () =>
+                  ref.read(cartProvider.notifier).clearCart(),
               child: const Text('Clear'),
             ),
         ],

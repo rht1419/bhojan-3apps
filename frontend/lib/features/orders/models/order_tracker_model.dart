@@ -1,27 +1,39 @@
+import 'order_model.dart' show DeliveryType;
+
+export 'order_model.dart' show DeliveryType;
+
 enum OrderStatus {
   placed,
   accepted,
   preparing,
   ready,
   completed,
-  cancelled
+  cancelled,
 }
 
 class OrderTrackerState {
   final String orderId;
+  final String orderNumber;
   final OrderStatus currentStatus;
   final String vendorName;
   final List<OrderItem> items;
   final DateTime estimatedReadyTime;
   final Map<OrderStatus, DateTime> timeline;
+  final int? etaMins;
+  final DeliveryType deliveryType;
+  final String? deliveryAddress;
 
   OrderTrackerState({
     required this.orderId,
+    this.orderNumber = '',
     required this.currentStatus,
     required this.vendorName,
     required this.items,
     required this.estimatedReadyTime,
     required this.timeline,
+    this.etaMins,
+    this.deliveryType = DeliveryType.dineIn,
+    this.deliveryAddress,
   });
 
   double get subtotal => items.fold(0, (sum, item) => sum + item.totalPrice);
@@ -31,19 +43,27 @@ class OrderTrackerState {
 
   OrderTrackerState copyWith({
     String? orderId,
+    String? orderNumber,
     OrderStatus? currentStatus,
     String? vendorName,
     List<OrderItem>? items,
     DateTime? estimatedReadyTime,
     Map<OrderStatus, DateTime>? timeline,
+    int? etaMins,
+    DeliveryType? deliveryType,
+    String? deliveryAddress,
   }) {
     return OrderTrackerState(
       orderId: orderId ?? this.orderId,
+      orderNumber: orderNumber ?? this.orderNumber,
       currentStatus: currentStatus ?? this.currentStatus,
       vendorName: vendorName ?? this.vendorName,
       items: items ?? this.items,
       estimatedReadyTime: estimatedReadyTime ?? this.estimatedReadyTime,
       timeline: timeline ?? this.timeline,
+      etaMins: etaMins ?? this.etaMins,
+      deliveryType: deliveryType ?? this.deliveryType,
+      deliveryAddress: deliveryAddress ?? this.deliveryAddress,
     );
   }
 }
@@ -64,6 +84,16 @@ class OrderItem {
   });
 
   double get totalPrice => unitPrice * quantity;
+
+  factory OrderItem.fromJson(Map<String, dynamic> json) {
+    return OrderItem(
+      id: json['id'] as String? ?? '',
+      name: json['name'] as String? ?? '',
+      quantity: (json['quantity'] as num?)?.toInt() ?? 1,
+      unitPrice: (json['unit_price'] as num?)?.toDouble() ?? 0.0,
+      instructions: json['notes'] as String?,
+    );
+  }
 
   OrderItem copyWith({
     String? id,

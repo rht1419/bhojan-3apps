@@ -231,8 +231,8 @@ export class CartService {
 
     // Enqueue new 30-min delayed job
     const job = await this.abandonmentQueue.add(
-      'abandon',
-      { user_id: userId, cart_id: cartId, vendor_id: vendorId },
+      'check-abandonment',
+      { user_id: userId, cart_session_id: cartId, vendor_id: vendorId },
       { delay: 30 * 60 * 1000, jobId: `abandon:${cartId}:${Date.now()}` },
     );
 

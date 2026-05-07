@@ -1,11 +1,19 @@
 import { Module } from '@nestjs/common';
+import { BullModule } from '@nestjs/bull';
 import { OrdersController } from './orders.controller.js';
 import { OrdersService } from './orders.service.js';
 import { OrdersGateway } from './gateways/orders.gateway.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [
+    PrismaModule,
+    BullModule.registerQueue(
+      { name: 'order-dispatch' },
+      { name: 'communication-email' },
+      { name: 'refund-processing' },
+    ),
+  ],
   controllers: [OrdersController],
   providers: [OrdersService, OrdersGateway],
   exports: [OrdersService, OrdersGateway],

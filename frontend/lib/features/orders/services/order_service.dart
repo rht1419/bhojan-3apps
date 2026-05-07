@@ -1,0 +1,159 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/api/api_client.dart';
+import '../../../core/api/api_endpoints.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../models/order_model.dart';
+import '../models/order_tracker_model.dart';
+
+class OrderService {
+  final ApiClient _client;
+
+  OrderService(this._client);
+
+  /// EP-108 POST /orders — place a new order from cart.
+  Future<String> placeOrder({
+    required String cartSessionId,
+    String orderType = 'INSTANT',
+    String paymentMethod = 'CASH',
+    required String deliveryType, // DINE_IN | TAKEAWAY | DESK_DELIVERY
+    String? deliveryAddress,
+    String? scheduledFor,
+    String? notes,
+  }) async {
+    final res = await _client.post(ApiEndpoints.placeOrder, data: {
+      'cart_session_id': cartSessionId,
+      'order_type': orderType,
+      'payment_method': paymentMethod,
+      'delivery_type': deliveryType,
+      if (deliveryAddress != null) 'delivery_address': deliveryAddress,
+      if (scheduledFor != null) 'scheduled_for': scheduledFor,
+      if (notes != null) 'notes': notes,
+    });
+    final body = res.data as Map<String, dynamic>;
+    return (body['data']?['id'] ?? body['data']?['order_id']) as String;
+  }
+
+  /// EP-109 GET /orders — list orders for the authenticated user.
+  Future<List<OrderSummary>> listOrders({
+    String? status,
+    int page = 1,
+    int limit = 20,
+  }) async {
+    final res = await _client.get(ApiEndpoints.ordersList, queryParameters: {
+      if (status != null) 'status': status,
+      'page': page,
+      'limit': limit,
+    });
+    final body = res.data as Map<String, dynamic>;
+    final list = (body['data']?['data'] as List?) ?? [];
+    return list
+        .cast<Map<String, dynamic>>()
+        .map(OrderSummary.fromJson)
+        .toList();
+  }
+
+  /// EP-110 GET /orders/:id — full order detail.
+  Future<OrderDetail> getOrder(String orderId) async {
+    final res = await _client.get(ApiEndpoints.orderById(orderId));
+    final body = res.data as Map<String, dynamic>;
+    return OrderDetail.fromJson(body['data'] as Map<String, dynamic>);
+  }
+
+  /// EP-113 GET /orders/:id/track — lightweight tracking snapshot.
+  Future<OrderTrackerState> trackOrder(String orderId) async {
+    final res = await _client.get(ApiEndpoints.orderTrack(orderId));
+    final body = res.data as Map<String, dynamic>;
+    final data = body['data'] as Map<String, dynamic>;
+    return _mapTrackResponse(orderId, data);
+  }
+
+  /// EP-112 PATCH /orders/:id/cancel
+  Future<void> cancelOrder(String orderId, {String? reason}) async {
+    await _client.dio.patch(
+      ApiEndpoints.orderCancel(orderId),
+      data: {if (reason != null) 'reason': reason},
+    );
+  }
+
+  /// EP-111 PATCH /orders/:id/edit
+  Future<void> editOrder(String orderId, Map<String, dynamic> changes) async {
+    await _client.dio.patch(ApiEndpoints.orderEdit(orderId), data: changes);
+  }
+
+  /// EP-114 POST /orders/:id/rate
+  Future<void> rateOrder(
+    String orderId, {
+    required int rating,
+    String? review,
+    String? imageUrl,
+  }) async {
+    await _client.post(ApiEndpoints.orderRate(orderId), data: {
+      'rating': rating,
+      if (review != null) 'review': review,
+      if (imageUrl != null) 'image_url': imageUrl,
+    });
+  }
+
+  OrderTrackerState _mapTrackResponse(
+    String orderId,
+    Map<String, dynamic> data,
+  ) {
+    final rawStatus = data['status'] as String? ?? 'placed';
+    final currentStatus = _statusFromString(rawStatus);
+
+    final rawItems =
+        (data['items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    final items = rawItems.map(OrderItem.fromJson).toList();
+
+    final history =
+        (data['status_history'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    final timeline = <OrderStatus, DateTime>{};
+    for (final entry in history) {
+      final s = _statusFromString(entry['status'] as String?);
+      final t = entry['changed_at'] as String?;
+      if (t != null) timeline[s] = DateTime.parse(t);
+    }
+
+    final etaMins = (data['eta_mins'] as num?)?.toInt();
+    final estimatedReady = data['ready_at'] != null
+        ? DateTime.parse(data['ready_at'] as String)
+        : DateTime.now().add(Duration(minutes: etaMins ?? 30));
+
+    return OrderTrackerState(
+      orderId: orderId,
+      orderNumber: data['order_number'] as String? ?? '',
+      currentStatus: currentStatus,
+      vendorName:
+          (data['vendor']?['business_name'] ?? data['vendor_name'] ?? '') as String,
+      items: items,
+      estimatedReadyTime: estimatedReady,
+      timeline: timeline,
+      etaMins: etaMins,
+      deliveryType: deliveryTypeFromString(data['delivery_type'] as String?),
+      deliveryAddress: data['delivery_address'] as String?,
+    );
+  }
+
+  OrderStatus _statusFromString(String? raw) {
+    switch (raw?.toLowerCase()) {
+      case 'placed':
+        return OrderStatus.placed;
+      case 'accepted':
+        return OrderStatus.accepted;
+      case 'preparing':
+        return OrderStatus.preparing;
+      case 'ready':
+        return OrderStatus.ready;
+      case 'completed':
+        return OrderStatus.completed;
+      case 'cancelled':
+        return OrderStatus.cancelled;
+      default:
+        return OrderStatus.placed;
+    }
+  }
+}
+
+final orderServiceProvider = Provider<OrderService>((ref) {
+  return OrderService(ref.read(apiClientProvider));
+});

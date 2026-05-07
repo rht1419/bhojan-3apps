@@ -36,6 +36,7 @@ import { PrismaModule } from '../prisma/prisma.module.js';
     BullModule.registerQueue(
       { name: 'employee-bulk-upload' },
       { name: 'audit-export' },
+      { name: 'notification-fanout' },
     ),
   ],
   controllers: [

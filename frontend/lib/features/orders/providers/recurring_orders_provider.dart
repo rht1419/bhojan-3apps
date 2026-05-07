@@ -1,54 +1,62 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/recurring_order_model.dart';
+import '../services/recurring_order_service.dart';
 
-class RecurringOrder {
-  final String id;
-  final String vendorName;
-  final String frequency;
-  final String nextRun;
-  final bool isActive;
+export '../models/recurring_order_model.dart' show RecurringOrder;
 
-  RecurringOrder({
-    required this.id,
-    required this.vendorName,
-    required this.frequency,
-    required this.nextRun,
-    this.isActive = true,
-  });
-}
+final recurringOrdersProvider =
+    StateNotifierProvider<RecurringOrdersNotifier, AsyncValue<List<RecurringOrder>>>(
+  (ref) => RecurringOrdersNotifier(ref),
+);
 
-final recurringOrdersProvider = StateNotifierProvider<RecurringOrdersNotifier, AsyncValue<List<RecurringOrder>>>((ref) {
-  return RecurringOrdersNotifier();
-});
+class RecurringOrdersNotifier
+    extends StateNotifier<AsyncValue<List<RecurringOrder>>> {
+  final Ref _ref;
 
-class RecurringOrdersNotifier extends StateNotifier<AsyncValue<List<RecurringOrder>>> {
-  RecurringOrdersNotifier() : super(const AsyncValue.loading()) {
+  RecurringOrdersNotifier(this._ref) : super(const AsyncValue.loading()) {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool? isActive}) async {
     state = const AsyncValue.loading();
-    await Future.delayed(const Duration(milliseconds: 800));
-    state = AsyncValue.data([
-      RecurringOrder(
-        id: '1',
-        vendorName: 'The Green Bowl Co.',
-        frequency: 'Every Monday, Wednesday, Friday',
-        nextRun: 'Today, 12:45 PM',
-      ),
-      RecurringOrder(
-        id: '2',
-        vendorName: 'Artisan Pasta Bar',
-        frequency: 'Daily',
-        nextRun: 'Tomorrow, 7:30 PM',
-      ),
-    ]);
+    state = await AsyncValue.guard(
+      () => _ref.read(recurringOrderServiceProvider).list(isActive: isActive),
+    );
   }
 
-  void cancel(String id) {
-    if (state.hasValue) {
-      state = AsyncValue.data(
-        state.value!.map((o) => o.id == id ? RecurringOrder(id: o.id, vendorName: o.vendorName, frequency: o.frequency, nextRun: o.nextRun, isActive: false) : o).toList()
-      );
+  Future<void> refresh() => _load();
+
+  Future<void> pause(String id, {String? reason}) async {
+    try {
+      await _ref.read(recurringOrderServiceProvider).pause(id, reason: reason);
+      _updateLocal(id, (o) => o.copyWith(isPaused: true, pauseReason: reason));
+    } catch (_) {
+      await _load();
     }
+  }
+
+  Future<void> resume(String id) async {
+    try {
+      await _ref.read(recurringOrderServiceProvider).resume(id);
+      _updateLocal(id, (o) => o.copyWith(isPaused: false, pauseReason: null));
+    } catch (_) {
+      await _load();
+    }
+  }
+
+  Future<void> cancel(String id) async {
+    try {
+      await _ref.read(recurringOrderServiceProvider).cancel(id);
+      _updateLocal(id, (o) => o.copyWith(isActive: false));
+    } catch (_) {
+      await _load();
+    }
+  }
+
+  void _updateLocal(String id, RecurringOrder Function(RecurringOrder) updater) {
+    if (!state.hasValue) return;
+    state = AsyncValue.data(
+      state.value!.map((o) => o.id == id ? updater(o) : o).toList(),
+    );
   }
 }

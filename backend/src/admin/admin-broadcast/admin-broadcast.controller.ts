@@ -1,25 +1,40 @@
-import { Controller, Get, Post, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Query, UseGuards, Request, ParseIntPipe, DefaultValuePipe } from '@nestjs/common';
 import { AdminBroadcastService } from './admin-broadcast.service.js';
+import { JwtAuthGuard } from '../../auth/guards/jwt.guard.js';
+import { RolesGuard } from '../../auth/guards/roles.guard.js';
+import { Roles } from '../../auth/decorators/roles.decorator.js';
+import { Role } from '@prisma/client';
+import { CreateBroadcastDto } from './dto/create-broadcast.dto.js';
 
-// EP-157 POST /admin/broadcast
-// EP-158 GET  /admin/broadcast
-// EP-159 GET  /admin/broadcast/:id/stats
-
-@Controller('admin/broadcast')
+@Controller('admin/notifications')
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class AdminBroadcastController {
   constructor(private readonly adminBroadcastService: AdminBroadcastService) {}
 
-  @Post()
-  sendBroadcast(@Body() dto: any) {
-    return this.adminBroadcastService.sendBroadcast(dto);
+  // EP-157 POST /admin/notifications/broadcast
+  @Post('broadcast')
+  @Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN)
+  sendBroadcast(@Body() dto: CreateBroadcastDto, @Request() req: any) {
+    const adminId = req.user.id;
+    return this.adminBroadcastService.sendBroadcast(dto, adminId);
   }
 
-  @Get()
-  listBroadcasts() {
-    return this.adminBroadcastService.listBroadcasts();
+  // EP-158 GET /admin/notifications/broadcasts
+  @Get('broadcasts')
+  @Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN)
+  listBroadcasts(
+    @Query('status') status?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page?: number,
+    @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit?: number,
+  ) {
+    return this.adminBroadcastService.listBroadcasts({ status, from, to, page, limit });
   }
 
-  @Get(':id/stats')
+  // EP-159 GET /admin/notifications/broadcasts/:id/report
+  @Get('broadcasts/:id/report')
+  @Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN)
   getBroadcastStats(@Param('id') id: string) {
     return this.adminBroadcastService.getBroadcastStats(id);
   }

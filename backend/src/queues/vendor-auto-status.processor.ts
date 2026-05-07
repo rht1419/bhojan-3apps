@@ -20,7 +20,7 @@ export class VendorAutoStatusProcessor {
     @InjectQueue('refund-processing') private readonly refundQueue: Queue,
   ) {}
 
-  @Process()
+  @Process('auto-status')
   async handle(job: Job<VendorAutoStatusJob>): Promise<void> {
     if (job.data.type === 'AUTO_REJECT') {
       const orderId = job.data.order_id;
@@ -52,12 +52,21 @@ export class VendorAutoStatusProcessor {
           type: 'ORDER_AUTO_REJECTED',
         },
       });
-      await this.refundQueue.add({
-        order_id: orderId,
-        user_id: order.user_id,
-        amount: Number(order.total_amount),
-        reason: 'Auto-rejected by system',
-        initiated_by: 'ADMIN',
+      // Create Refund record
+      const refund = await this.prisma.refund.create({
+        data: {
+          order_id: orderId,
+          amount: order.total_amount,
+          reason: 'Auto-rejected: vendor did not respond in time',
+          initiated_by: 'SYSTEM',
+          requested_by: order.user_id,
+          status: 'PENDING',
+        },
+      });
+
+      // Enqueue refund processing
+      await this.refundQueue.add('process-refund', {
+        refund_id: refund.id,
       });
       this.logger.log(`Auto-rejected order ${orderId} (vendor timeout)`);
     } else if (job.data.type === 'PAUSE_RESUME') {

@@ -1,114 +1,119 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/cart_model.dart';
+import '../services/cart_service.dart';
 
-// AsyncNotifier to handle loading, data, and error states
+/// Persists the last vendor+tenant context across navigations within the session.
+/// Set by addItem() so the cart can auto-reload when revisited.
+final cartVendorContextProvider =
+    StateProvider<({String vendorId, String tenantId})?>((_) => null);
+
 class CartNotifier extends AsyncNotifier<Cart?> {
   @override
   Future<Cart?> build() async {
-    return _fetchCart();
+    // Watch the context — when it changes, this rebuilds automatically
+    final ctx = ref.watch(cartVendorContextProvider);
+    if (ctx == null) return null;
+    try {
+      return await ref.read(cartServiceProvider).getCart(
+            vendorId: ctx.vendorId,
+            tenantId: ctx.tenantId,
+          );
+    } catch (_) {
+      return null; // backend unreachable → show empty cart
+    }
   }
 
-  Future<Cart?> _fetchCart() async {
-    // Simulate network delay
-    await Future.delayed(const Duration(milliseconds: 800));
+  Future<void> loadCart({required String vendorId, required String tenantId}) async {
+    // Setting context triggers build() to reload automatically
+    ref.read(cartVendorContextProvider.notifier).state =
+        (vendorId: vendorId, tenantId: tenantId);
+  }
 
-    // Mock initial data
-    return Cart(
-      vendorId: 'v123',
-      vendorName: 'The Spicy Kitchen',
-      isVendorOpen: true,
-      vendorHint: 'Delivery by 1:30 PM',
-      items: [
-        CartItem(
-          id: 'ci_1',
-          menuId: 'm_1',
-          name: 'Paneer Tikka Masala',
-          basePrice: 250,
-          quantity: 2,
-          isVeg: true,
-        ),
-        CartItem(
-          id: 'ci_2',
-          menuId: 'm_2',
-          name: 'Garlic Naan',
-          basePrice: 40,
-          quantity: 3,
-          isVeg: true,
-        ),
-      ],
+  Future<void> addItem({
+    required String vendorId,
+    required String tenantId,
+    required String menuItemId,
+    String? variantId,
+    List<String> addonIds = const [],
+    int quantity = 1,
+    String? notes,
+  }) async {
+    // Save context so the cart auto-reloads on next visit
+    ref.read(cartVendorContextProvider.notifier).state =
+        (vendorId: vendorId, tenantId: tenantId);
+
+    final oldState = state;
+    state = const AsyncValue.loading();
+    state = await AsyncValue.guard(
+      () => ref.read(cartServiceProvider).addItem(
+            vendorId: vendorId,
+            tenantId: tenantId,
+            menuItemId: menuItemId,
+            variantId: variantId,
+            addonIds: addonIds,
+            quantity: quantity,
+            notes: notes,
+          ),
     );
+    if (state.hasError) state = oldState;
   }
 
-  Future<void> updateQuantity(String itemId, int newQuantity) async {
+  Future<void> updateQuantity(String cartItemId, int newQuantity) async {
     if (state.value == null) return;
-    if (newQuantity < 1) return;
+    if (newQuantity < 1) {
+      await removeItem(cartItemId);
+      return;
+    }
+
+    final oldState = state.value!;
+    // Optimistic update
+    final newItems = oldState.items
+        .map((item) =>
+            item.id == cartItemId ? item.copyWith(quantity: newQuantity) : item)
+        .toList();
+    state = AsyncValue.data(oldState.copyWith(items: newItems));
+
+    try {
+      final updated = await ref
+          .read(cartServiceProvider)
+          .updateItem(cartItemId, quantity: newQuantity);
+      state = AsyncValue.data(updated);
+    } catch (_) {
+      state = AsyncValue.data(oldState); // revert
+    }
+  }
+
+  Future<void> removeItem(String cartItemId) async {
+    if (state.value == null) return;
+    final oldState = state.value!;
 
     // Optimistic update
-    final oldState = state.value!;
-    final newItems = oldState.items.map((item) {
-      if (item.id == itemId) {
-        return item.copyWith(quantity: newQuantity);
+    final newItems =
+        oldState.items.where((item) => item.id != cartItemId).toList();
+    state = AsyncValue.data(oldState.copyWith(items: newItems));
+
+    try {
+      final result =
+          await ref.read(cartServiceProvider).removeItem(cartItemId);
+      if (result.cartEmpty) {
+        state = const AsyncValue.data(null);
+      } else {
+        state = AsyncValue.data(result.cart);
       }
-      return item;
-    }).toList();
-
-    state = AsyncValue.data(oldState.copyWith(items: newItems));
-
-    try {
-      // Simulate EP-103
-      await Future.delayed(const Duration(milliseconds: 300));
-      // In a real app, if it fails, we revert.
-    } catch (e) {
-      // Revert on error
-      state = AsyncValue.data(oldState);
-      state = AsyncValue.error('Failed to update quantity', StackTrace.current);
+    } catch (_) {
+      state = AsyncValue.data(oldState); // revert
     }
   }
 
-  Future<void> removeItem(String itemId) async {
+  Future<void> clearCart() async {
     if (state.value == null) return;
-
-    // Optimistic update
-    final oldState = state.value!;
-    final newItems = oldState.items.where((item) => item.id != itemId).toList();
-
-    state = AsyncValue.data(oldState.copyWith(items: newItems));
-
+    final vendorId = state.value!.vendorId;
+    state = const AsyncValue.data(null);
     try {
-      // Simulate EP-104
-      await Future.delayed(const Duration(milliseconds: 300));
-    } catch (e) {
-      // Revert on error
-      state = AsyncValue.data(oldState);
-      state = AsyncValue.error('Failed to remove item', StackTrace.current);
+      await ref.read(cartServiceProvider).clearCart(vendorId);
+    } catch (_) {
+      // best-effort — local state already cleared
     }
-  }
-
-  Future<void> addItem(CartItem item) async {
-    // Simulate EP-102
-    if (state.value == null) return;
-    
-    final oldState = state.value!;
-    final newItems = List<CartItem>.from(oldState.items)..add(item);
-    
-    state = AsyncValue.data(oldState.copyWith(items: newItems));
-    
-    await Future.delayed(const Duration(milliseconds: 300));
-  }
-
-  Future<void> updateItem(CartItem updatedItem) async {
-    // Simulate EP-103 for variants/addons
-    if (state.value == null) return;
-    
-    final oldState = state.value!;
-    final newItems = oldState.items.map((item) {
-      if (item.id == updatedItem.id) return updatedItem;
-      return item;
-    }).toList();
-    
-    state = AsyncValue.data(oldState.copyWith(items: newItems));
-    
-    await Future.delayed(const Duration(milliseconds: 300));
   }
 }
 

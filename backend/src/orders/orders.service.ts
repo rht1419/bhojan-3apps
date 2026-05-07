@@ -1,4 +1,6 @@
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bull';
+import type { Queue } from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OrdersGateway } from './gateways/orders.gateway.js';
 import { PlaceOrderDto } from './dto/place-order.dto.js';
@@ -12,6 +14,9 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ordersGateway: OrdersGateway,
+    @InjectQueue('order-dispatch') private readonly dispatchQueue: Queue,
+    @InjectQueue('communication-email') private readonly emailQueue: Queue,
+    @InjectQueue('refund-processing') private readonly refundQueue: Queue,
   ) {}
 
   async placeOrder(userId: string, dto: PlaceOrderDto) {
@@ -153,7 +158,23 @@ export class OrdersService {
     this.ordersGateway.server.to(`vendor_${order.vendor_id}`).emit('new_order', order);
     
     // 8. Enqueue order-dispatch + communication-email
-    // TODO: Stub for BullMQ enqueue (to be implemented by Nandan in Phase 11)
+    await this.dispatchQueue.add('dispatch', {
+      order_id: order.id,
+      vendor_profile_id: order.vendor_id,
+    });
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (user?.email) {
+      await this.emailQueue.add('send-email', {
+        to: user.email,
+        template: 'ORDER_CONFIRMATION',
+        variables: {
+          order_number: order.order_number,
+          total_amount: order.total_amount.toString(),
+          user_name: user.full_name || 'Valued Customer',
+        },
+      });
+    }
     
     return order;
   }
@@ -178,7 +199,7 @@ export class OrdersService {
     }>;
     notes: unknown;
   }) {
-    const orderNumber = `ORD-${Date.now()}`;
+    const orderNumber = `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const subtotal = payload.items.reduce((sum, item) => sum + Number(item.subtotal || 0), 0);
     const menuItems = await this.prisma.menuItem.findMany({
       where: { id: { in: payload.items.map((item) => item.item_id) } },
@@ -197,7 +218,7 @@ export class OrdersService {
         type: 'RECURRING',
         status: 'PLACED',
         payment_status: 'PENDING',
-        delivery_type: payload.delivery_type as never,
+        delivery_type: payload.delivery_type as any,
         delivery_address: payload.delivery_address,
         subtotal,
         total_amount: subtotal,
@@ -229,6 +250,13 @@ export class OrdersService {
           },
         },
       },
+      include: { items: true, status_history: true }
+    });
+
+    // Enqueue dispatch
+    await this.dispatchQueue.add('dispatch', {
+      order_id: order.id,
+      vendor_profile_id: order.vendor_id,
     });
 
     return order;
@@ -334,7 +362,7 @@ export class OrdersService {
 
       // Create Refund + enqueue refund-processing if paid
       if (order.payment_status === 'PAID') {
-        await tx.refund.create({
+        const refund = await tx.refund.create({
           data: {
             order_id: id,
             amount: order.total_amount,
@@ -344,6 +372,7 @@ export class OrdersService {
             requested_by: userId,
           }
         });
+        await this.refundQueue.add('process-refund', { refund_id: refund.id });
       } else if (Number(order.wallet_amount_used) > 0) {
         // Refund to wallet instantly if paid partially via wallet and payment_status is PENDING
         const wallet = await tx.userWallet.findUnique({ where: { user_id: userId } });

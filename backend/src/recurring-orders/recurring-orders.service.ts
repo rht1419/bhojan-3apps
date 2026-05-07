@@ -81,6 +81,7 @@ export class RecurringOrdersService {
     });
 
     await this.recurringQueue.add(
+      'auto-place-order',
       { recurring_order_id: record.id },
       { delay: Math.max(0, nextOrderAt.getTime() - Date.now()), jobId: `recurring:${record.id}` },
     );
@@ -165,6 +166,7 @@ export class RecurringOrdersService {
     if (dto.frequency && dto.frequency !== existing.frequency && nextOrderAt) {
       await this.recurringQueue.removeJobs(`recurring:${id}`);
       await this.recurringQueue.add(
+        'auto-place-order',
         { recurring_order_id: id },
         { delay: Math.max(0, nextOrderAt.getTime() - Date.now()), jobId: `recurring:${id}` },
       );
@@ -278,6 +280,7 @@ export class RecurringOrdersService {
       data: { next_order_at: nextOrderAt },
     });
     await this.recurringQueue.add(
+      'auto-place-order',
       { recurring_order_id: id },
       { delay: Math.max(0, nextOrderAt.getTime() - Date.now()), jobId: `recurring:${id}` },
     );

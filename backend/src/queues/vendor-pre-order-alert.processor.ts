@@ -19,15 +19,57 @@ export class VendorPreOrderAlertProcessor {
     private readonly fcm: FcmService,
   ) {}
 
-  @Process()
+  @Process('alert')
   async handle(job: Job<VendorPreOrderAlertJob>): Promise<void> {
-    // TODO: Phase 10 (Shreyas)
-    // Triggered when vendor creates a holiday that conflicts with scheduled pre-orders
-    // 1. Fetch vendor device tokens
-    // 2. Send FCM alert: "{N} pre-orders exist for {date} — they will not be fulfilled"
-    // 3. Log NotificationLog for vendor
-    this.logger.log(
-      `Pre-order alert: vendor ${job.data.vendor_profile_id} has ${job.data.affected_order_count} orders on ${job.data.holiday_date}`,
-    );
+    const { vendor_profile_id, holiday_date, affected_order_count } = job.data;
+
+    try {
+      // 1. Fetch vendor profile and user tokens
+      const vendor = await this.prisma.vendorProfile.findUnique({
+        where: { id: vendor_profile_id },
+        include: {
+          user: {
+            include: {
+              device_tokens: {
+                where: { app_type: 'VENDOR' }
+              }
+            }
+          }
+        }
+      });
+
+      if (!vendor || !vendor.user) {
+        this.logger.error(`Vendor or user not found for profile ${vendor_profile_id}`);
+        return;
+      }
+
+      const tokens = vendor.user.device_tokens.map(t => t.fcm_token);
+      const title = 'Pre-order Conflict Alert';
+      const body = `You have ${affected_order_count} pre-orders for ${holiday_date} which is marked as a holiday. These orders will not be fulfilled.`;
+
+      // 2. Send FCM
+      if (tokens.length > 0) {
+        await this.fcm.sendToTokens(tokens, {
+          title,
+          body,
+          data: { type: 'HOLIDAY_CONFLICT', holiday_date }
+        });
+      }
+
+      // 3. Log Notification
+      await this.prisma.notificationLog.create({
+        data: {
+          user_id: vendor.user.id,
+          title,
+          body,
+          type: 'VENDOR_ALERT',
+        }
+      });
+
+      this.logger.log(`Pre-order alert sent to vendor ${vendor_profile_id} for ${holiday_date}`);
+    } catch (error) {
+      this.logger.error(`Failed to process pre-order alert for vendor ${vendor_profile_id}: ${error.message}`);
+      throw error;
+    }
   }
 }
