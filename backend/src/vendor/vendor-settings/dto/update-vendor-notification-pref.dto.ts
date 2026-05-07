@@ -9,4 +9,5 @@ export class UpdateVendorNotificationPrefDto {
   @IsOptional() @IsBoolean() order_ready?: boolean;
   @IsOptional() @IsBoolean() low_stock?: boolean;
   @IsOptional() @IsBoolean() daily_summary?: boolean;
+  @IsOptional() @IsBoolean() push_enabled?: boolean;
 }

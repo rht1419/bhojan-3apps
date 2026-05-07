@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { AppType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FcmService } from './fcm.service.js';
 import { RegisterDeviceDto } from './dto/register-device.dto.js';
@@ -12,10 +13,11 @@ export class NotificationsService {
   ) {}
 
   async registerDevice(userId: string, dto: RegisterDeviceDto) {
+    const appType = dto.app_type ?? AppType.USER;
     await this.prisma.deviceToken.upsert({
       where: { fcm_token: dto.fcm_token },
-      create: { user_id: userId, fcm_token: dto.fcm_token, platform: dto.platform, app_type: dto.app_type },
-      update: { user_id: userId, platform: dto.platform, app_type: dto.app_type },
+      create: { user_id: userId, fcm_token: dto.fcm_token, platform: dto.platform, app_type: appType },
+      update: { user_id: userId, platform: dto.platform, app_type: appType },
     });
     return { success: true };
   }

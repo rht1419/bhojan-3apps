@@ -614,8 +614,15 @@ export class VendorOrdersService {
       where: { vendor_id: vendor.id, status: { in: ['ACCEPTED', 'PREPARING'] } },
     });
 
-    const orderLimits = vendor.settings?.order_limits as { daily_max?: number; concurrent_max?: number } | null;
-    const concurrentMax = orderLimits?.concurrent_max ?? 20;
+    const orderLimits = vendor.settings?.order_limits as {
+      daily_max?: number;
+      concurrent_max?: number;
+      max_parallel_preparing?: number;
+      max_orders_per_hour?: number;
+      max_per_hour?: number;
+    } | null;
+    const concurrentMax =
+      orderLimits?.concurrent_max ?? orderLimits?.max_parallel_preparing ?? orderLimits?.max_orders_per_hour ?? orderLimits?.max_per_hour ?? 20;
 
     return {
       current_active_orders: activeOrders,
