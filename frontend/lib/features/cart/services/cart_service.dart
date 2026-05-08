@@ -30,7 +30,7 @@ class CartService {
     int quantity = 1,
     String? notes,
   }) async {
-    final res = await _client.post(ApiEndpoints.cartAddItem, data: {
+    await _client.post(ApiEndpoints.cartAddItem, data: {
       'vendor_id': vendorId,
       'tenant_id': tenantId,
       'menu_item_id': menuItemId,
@@ -39,38 +39,58 @@ class CartService {
       'quantity': quantity,
       if (notes != null) 'notes': notes,
     });
-    final body = res.data as Map<String, dynamic>;
-    return Cart.fromJson(body['data'] as Map<String, dynamic>);
+    final refreshed = await getCart(vendorId: vendorId, tenantId: tenantId);
+    return refreshed ??
+        Cart(
+          vendorId: vendorId,
+          vendorName: '',
+          tenantId: tenantId,
+          isVendorOpen: true,
+          vendorHint: '',
+          items: const [],
+        );
   }
 
   /// EP-103 PATCH /cart/items/:id — updates quantity or notes for a cart item.
   Future<Cart> updateItem(
     String cartItemId, {
+    required String vendorId,
+    required String tenantId,
     int? quantity,
     String? notes,
   }) async {
-    final res = await _client.dio.patch(
+    await _client.dio.patch(
       ApiEndpoints.cartUpdateItem(cartItemId),
       data: {
         if (quantity != null) 'quantity': quantity,
         if (notes != null) 'notes': notes,
       },
     );
-    final body = res.data as Map<String, dynamic>;
-    return Cart.fromJson(body['data'] as Map<String, dynamic>);
+    final refreshed = await getCart(vendorId: vendorId, tenantId: tenantId);
+    return refreshed ??
+        Cart(
+          vendorId: vendorId,
+          vendorName: '',
+          tenantId: tenantId,
+          isVendorOpen: true,
+          vendorHint: '',
+          items: const [],
+        );
   }
 
   /// EP-104 DELETE /cart/items/:id — removes one item from the cart.
   /// Returns `cart_empty: true` when the cart becomes empty.
-  Future<({Cart? cart, bool cartEmpty})> removeItem(String cartItemId) async {
-    final res = await _client.delete(ApiEndpoints.cartRemoveItem(cartItemId));
-    final body = res.data as Map<String, dynamic>;
-    final cartEmpty = body['data']?['cart_empty'] as bool? ?? false;
-    if (cartEmpty) return (cart: null, cartEmpty: true);
-    return (
-      cart: Cart.fromJson(body['data'] as Map<String, dynamic>),
-      cartEmpty: false,
-    );
+  Future<({Cart? cart, bool cartEmpty})> removeItem(
+    String cartItemId, {
+    required String vendorId,
+    required String tenantId,
+  }) async {
+    await _client.delete(ApiEndpoints.cartRemoveItem(cartItemId));
+    final refreshed = await getCart(vendorId: vendorId, tenantId: tenantId);
+    if (refreshed == null || refreshed.items.isEmpty) {
+      return (cart: null, cartEmpty: true);
+    }
+    return (cart: refreshed, cartEmpty: false);
   }
 
   /// EP-105 DELETE /cart?vendor_id= — clears the entire cart for a vendor.

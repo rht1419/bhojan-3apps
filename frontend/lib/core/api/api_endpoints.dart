@@ -2,7 +2,7 @@
 /// `BHOJAN_MODULE2_DISC_API_CONTRACTS.md` at repo root — not informal docs.
 class ApiEndpoints {
   // Base URL — overridden by AppConfig in real mode
-  static const String baseUrl = 'http://localhost:3000';
+  static const String baseUrl = 'http://187.127.160.79';
 
   // ── User App — Auth ──────────────────────────────────────────────
   static const String register = '/auth/register'; // EP-01

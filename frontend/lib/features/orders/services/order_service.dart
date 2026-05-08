@@ -10,6 +10,12 @@ class OrderService {
 
   OrderService(this._client);
 
+  num? _asNum(dynamic value) {
+    if (value is num) return value;
+    if (value is String) return num.tryParse(value);
+    return null;
+  }
+
   /// EP-108 POST /orders — place a new order from cart.
   Future<String> placeOrder({
     required String cartSessionId,
@@ -27,7 +33,7 @@ class OrderService {
       'delivery_type': deliveryType,
       if (deliveryAddress != null) 'delivery_address': deliveryAddress,
       if (scheduledFor != null) 'scheduled_for': scheduledFor,
-      if (notes != null) 'notes': notes,
+      if (notes != null) 'notes': {'instructions': notes},
     });
     final body = res.data as Map<String, dynamic>;
     return (body['data']?['id'] ?? body['data']?['order_id']) as String;
@@ -45,7 +51,10 @@ class OrderService {
       'limit': limit,
     });
     final body = res.data as Map<String, dynamic>;
-    final list = (body['data']?['data'] as List?) ?? [];
+    final payload = body['data'];
+    final list = payload is List
+        ? payload
+        : (payload is Map<String, dynamic> ? (payload['data'] as List?) : null) ?? [];
     return list
         .cast<Map<String, dynamic>>()
         .map(OrderSummary.fromJson)
@@ -114,7 +123,7 @@ class OrderService {
       if (t != null) timeline[s] = DateTime.parse(t);
     }
 
-    final etaMins = (data['eta_mins'] as num?)?.toInt();
+    final etaMins = _asNum(data['eta_mins'])?.toInt();
     final estimatedReady = data['ready_at'] != null
         ? DateTime.parse(data['ready_at'] as String)
         : DateTime.now().add(Duration(minutes: etaMins ?? 30));

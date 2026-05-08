@@ -368,7 +368,7 @@ describe('Discovery & Admin endpoint verification (Module 2)', () => {
       .set(auth(userToken));
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(Array.isArray(res.body.data.data.vendors)).toBe(true);
+    expect(Array.isArray(res.body.data.vendors)).toBe(true);
   });
 
   it('EP-97: site vendors with is_open=true parses as boolean', async () => {
@@ -378,7 +378,7 @@ describe('Discovery & Admin endpoint verification (Module 2)', () => {
       .query({ is_open: 'true' });
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(Array.isArray(res.body.data.data.vendors)).toBe(true);
+    expect(Array.isArray(res.body.data.vendors)).toBe(true);
   });
 
   it('EP-51/53: discovery menu + item detail', async () => {

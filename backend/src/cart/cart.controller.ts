@@ -11,7 +11,7 @@ import { Role } from '@prisma/client';
 
 @Controller('cart')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Role.USER)
+@Roles(Role.USER, Role.GUEST)
 export class CartController {
   constructor(private readonly cartService: CartService) {}
 

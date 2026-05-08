@@ -335,17 +335,28 @@ export class OrdersService {
   async cancelOrder(userId: string, id: string, dto: CancelOrderDto) {
     // EP-112
     return this.prisma.$transaction(async (tx) => {
+      const cancelReason =
+        dto.reason && dto.reason.trim().length >= 3
+          ? dto.reason.trim()
+          : 'Cancelled by user';
+
       const order = await tx.order.findUnique({ where: { id } });
 
       if (!order) throw new NotFoundException('Order not found');
       if (order.user_id !== userId) throw new ForbiddenException('Access denied');
-      if (order.status !== 'PLACED') throw new BadRequestException('Order can only be cancelled in PLACED status');
+      if (
+        order.status === 'COMPLETED' ||
+        order.status === 'CANCELLED' ||
+        order.status === 'REJECTED'
+      ) {
+        throw new BadRequestException('Order cannot be cancelled in its current status');
+      }
 
       const cancelledOrder = await tx.order.update({
         where: { id },
         data: {
           status: 'CANCELLED',
-          cancel_reason: dto.reason,
+          cancel_reason: cancelReason,
           cancelled_by: userId,
           cancelled_by_role: 'USER',
           cancelled_at: new Date(),
@@ -366,7 +377,7 @@ export class OrdersService {
           data: {
             order_id: id,
             amount: order.total_amount,
-            reason: dto.reason || 'User cancelled order',
+            reason: cancelReason,
             status: 'PENDING',
             initiated_by: userId,
             requested_by: userId,

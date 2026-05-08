@@ -58,6 +58,7 @@ describe('RecurringOrdersService', () => {
 
     expect(prisma.recurringOrder.create).toHaveBeenCalled();
     expect(queue.add).toHaveBeenCalledWith(
+      'auto-place-order',
       { recurring_order_id: 'ro-1' },
       expect.objectContaining({ jobId: 'recurring:ro-1' }),
     );
@@ -131,6 +132,7 @@ describe('RecurringOrdersService', () => {
       data: { next_order_at: expect.any(Date) },
     });
     expect(queue.add).toHaveBeenCalledWith(
+      'auto-place-order',
       { recurring_order_id: 'ro-1' },
       expect.objectContaining({ jobId: 'recurring:ro-1' }),
     );

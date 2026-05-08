@@ -1,5 +1,12 @@
 import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/models/vendor_order_item.dart';
+import 'dart:convert';
+
+num? _asNum(dynamic value) {
+  if (value is num) return value;
+  if (value is String) return num.tryParse(value);
+  return null;
+}
 
 class VendorOrderModel {
   final String id;
@@ -72,28 +79,49 @@ class VendorOrderModel {
     final etaDisplay =
         rawEta != null ? '${rawEta}m' : (json['eta'] as String? ?? '—');
 
+    String? parsedNotes;
+    final rawNotes = json['notes'];
+    if (rawNotes is String) {
+      try {
+        final decoded = jsonDecode(rawNotes);
+        if (decoded is Map<String, dynamic>) {
+          parsedNotes = decoded['instructions']?.toString() ?? rawNotes;
+        } else {
+          parsedNotes = rawNotes;
+        }
+      } catch (_) {
+        parsedNotes = rawNotes;
+      }
+    } else if (rawNotes is Map<String, dynamic>) {
+      parsedNotes = rawNotes['instructions']?.toString();
+    }
+
     return VendorOrderModel(
-      id: json['id'] as String,
+      id: (json['id'] ?? json['order_id'] ?? '') as String,
       orderNumber: json['order_number'] as String? ?? '',
-      createdAt: json['created_at'] != null
-          ? DateTime.parse(json['created_at'] as String)
+      createdAt: (json['created_at'] ?? json['placed_at']) != null
+          ? DateTime.parse((json['created_at'] ?? json['placed_at']) as String)
           : DateTime.now(),
-      itemsCount: (json['items_count'] as num?)?.toInt() ?? rawItems.length,
-      amount: (json['grand_total'] as num?)?.toDouble() ??
-          (json['amount'] as num?)?.toDouble() ?? 0.0,
+      itemsCount: _asNum(json['items_count'])?.toInt() ??
+          _asNum(json['item_count'])?.toInt() ??
+          rawItems.length,
+      amount: _asNum(json['grand_total'])?.toDouble() ??
+          _asNum(json['total_amount'])?.toDouble() ??
+          _asNum(json['amount'])?.toDouble() ?? 0.0,
       status: status,
       orderType: json['type'] as String? ?? json['order_type'] as String? ?? 'INSTANT',
       eta: etaDisplay,
       isVegetarian: json['is_vegetarian'] as bool? ?? true,
       dietaryTags: rawTags,
       customerName: (json['user']?['full_name'] ??
+              json['user_name'] ??
               json['customer_name'] ??
               'Customer') as String,
-      specialNotes: json['notes'] as String?,
+      specialNotes: parsedNotes,
       items: rawItems.map(VendorOrderItem.fromJson).toList().cast<VendorOrderItem>(),
-      subtotal: (json['subtotal'] as num?)?.toDouble() ?? 0.0,
-      taxes: (json['tax'] as num?)?.toDouble() ?? 0.0,
-      deliveryFee: (json['delivery_fee'] as num?)?.toDouble() ?? 0.0,
+      subtotal: _asNum(json['subtotal'])?.toDouble() ?? 0.0,
+      taxes: _asNum(json['tax'])?.toDouble() ?? 0.0,
+      deliveryFee: _asNum(json['delivery_fee'])?.toDouble() ?? 0.0,
       deliveryType: json['delivery_type'] as String? ?? 'DINE_IN',
       deliveryAddress: json['delivery_address'] as String?,
     );

@@ -144,6 +144,10 @@ class CheckoutNotifier extends StateNotifier<CheckoutState> {
       state = state.copyWith(error: 'Cart is empty or session expired.');
       return null;
     }
+    if (cart.items.isEmpty) {
+      state = state.copyWith(error: 'Cart is empty.');
+      return null;
+    }
 
     state = state.copyWith(isSubmitting: true, error: null);
 
@@ -175,6 +179,10 @@ class CheckoutNotifier extends StateNotifier<CheckoutState> {
                 ? state.specialInstructions
                 : null,
           );
+
+      // Important: prevent reuse of a stale cart session after placing an order.
+      // This also keeps UI consistent (cart should be empty after checkout).
+      await _ref.read(cartProvider.notifier).clearCart();
 
       state = state.copyWith(isSubmitting: false);
       return orderId;

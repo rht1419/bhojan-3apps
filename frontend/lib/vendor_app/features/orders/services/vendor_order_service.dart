@@ -21,7 +21,10 @@ class VendorOrderService {
       'page': page,
     });
     final body = res.data as Map<String, dynamic>;
-    final list = (body['data']?['data'] as List?) ?? [];
+    final payload = body['data'];
+    final list = payload is List
+        ? payload
+        : (payload is Map<String, dynamic> ? (payload['data'] as List?) : null) ?? [];
     return list
         .cast<Map<String, dynamic>>()
         .map(VendorOrderModel.fromJson)

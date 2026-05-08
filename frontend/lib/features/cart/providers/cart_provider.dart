@@ -29,7 +29,7 @@ class CartNotifier extends AsyncNotifier<Cart?> {
         (vendorId: vendorId, tenantId: tenantId);
   }
 
-  Future<void> addItem({
+  Future<String?> addItem({
     required String vendorId,
     required String tenantId,
     required String menuItemId,
@@ -55,7 +55,12 @@ class CartNotifier extends AsyncNotifier<Cart?> {
             notes: notes,
           ),
     );
-    if (state.hasError) state = oldState;
+    if (state.hasError) {
+      final err = state.error;
+      state = oldState;
+      return err?.toString() ?? 'Could not add item to cart.';
+    }
+    return null;
   }
 
   Future<void> updateQuantity(String cartItemId, int newQuantity) async {
@@ -74,9 +79,19 @@ class CartNotifier extends AsyncNotifier<Cart?> {
     state = AsyncValue.data(oldState.copyWith(items: newItems));
 
     try {
+      final ctx = ref.read(cartVendorContextProvider);
+      if (ctx == null) {
+        state = AsyncValue.data(oldState);
+        return;
+      }
       final updated = await ref
           .read(cartServiceProvider)
-          .updateItem(cartItemId, quantity: newQuantity);
+          .updateItem(
+            cartItemId,
+            vendorId: ctx.vendorId,
+            tenantId: ctx.tenantId,
+            quantity: newQuantity,
+          );
       state = AsyncValue.data(updated);
     } catch (_) {
       state = AsyncValue.data(oldState); // revert
@@ -86,6 +101,8 @@ class CartNotifier extends AsyncNotifier<Cart?> {
   Future<void> removeItem(String cartItemId) async {
     if (state.value == null) return;
     final oldState = state.value!;
+    final ctx = ref.read(cartVendorContextProvider);
+    if (ctx == null) return;
 
     // Optimistic update
     final newItems =
@@ -94,7 +111,11 @@ class CartNotifier extends AsyncNotifier<Cart?> {
 
     try {
       final result =
-          await ref.read(cartServiceProvider).removeItem(cartItemId);
+          await ref.read(cartServiceProvider).removeItem(
+                cartItemId,
+                vendorId: ctx.vendorId,
+                tenantId: ctx.tenantId,
+              );
       if (result.cartEmpty) {
         state = const AsyncValue.data(null);
       } else {

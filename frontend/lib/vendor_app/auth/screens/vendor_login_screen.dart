@@ -37,6 +37,10 @@ class _VendorLoginScreenState extends ConsumerState<VendorLoginScreen> {
       setState(() => _errorMessage = 'Please enter your email or phone number.');
       return;
     }
+    if (identifier.contains('@')) {
+      setState(() => _errorMessage = 'OTP login is available only for phone numbers. Use password login for email.');
+      return;
+    }
 
     // For simplicity, we assume if it's mostly digits, it's a phone number.
     // In production, robust validation is needed.

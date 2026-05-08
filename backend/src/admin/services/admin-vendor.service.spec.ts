@@ -22,6 +22,7 @@ describe('AdminVendorService (EP-28/EP-29)', () => {
       role: Role.VENDOR,
       is_suspended: false,
       tenant_id: 'tenant-1',
+      vendor_profile: { id: 'vp-1' },
     });
     prisma.session.findMany.mockResolvedValue([
       { refresh_token: 'ref-1', expires_at: new Date(Date.now() + 3600_000) },
@@ -51,6 +52,7 @@ describe('AdminVendorService (EP-28/EP-29)', () => {
       role: Role.VENDOR,
       is_suspended: true,
       tenant_id: 'tenant-1',
+      vendor_profile: { id: 'vp-1' },
     });
     prisma.user.update.mockResolvedValue({});
     prisma.vendorSuspensionLog.create.mockResolvedValue({});
@@ -66,7 +68,7 @@ describe('AdminVendorService (EP-28/EP-29)', () => {
       action: AuditAction.VENDOR_REACTIVATED,
       module: AuditModule.VENDOR,
     }));
-    expect(result.message).toContain('reactivated');
+    expect(result.message).toContain('Reactivated');
   });
 });
 

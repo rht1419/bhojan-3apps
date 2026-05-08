@@ -7,7 +7,7 @@ class AppConfig {
   /// When false, they inject RealXxxService implementations backed by Dio.
   static const bool useMockServices = false;
 
-  /// API base URL — `--dart-define=API_BASE_URL` wins, then [assets/app.env.example] `API_BASE_URL`, else localhost.
+  /// API base URL — `--dart-define=API_BASE_URL` wins, then [assets/app.env.example] `API_BASE_URL`, else VPS backend.
   static String get apiBaseUrl {
     const fromDart = String.fromEnvironment('API_BASE_URL', defaultValue: '');
     if (fromDart.isNotEmpty) return fromDart;
@@ -15,7 +15,7 @@ class AppConfig {
       final v = dotenv.maybeGet('API_BASE_URL')?.trim();
       if (v != null && v.isNotEmpty) return v;
     }
-    return 'http://localhost:3000';
+    return 'http://187.127.160.79';
   }
 
   /// Supabase project URL — `--dart-define=SUPABASE_URL` wins, then [assets/app.env.example].

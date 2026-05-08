@@ -153,7 +153,13 @@ export class VendorService {
   // ── EP-18: Vendor Login ────────────────────────────────────────────────────
 
   async login(dto: VendorLoginDto, ip?: string, device?: string) {
-    const user = await this.prisma.user.findFirst({ where: { phone: dto.phone, role: Role.VENDOR } });
+    const loginId = dto.phone.trim();
+    const user = await this.prisma.user.findFirst({
+      where: {
+        role: Role.VENDOR,
+        OR: [{ phone: loginId }, { email: loginId.toLowerCase() }],
+      },
+    });
     if (!user) {
       throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'No account found.' });
     }
@@ -171,7 +177,7 @@ export class VendorService {
       throw new ForbiddenException({ code: 'ACCOUNT_DELETED', message: 'This account no longer exists.' });
     }
 
-    const attemptsKey = `login_attempts:${dto.phone}`;
+    const attemptsKey = `login_attempts:${loginId.toLowerCase()}`;
     const attempts = parseInt((await this.redis.get(attemptsKey)) ?? '0', 10);
     if (attempts >= MAX_LOGIN_ATTEMPTS) {
       throw new HttpException(

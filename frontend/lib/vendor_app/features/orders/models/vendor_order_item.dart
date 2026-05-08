@@ -17,16 +17,30 @@ class VendorOrderItem {
 
   double get lineTotal => quantity * price;
 
+  static num? _asNum(dynamic value) {
+    if (value is num) return value;
+    if (value is String) return num.tryParse(value);
+    return null;
+  }
+
   factory VendorOrderItem.fromJson(Map<String, dynamic> json) {
-    final rawAddons = (json['addons'] as List?)?.cast<String>() ?? [];
+    final rawAddons = (json['addons'] as List?) ?? const [];
+    final addons = rawAddons
+        .map((a) {
+          if (a is String) return a;
+          if (a is Map<String, dynamic>) return (a['name'] ?? '').toString();
+          return '';
+        })
+        .where((a) => a.isNotEmpty)
+        .toList();
     return VendorOrderItem(
-      id: json['id'] as String? ?? '',
+      id: (json['id'] ?? json['order_item_id'] ?? '') as String,
       name: json['name'] as String? ?? '',
-      quantity: (json['quantity'] as num?)?.toInt() ?? 1,
-      price: (json['unit_price'] as num?)?.toDouble() ??
-          (json['price'] as num?)?.toDouble() ?? 0.0,
+      quantity: _asNum(json['quantity'])?.toInt() ?? 1,
+      price: _asNum(json['unit_price'])?.toDouble() ??
+          _asNum(json['price'])?.toDouble() ?? 0.0,
       variant: json['variant_name'] as String?,
-      addons: rawAddons,
+      addons: addons,
     );
   }
 }
