@@ -54,7 +54,7 @@ class OrderTrackerNotifier
     final current = state.value!;
 
     final newStatus = _statusFromString(row['status'] as String?);
-    final etaMins = _asNum(row['eta_mins'])?.toInt();
+    final etaMins = _asNum(row['eta_mins'] ?? row['eta_minutes'])?.toInt();
 
     final updatedTimeline =
         Map<OrderStatus, DateTime>.from(current.timeline);
@@ -63,7 +63,6 @@ class OrderTrackerNotifier
     final Map<String, OrderStatus> tsMap = {
       'placed_at': OrderStatus.placed,
       'accepted_at': OrderStatus.accepted,
-      'preparing_at': OrderStatus.preparing,
       'ready_at': OrderStatus.ready,
       'completed_at': OrderStatus.completed,
       'cancelled_at': OrderStatus.cancelled,
@@ -73,8 +72,10 @@ class OrderTrackerNotifier
       if (ts != null) updatedTimeline[status] = DateTime.parse(ts);
     });
 
-    final estimatedReady = row['ready_at'] != null
-        ? DateTime.parse(row['ready_at'] as String)
+    final estimatedReady = row['estimated_ready_at'] != null
+        ? DateTime.parse(row['estimated_ready_at'] as String)
+        : row['ready_at'] != null
+            ? DateTime.parse(row['ready_at'] as String)
         : DateTime.now().add(Duration(minutes: etaMins ?? 30));
 
     state = AsyncData(current.copyWith(

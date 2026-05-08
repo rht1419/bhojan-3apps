@@ -37,6 +37,7 @@ import { PrismaModule } from '../prisma/prisma.module.js';
       { name: 'employee-bulk-upload' },
       { name: 'audit-export' },
       { name: 'notification-fanout' },
+      { name: 'refund-processing' },
     ),
   ],
   controllers: [

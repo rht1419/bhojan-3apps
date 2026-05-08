@@ -1,5 +1,14 @@
-import { Controller, Get, Post, Patch, Body, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { AdminOrdersService } from './admin-orders.service.js';
+import { JwtAuthGuard } from '../../auth/guards/jwt.guard.js';
+import { RolesGuard } from '../../auth/guards/roles.guard.js';
+import { Roles } from '../../auth/decorators/roles.decorator.js';
+import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
+import type { JwtPayload } from '../../auth/services/jwt.service.js';
+import { Role } from '@prisma/client';
+import { AdminUpdateOrderStatusDto } from './dto/admin-update-order-status.dto.js';
+import { AdminAssignVendorDto } from './dto/admin-assign-vendor.dto.js';
+import { AdminIssueRefundDto } from './dto/admin-issue-refund.dto.js';
 
 // EP-151 GET   /admin/orders
 // EP-152 GET   /admin/orders/:id
@@ -9,6 +18,8 @@ import { AdminOrdersService } from './admin-orders.service.js';
 // EP-156 GET   /admin/orders/analytics
 
 @Controller('admin/orders')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN)
 export class AdminOrdersController {
   constructor(private readonly adminOrdersService: AdminOrdersService) {}
 
@@ -28,17 +39,29 @@ export class AdminOrdersController {
   }
 
   @Patch(':id/status')
-  updateStatus(@Param('id') id: string, @Body() dto: any) {
-    return this.adminOrdersService.updateStatus(id, dto);
+  updateStatus(
+    @Param('id') id: string,
+    @Body() dto: AdminUpdateOrderStatusDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.adminOrdersService.updateStatus(id, dto, user);
   }
 
   @Patch(':id/assign-vendor')
-  assignVendor(@Param('id') id: string, @Body() dto: any) {
-    return this.adminOrdersService.assignVendor(id, dto);
+  assignVendor(
+    @Param('id') id: string,
+    @Body() dto: AdminAssignVendorDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.adminOrdersService.assignVendor(id, dto, user);
   }
 
   @Post(':id/refund')
-  issueRefund(@Param('id') id: string, @Body() dto: any) {
-    return this.adminOrdersService.issueRefund(id, dto);
+  issueRefund(
+    @Param('id') id: string,
+    @Body() dto: AdminIssueRefundDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.adminOrdersService.issueRefund(id, dto, user);
   }
 }

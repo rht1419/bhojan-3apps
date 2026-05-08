@@ -1,7 +1,9 @@
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
-/// Loads bundled [assets/app.env.example] and merges `--dart-define` overrides
-/// (dart-define wins on duplicate keys). Use `--dart-define` / IDE run args for secrets.
+/// Loads env values with this precedence:
+/// 1) `assets/app.env` (local overrides, if present)
+/// 2) `assets/app.env.example` (checked-in defaults)
+/// 3) `--dart-define` overrides (highest precedence)
 Future<void> loadAppEnv() async {
   const dartSupabaseUrl =
       String.fromEnvironment('SUPABASE_URL', defaultValue: '');
@@ -14,6 +16,17 @@ Future<void> loadAppEnv() async {
   if (dartSupabaseAnon.isNotEmpty)
     mergeWith['SUPABASE_ANON_KEY'] = dartSupabaseAnon;
   if (dartApiBase.isNotEmpty) mergeWith['API_BASE_URL'] = dartApiBase;
+
+  try {
+    await dotenv.load(
+      fileName: 'assets/app.env',
+      mergeWith: mergeWith,
+      isOptional: false,
+    );
+    return;
+  } catch (_) {
+    // Fallback to checked-in defaults when local env is unavailable.
+  }
 
   await dotenv.load(
     fileName: 'assets/app.env.example',
