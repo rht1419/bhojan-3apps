@@ -164,4 +164,22 @@ class ApiEndpoints {
       '/vendor/settings/order-limits'; // EP-134 PATCH
   static const String vendorSettingsCapacity =
       '/vendor/settings/capacity'; // EP-135 PATCH
+
+  // ── Admin App — Orders (EP-151 → EP-156) ────────────────────────
+  static const String adminOrders = '/admin/orders'; // EP-151 GET
+  static const String adminOrdersAnalytics = '/admin/orders/analytics'; // EP-156 GET
+  static String adminOrderById(String id) => '/admin/orders/$id'; // EP-153 GET
+  static String adminOrderStatus(String id) => '/admin/orders/$id/status'; // EP-154 PATCH
+  static String adminOrderRefund(String id) => '/admin/orders/$id/refund'; // EP-155 POST
+  static String adminOrderNotes(String id) => '/admin/orders/$id/notes'; // EP-156 POST
+
+  // ── Admin App — Notifications & Broadcasts (EP-157 → EP-159) ──
+  static const String adminBroadcast = '/admin/notifications/broadcast'; // EP-157 POST
+  static const String adminBroadcasts = '/admin/notifications/broadcasts'; // EP-158 GET
+  static String adminBroadcastReport(String id) =>
+      '/admin/notifications/broadcasts/$id/report'; // EP-159 GET
+
+  // ── Admin App — Analytics (EP-160) ──────────────────────────────
+  static const String adminRecurringAnalytics =
+      '/admin/analytics/recurring-summary'; // EP-160 GET
 }

@@ -150,22 +150,22 @@ class _AdminLiveOrdersScreenState extends ConsumerState<AdminLiveOrdersScreen> {
         crossAxisSpacing: 8,
         childAspectRatio: 1.4,
         children: [
-          _buildKPICard('Active', kpis.totalActive.toString(), Icons.rocket_launch, Colors.blue),
-          _buildKPICard('Delayed', kpis.delayed.toString(), Icons.timer_outlined, Colors.red),
-          _buildKPICard('Cancelled', kpis.cancelled.toString(), Icons.cancel_outlined, Colors.orange),
-          _buildKPICard('Avg Prep', kpis.avgPrepTime, Icons.shutter_speed, Colors.green),
+          _buildKPICard('Total Orders', kpis.totalOrders.toString(), Icons.shopping_bag_outlined, Colors.blue),
+          _buildKPICard('Revenue', '₹${kpis.totalRevenue.toInt()}', Icons.payments_outlined, Colors.green),
+          _buildKPICard('Refunds', kpis.pendingRefunds.toString(), Icons.undo_outlined, Colors.red),
+          _buildKPICard('Completion', '${kpis.completionRate}%', Icons.check_circle_outline, Colors.orange),
         ],
       );
     }
     return Row(
       children: [
-        Expanded(child: _buildKPICard('Active', kpis.totalActive.toString(), Icons.rocket_launch, Colors.blue)),
+        Expanded(child: _buildKPICard('Total Orders', kpis.totalOrders.toString(), Icons.shopping_bag_outlined, Colors.blue)),
         const SizedBox(width: 8),
-        Expanded(child: _buildKPICard('Delayed', kpis.delayed.toString(), Icons.timer_outlined, Colors.red)),
+        Expanded(child: _buildKPICard('Revenue', '₹${kpis.totalRevenue.toInt()}', Icons.payments_outlined, Colors.green)),
         const SizedBox(width: 8),
-        Expanded(child: _buildKPICard('Cancelled', kpis.cancelled.toString(), Icons.cancel_outlined, Colors.orange)),
+        Expanded(child: _buildKPICard('Refunds', kpis.pendingRefunds.toString(), Icons.undo_outlined, Colors.red)),
         const SizedBox(width: 8),
-        Expanded(child: _buildKPICard('Avg Prep', kpis.avgPrepTime, Icons.shutter_speed, Colors.green)),
+        Expanded(child: _buildKPICard('Completion', '${kpis.completionRate}%', Icons.check_circle_outline, Colors.orange)),
       ],
     );
   }

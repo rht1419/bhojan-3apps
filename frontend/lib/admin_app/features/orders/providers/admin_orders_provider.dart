@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bhojan_frontend/features/orders/models/order_tracker_model.dart';
 import 'package:bhojan_frontend/admin_app/features/orders/models/admin_order_model.dart';
+import 'package:bhojan_frontend/admin_app/features/orders/services/admin_orders_service.dart';
 
 class AdminOrdersState {
   final List<AdminOrderModel> orders;
@@ -41,7 +42,10 @@ class AdminOrdersState {
 }
 
 class AdminOrdersNotifier extends StateNotifier<AdminOrdersState> {
-  AdminOrdersNotifier() : super(AdminOrdersState(orders: [], kpis: AdminOrderKPIs.empty())) {
+  final AdminOrdersService _service;
+
+  AdminOrdersNotifier(this._service)
+      : super(AdminOrdersState(orders: [], kpis: AdminOrderKPIs.empty())) {
     loadOrders();
   }
 
@@ -50,83 +54,60 @@ class AdminOrdersNotifier extends StateNotifier<AdminOrdersState> {
     String? vendorId,
     String? status,
     DateTimeRange? dateRange,
+    String? q,
   }) async {
-    state = state.copyWith(isLoading: true);
-    // Simulated EP-151
-    await Future.delayed(const Duration(seconds: 1));
-    
-    final mockOrders = [
-      AdminOrderModel(
-        orderId: 'ORD-101',
-        orderNumber: 'BHJ-20260506-0042',
-        tenantName: 'Acme Corp',
-        vendorName: 'Green Bites',
-        userName: 'Nandan S',
-        orderType: 'INSTANT',
-        status: OrderStatus.completed,
-        paymentStatus: 'PAID',
-        totalAmount: 258.00,
-        placedAt: DateTime.now().subtract(const Duration(hours: 2)),
-        items: [AdminOrderItem(name: 'Paneer Butter Masala', quantity: 2, price: 180)],
-        internalNotes: [AdminInternalNote(note: 'User reported slow delivery.', addedBy: 'System', addedAt: DateTime.now().subtract(const Duration(hours: 1)))],
-      ),
-      AdminOrderModel(
-        orderId: 'ORD-102',
-        orderNumber: 'BHJ-20260506-0043',
-        tenantName: 'Globex Inc',
-        vendorName: 'Spicy Garden',
-        userName: 'Sarah K',
-        orderType: 'PRE_ORDER',
-        status: OrderStatus.preparing,
-        paymentStatus: 'PAID',
-        totalAmount: 120.00,
-        placedAt: DateTime.now().subtract(const Duration(minutes: 45)),
-        items: [AdminOrderItem(name: 'Veg Fried Rice', quantity: 1, price: 120)],
-      ),
-    ];
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      final result = await _service.listOrders(
+        tenantId: tenantId,
+        vendorId: vendorId,
+        status: status,
+        dateRange: dateRange,
+        q: q,
+      );
 
-    final mockKPIs = AdminOrderKPIs(
-      totalActive: 42,
-      delayed: 5,
-      cancelled: 3,
-      avgPrepTime: '18 min',
-    );
-
-    final mockTenants = ['ALL', 'Acme Corp', 'Globex Inc', 'Soylent Corp', 'Initech'];
-    final mockVendors = ['ALL', 'Green Bites', 'Spicy Garden', 'Urban Kitchen', 'Blue Tokai'];
-
-    state = state.copyWith(
-      orders: mockOrders, 
-      kpis: mockKPIs, 
-      availableTenants: mockTenants, 
-      availableVendors: mockVendors, 
-      isLoading: false
-    );
+      state = state.copyWith(
+        orders: result['orders'] as List<AdminOrderModel>,
+        kpis: result['kpis'] as AdminOrderKPIs,
+        isLoading: false,
+      );
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
+    }
   }
 
-  Future<void> forceStatusUpdate(String orderId, OrderStatus newStatus, String reason) async {
-    // Simulated EP-154
-    state = state.copyWith(isLoading: true);
-    await Future.delayed(const Duration(milliseconds: 800));
-    
-    final updatedOrders = state.orders.map((o) {
-      if (o.orderId == orderId) {
-        final newAudit = List<AdminAuditLog>.from(o.audit)
-          ..add(AdminAuditLog(
-            action: 'FORCE_STATUS',
-            changedBy: 'Admin (SA)',
-            timestamp: DateTime.now(),
-            metadata: {'old_status': o.status.toString(), 'new_status': newStatus.toString(), 'reason': reason},
-          ));
-        return o.copyWith(status: newStatus, audit: newAudit);
-      }
-      return o;
-    }).toList();
+  Future<AdminOrderModel?> getOrderDetail(String orderId) async {
+    try {
+      return await _service.getOrderDetail(orderId);
+    } catch (e) {
+      state = state.copyWith(error: e.toString());
+      return null;
+    }
+  }
 
-    state = state.copyWith(orders: updatedOrders, isLoading: false);
+  Future<void> forceStatusUpdate(
+      String orderId, OrderStatus newStatus, String reason) async {
+    state = state.copyWith(isLoading: true);
+    try {
+      await _service.forceUpdateStatus(orderId, newStatus.name.toUpperCase(), reason);
+      await loadOrders();
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
+    }
+  }
+
+  Future<void> addAdminNote(String orderId, String note) async {
+    try {
+      await _service.addAdminNote(orderId, note);
+      await loadOrders();
+    } catch (e) {
+      state = state.copyWith(error: e.toString());
+    }
   }
 }
 
-final adminOrdersProvider = StateNotifierProvider<AdminOrdersNotifier, AdminOrdersState>((ref) {
-  return AdminOrdersNotifier();
+final adminOrdersProvider =
+    StateNotifierProvider<AdminOrdersNotifier, AdminOrdersState>((ref) {
+  final service = ref.watch(adminOrdersServiceProvider);
+  return AdminOrdersNotifier(service);
 });

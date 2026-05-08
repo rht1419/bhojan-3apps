@@ -29,6 +29,23 @@ class AdminBroadcastModel {
     required this.status,
   });
 
+  factory AdminBroadcastModel.fromJson(Map<String, dynamic> json) {
+    return AdminBroadcastModel(
+      id: json['id'] ?? '',
+      title: json['title'] ?? '',
+      body: json['body'] ?? '',
+      channels: ['PUSH'], // Default to PUSH for now as per backend
+      segmentType: json['segment_type'] ?? 'ALL',
+      sentBy: json['sent_by'] ?? 'System',
+      sentAt: json['sent_at'] != null ? DateTime.parse(json['sent_at']) : DateTime.now(),
+      totalSent: json['total_sent'] ?? 0,
+      deliveredCount: json['delivered_count'] ?? 0,
+      openedCount: json['opened_count'] ?? 0,
+      ctrPct: (json['ctr_pct'] as num?)?.toDouble() ?? 0.0,
+      status: json['sent_at'] != null ? BroadcastStatus.sent : BroadcastStatus.queued,
+    );
+  }
+
   factory AdminBroadcastModel.mock() => AdminBroadcastModel(
     id: 'BR-001',
     title: 'Lunch Offer Alert!',
