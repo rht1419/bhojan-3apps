@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 class CartItem {
   final String id;
   final String menuId;
@@ -158,7 +156,7 @@ class Cart {
     final vendorInfo = json['vendor'] as Map<String, dynamic>?;
 
     return Cart(
-      cartSessionId: json['id'] as String? ?? '',
+      cartSessionId: (json['cart_id'] ?? json['id'] ?? '') as String,
       vendorId: (json['vendor_id'] ?? vendorInfo?['id'] ?? '') as String,
       vendorName: (json['vendor_name'] ??
               vendorInfo?['business_name'] ??

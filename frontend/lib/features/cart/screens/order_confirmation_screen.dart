@@ -4,12 +4,20 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
-import '../../../core/widgets/bhojan_buttons.dart';
 
 class OrderConfirmationScreen extends ConsumerWidget {
   final String orderId;
+  final String? vendorName;
+  final String? itemName;
+  final String? deliveryTypeLabel;
 
-  const OrderConfirmationScreen({super.key, required this.orderId});
+  const OrderConfirmationScreen({
+    super.key,
+    required this.orderId,
+    this.vendorName,
+    this.itemName,
+    this.deliveryTypeLabel,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -146,9 +154,17 @@ class OrderConfirmationScreen extends ConsumerWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('The Green Bowl', style: AppTextStyles.labelLarge.copyWith(fontSize: 15)),
+                                Text(
+                                  itemName?.isNotEmpty == true ? itemName! : 'Your order item',
+                                  style: AppTextStyles.labelLarge.copyWith(fontSize: 15),
+                                ),
                                 const SizedBox(height: 2),
-                                Text('Preparing your order...', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600)),
+                                Text(
+                                  (vendorName?.isNotEmpty == true
+                                          ? '$vendorName is preparing your order...'
+                                          : 'Preparing your order...'),
+                                  style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600),
+                                ),
                               ],
                             ),
                           ),
@@ -174,7 +190,14 @@ class OrderConfirmationScreen extends ConsumerWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('Pickup at Counter', style: AppTextStyles.labelLarge.copyWith(fontSize: 15)),
+                                Text(
+                                  deliveryTypeLabel == 'Desk Delivery'
+                                      ? 'Desk Delivery'
+                                      : deliveryTypeLabel == 'Takeaway'
+                                          ? 'Pickup at Counter'
+                                          : 'Dine In',
+                                  style: AppTextStyles.labelLarge.copyWith(fontSize: 15),
+                                ),
                                 const SizedBox(height: 2),
                                 Text('Please show your order number.', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600)),
                               ],

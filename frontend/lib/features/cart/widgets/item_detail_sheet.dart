@@ -42,6 +42,10 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
   late Set<String> _selectedAddOnIds;
   late TextEditingController _notesController;
   bool _isOutOfStock = false; // Mocking OOS state
+  bool _isSubmitting = false;
+  static final RegExp _uuidRx = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+  );
 
   @override
   void initState() {
@@ -91,39 +95,65 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
     return true;
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_canSubmit) return;
+    if (_isSubmitting) return;
 
     final addOnsList = widget.availableAddOns
         .where((a) => _selectedAddOnIds.contains(a.id))
         .toList();
+    setState(() => _isSubmitting = true);
 
     if (widget.initialItem != null) {
       // Edit mode — update quantity (and notes via the real API)
-      ref.read(cartProvider.notifier).updateQuantity(
-            widget.initialItem!.id,
-            _quantity,
-          );
+      await ref.read(cartProvider.notifier).updateQuantity(
+        widget.initialItem!.id,
+        _quantity,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+      return;
     } else {
       // Add mode — call real API when vendorId/tenantId are available
       final vid = widget.vendorId;
       final tid = widget.tenantId;
-      if (vid != null && tid != null && widget.menuId != null) {
-        ref.read(cartProvider.notifier).addItem(
-              vendorId: vid,
-              tenantId: tid,
-              menuItemId: widget.menuId!,
-              variantId: _selectedVariant?.id,
-              addonIds: addOnsList.map((a) => a.id).toList(),
-              quantity: _quantity,
-              notes: _notesController.text.isNotEmpty
-                  ? _notesController.text
-                  : null,
-            );
+      if (vid == null || tid == null || tid.isEmpty || widget.menuId == null) {
+        if (mounted) {
+          setState(() => _isSubmitting = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Unable to add item. Please retry.')),
+          );
+        }
+        return;
       }
+      final safeVariantId =
+          (_selectedVariant != null && _uuidRx.hasMatch(_selectedVariant!.id))
+              ? _selectedVariant!.id
+              : null;
+      final safeAddonIds = addOnsList
+          .map((a) => a.id)
+          .where((id) => _uuidRx.hasMatch(id))
+          .toList();
+      final error = await ref.read(cartProvider.notifier).addItem(
+        vendorId: vid,
+        tenantId: tid,
+        menuItemId: widget.menuId!,
+        variantId: safeVariantId,
+        addonIds: safeAddonIds,
+        quantity: _quantity,
+        notes: _notesController.text.isNotEmpty ? _notesController.text : null,
+      );
+      if (!mounted) return;
+      if (error == null) {
+        Navigator.of(context).pop(true);
+        return;
+      }
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error)),
+      );
+      return;
     }
-
-    Navigator.of(context).pop();
   }
 
   @override
@@ -292,8 +322,8 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
                         const SizedBox(width: 16),
                         Expanded(
                           child: BhojanPrimaryButton(
-                            text: buttonLabel,
-                            onPressed: _canSubmit ? _submit : null,
+                            text: _isSubmitting ? 'Adding...' : buttonLabel,
+                            onPressed: (_canSubmit && !_isSubmitting) ? _submit : null,
                           ),
                         ),
                       ],

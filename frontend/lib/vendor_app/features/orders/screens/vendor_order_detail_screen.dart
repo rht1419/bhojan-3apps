@@ -23,6 +23,14 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
   final TextEditingController _etaController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(vendorOrdersProvider.notifier).refreshOrderById(widget.orderId);
+    });
+  }
+
+  @override
   void dispose() {
     _etaController.dispose();
     super.dispose();
@@ -59,7 +67,10 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
     );
 
     if (confirm == true && mounted) {
-      ref.read(vendorOrdersProvider.notifier).rejectOrder(orderId);
+      ref.read(vendorOrdersProvider.notifier).rejectOrder(
+        orderId,
+        reason: 'Rejected by vendor',
+      );
       _showRefundSnackbar(context);
       context.pop();
     }
@@ -78,7 +89,10 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
 
     if (confirm == true && mounted) {
       // For now, map cancel to reject state
-      ref.read(vendorOrdersProvider.notifier).rejectOrder(orderId);
+      ref.read(vendorOrdersProvider.notifier).rejectOrder(
+        orderId,
+        reason: 'Cancelled by vendor',
+      );
       _showRefundSnackbar(context);
       context.pop();
     }
@@ -105,11 +119,7 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
           }
           final order = state.orders[orderIndex];
 
-          // Provide mock items if none exist
-          final items = order.items.isNotEmpty ? order.items : [
-            VendorOrderItem(id: '1', name: 'Paneer Butter Masala', quantity: 2, price: 250, variant: 'Medium Spicy'),
-            VendorOrderItem(id: '2', name: 'Garlic Naan', quantity: 4, price: 40, addons: ['Extra Butter']),
-          ];
+          final items = order.items;
           final subtotal = order.subtotal > 0 ? order.subtotal : items.fold(0.0, (sum, i) => sum + i.lineTotal);
           final taxes = order.taxes > 0 ? order.taxes : subtotal * 0.05;
           final deliveryFee = order.deliveryFee > 0 ? order.deliveryFee : 40.0;
@@ -207,7 +217,7 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
             ),
             const SizedBox(height: 12),
           ],
-          if (order.specialNotes != null || true) // Show mock note
+          if (order.specialNotes != null && order.specialNotes!.isNotEmpty)
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -221,7 +231,7 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      order.specialNotes ?? 'Customer requested extra spicy and no onions in the curry.',
+                      order.specialNotes!,
                       style: GoogleFonts.manrope(fontSize: 13, color: Colors.grey.shade800),
                     ),
                   ),
@@ -428,7 +438,15 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
                   flex: 2,
                   child: ElevatedButton(
                     onPressed: () {
-                      ref.read(vendorOrdersProvider.notifier).acceptOrder(order.id);
+                      final etaRaw = _etaController.text.trim();
+                      final parsedEta = int.tryParse(
+                        etaRaw.replaceAll(RegExp(r'[^0-9]'), ''),
+                      );
+                      final etaMins = (parsedEta != null && parsedEta > 0) ? parsedEta : 15;
+                      ref.read(vendorOrdersProvider.notifier).acceptOrder(
+                            order.id,
+                            etaMins: etaMins,
+                          );
                     },
                     style: ElevatedButton.styleFrom(backgroundColor: Colors.indigo, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
                     child: Text('Accept Order', style: GoogleFonts.manrope(color: Colors.white, fontWeight: FontWeight.w700)),

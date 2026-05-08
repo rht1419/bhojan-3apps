@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
-import '../../../core/widgets/bhojan_bottom_sticky_bar.dart';
 import '../providers/cart_provider.dart';
 import '../providers/checkout_provider.dart';
 
@@ -35,10 +34,49 @@ class CheckoutScreen extends ConsumerWidget {
       body: cartState.when(
         data: (cart) {
           if (cart == null || cart.items.isEmpty) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (context.canPop()) context.pop();
-            });
-            return const SizedBox.shrink();
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.shopping_cart_outlined,
+                      size: 56,
+                      color: Colors.grey,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Your cart is empty',
+                      style: AppTextStyles.headlineSmall.copyWith(fontSize: 20),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Add items from the menu to continue checkout.',
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: 220,
+                      child: ElevatedButton(
+                        onPressed: () => context.go('/home'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                        ),
+                        child: const Text('Browse Menu'),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextButton(
+                      onPressed: () => context.push('/orders'),
+                      child: const Text('Go to Orders'),
+                    ),
+                  ],
+                ),
+              ),
+            );
           }
 
           return Column(
@@ -465,7 +503,14 @@ class CheckoutScreen extends ConsumerWidget {
                         ? () async {
                             final orderId = await ref.read(checkoutProvider.notifier).submitOrder();
                             if (orderId != null && context.mounted) {
-                              context.push('/order-confirmation/$orderId');
+                              context.push(
+                                '/order-confirmation/$orderId',
+                                extra: {
+                                  'vendorName': cart.vendorName,
+                                  'itemName': cart.items.isNotEmpty ? cart.items.first.name : null,
+                                  'deliveryType': checkoutState.deliveryType.label,
+                                },
+                              );
                             }
                           }
                         : null,

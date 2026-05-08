@@ -6,6 +6,12 @@ enum OrderCategory { active, past, upcoming }
 
 enum DeliveryType { dineIn, takeaway, deskDelivery }
 
+num? _asNum(dynamic value) {
+  if (value is num) return value;
+  if (value is String) return num.tryParse(value);
+  return null;
+}
+
 DeliveryType deliveryTypeFromString(String? raw) {
   switch (raw) {
     case 'DINE_IN':
@@ -108,8 +114,12 @@ class OrderSummary {
       placedAt: json['placed_at'] != null
           ? DateTime.parse(json['placed_at'] as String)
           : DateTime.now(),
-      itemCount: (json['items_count'] as num?)?.toInt() ?? 0,
-      totalAmount: (json['grand_total'] as num?)?.toDouble() ?? 0.0,
+      itemCount: _asNum(json['items_count'])?.toInt() ??
+          _asNum(json['item_count'])?.toInt() ??
+          ((json['items'] as List?)?.length ?? 0),
+      totalAmount: _asNum(json['grand_total'])?.toDouble() ??
+          _asNum(json['total_amount'])?.toDouble() ??
+          0.0,
       status: status,
       category: isActive ? OrderCategory.active : OrderCategory.past,
       deliveryType:
@@ -177,9 +187,9 @@ class OrderDetail extends OrderSummary {
       hasRating: base.hasRating,
       type: base.type,
       items: rawItems.map(OrderDetailItem.fromJson).toList(),
-      subtotal: (json['subtotal'] as num?)?.toDouble() ?? 0.0,
-      tax: (json['tax'] as num?)?.toDouble() ?? 0.0,
-      grandTotal: (json['grand_total'] as num?)?.toDouble() ?? 0.0,
+      subtotal: _asNum(json['subtotal'])?.toDouble() ?? 0.0,
+      tax: _asNum(json['tax'])?.toDouble() ?? 0.0,
+      grandTotal: _asNum(json['grand_total'])?.toDouble() ?? 0.0,
       paymentMethod: json['payment_method'] as String? ?? 'CASH',
       notes: json['notes'] as String?,
       scheduledFor: json['scheduled_for'] != null
@@ -210,14 +220,14 @@ class OrderDetailItem {
   });
 
   factory OrderDetailItem.fromJson(Map<String, dynamic> json) {
-    final qty = (json['quantity'] as num?)?.toInt() ?? 1;
-    final up = (json['unit_price'] as num?)?.toDouble() ?? 0.0;
+    final qty = _asNum(json['quantity'])?.toInt() ?? 1;
+    final up = _asNum(json['unit_price'])?.toDouble() ?? 0.0;
     return OrderDetailItem(
       id: json['id'] as String? ?? '',
       name: json['name'] as String? ?? '',
       quantity: qty,
       unitPrice: up,
-      subtotal: (json['subtotal'] as num?)?.toDouble() ?? up * qty,
+      subtotal: _asNum(json['subtotal'])?.toDouble() ?? up * qty,
       notes: json['notes'] as String?,
       variantName: json['variant_name'] as String?,
     );

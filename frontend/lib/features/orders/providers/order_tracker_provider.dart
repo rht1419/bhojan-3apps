@@ -15,6 +15,12 @@ class OrderTrackerNotifier
   StreamSubscription<List<Map<String, dynamic>>>? _realtimeSub;
   Timer? _pollTimer;
 
+  num? _asNum(dynamic value) {
+    if (value is num) return value;
+    if (value is String) return num.tryParse(value);
+    return null;
+  }
+
   @override
   FutureOr<OrderTrackerState> build(String arg) async {
     _orderId = arg;
@@ -48,7 +54,7 @@ class OrderTrackerNotifier
     final current = state.value!;
 
     final newStatus = _statusFromString(row['status'] as String?);
-    final etaMins = (row['eta_mins'] as num?)?.toInt();
+    final etaMins = _asNum(row['eta_mins'])?.toInt();
 
     final updatedTimeline =
         Map<OrderStatus, DateTime>.from(current.timeline);

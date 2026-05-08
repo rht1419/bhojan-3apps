@@ -4,7 +4,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 
 class CancelOrderModal extends StatefulWidget {
-  final VoidCallback onConfirm;
+  final Future<void> Function(String reason) onConfirm;
 
   const CancelOrderModal({super.key, required this.onConfirm});
 
@@ -124,9 +124,9 @@ class _CancelOrderModalState extends State<CancelOrderModal> {
                 Expanded(
                   child: ElevatedButton(
                     onPressed: _selectedReason != null 
-                        ? () {
+                        ? () async {
                             Navigator.pop(context);
-                            widget.onConfirm();
+                            await widget.onConfirm(_selectedReason!);
                           }
                         : null,
                     style: ElevatedButton.styleFrom(

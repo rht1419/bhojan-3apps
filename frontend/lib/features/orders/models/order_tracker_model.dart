@@ -2,6 +2,12 @@ import 'order_model.dart' show DeliveryType;
 
 export 'order_model.dart' show DeliveryType;
 
+num? _asNum(dynamic value) {
+  if (value is num) return value;
+  if (value is String) return num.tryParse(value);
+  return null;
+}
+
 enum OrderStatus {
   placed,
   accepted,
@@ -89,8 +95,8 @@ class OrderItem {
     return OrderItem(
       id: json['id'] as String? ?? '',
       name: json['name'] as String? ?? '',
-      quantity: (json['quantity'] as num?)?.toInt() ?? 1,
-      unitPrice: (json['unit_price'] as num?)?.toDouble() ?? 0.0,
+      quantity: _asNum(json['quantity'])?.toInt() ?? 1,
+      unitPrice: _asNum(json['unit_price'])?.toDouble() ?? 0.0,
       instructions: json['notes'] as String?,
     );
   }

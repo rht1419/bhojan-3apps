@@ -60,7 +60,6 @@ import '../admin_app/features/orders/screens/admin_order_detail_screen.dart';
 import '../admin_app/features/broadcasts/screens/admin_broadcast_composer_screen.dart';
 import '../admin_app/features/broadcasts/screens/admin_broadcast_history_screen.dart';
 import '../admin_app/features/analytics/screens/admin_notif_analytics_screen.dart';
-import 'package:bhojan_frontend/features/orders/models/order_tracker_model.dart' as common;
 import '../vendor_app/auth/screens/vendor_verify_phone_screen.dart';
 import '../vendor_app/auth/screens/vendor_registration_status_screen.dart';
 import '../vendor_app/auth/screens/vendor_activate_screen.dart';
@@ -292,7 +291,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/order-confirmation/:orderId',
         builder: (context, state) {
           final id = state.pathParameters['orderId']!;
-          return OrderConfirmationScreen(orderId: id);
+          final extra = state.extra as Map<String, dynamic>?;
+          return OrderConfirmationScreen(
+            orderId: id,
+            vendorName: extra?['vendorName'] as String?,
+            itemName: extra?['itemName'] as String?,
+            deliveryTypeLabel: extra?['deliveryType'] as String?,
+          );
         },
       ),
       GoRoute(

@@ -12,20 +12,36 @@ class ErrorInterceptor extends Interceptor {
   void onError(DioException err, ErrorInterceptorHandler handler) {
     if (err.response != null) {
       final data = err.response!.data;
-      if (data is Map<String, dynamic> && data['success'] == false) {
-        // Enforce the standard error envelope
-        final error = data['error'];
-        dynamic rawMessage = error?['message'];
-        String? message;
-        if (rawMessage is List) {
-          message = rawMessage.join('\n');
-        } else if (rawMessage != null) {
-          message = rawMessage.toString();
-        } else {
-          message = 'Unknown error occurred';
+      final status = err.response!.statusCode;
+
+      String? message;
+      if (data is Map<String, dynamic>) {
+        // Our standard envelope: { success: false, error: { message } }
+        if (data['success'] == false) {
+          final error = data['error'];
+          final rawMessage = (error is Map<String, dynamic>) ? error['message'] : null;
+          if (rawMessage is List) {
+            message = rawMessage.join('\n');
+          } else if (rawMessage != null) {
+            message = rawMessage.toString();
+          }
         }
-        err = err.copyWith(message: message);
+
+        // Nest common errors: { message: ..., error: ..., statusCode: ... }
+        message ??= (data['message'] is List)
+            ? (data['message'] as List).join('\n')
+            : data['message']?.toString();
+
+        // Fallback: { error: "..." }
+        message ??= data['error']?.toString();
+      } else if (data is String) {
+        // HTML/plaintext error body
+        message = data;
       }
+
+      // Final fallback: include HTTP status if we have it
+      message ??= status != null ? 'Request failed ($status)' : 'Request failed';
+      err = err.copyWith(message: message);
     }
     super.onError(err, handler);
   }

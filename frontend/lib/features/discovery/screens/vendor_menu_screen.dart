@@ -373,13 +373,46 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final shouldShowLoading = _isLoading || _menu == null;
     return Scaffold(
       backgroundColor: AppColors.neutral,
       body: Stack(
         children: [
-          _isLoading ? _buildSkeleton() : _buildContent(),
+          shouldShowLoading ? _buildSkeletonOrError() : _buildContent(),
           _buildCartStickyBar(),
         ],
+      ),
+    );
+  }
+
+  Widget _buildSkeletonOrError() {
+    if (_isLoading) return _buildSkeleton();
+    return SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.wifi_off_rounded, size: 48, color: Colors.grey.shade400),
+              const SizedBox(height: 12),
+              Text(
+                'Could not load menu right now.',
+                style: AppTextStyles.bodyMedium.copyWith(
+                  color: Colors.grey.shade700,
+                  fontWeight: FontWeight.w600,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              ElevatedButton(
+                onPressed: _loadMenu,
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -492,7 +525,8 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
   }
 
   Widget _buildContent() {
-    final menu = _menu!;
+    final menu = _menu;
+    if (menu == null) return _buildSkeletonOrError();
     final categories = _filteredCategories(menu);
     return CustomScrollView(
       controller: _scrollController,
@@ -520,7 +554,16 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
           ),
           actions: [
             IconButton(
-              onPressed: () => context.push('/cart'),
+              onPressed: () {
+                final tid = _tenantId;
+                if (tid != null && tid.isNotEmpty) {
+                  ref.read(cartProvider.notifier).loadCart(
+                        vendorId: widget.vendorId,
+                        tenantId: tid,
+                      );
+                }
+                context.push('/cart');
+              },
               icon: Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
@@ -936,9 +979,14 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
   Widget _buildMenuItem(MenuItemModel item) {
     final isOOS = !item.isAvailable;
     return GestureDetector(
-      onTap: () {
+      onTap: () async {
         if (isOOS) return;
-        showModalBottomSheet(
+        final user = ref.read(authNotifierProvider).user;
+        final loc = ref.read(locationNotifierProvider).savedLocation;
+        final resolvedTenantId = (_tenantId != null && _tenantId!.isNotEmpty)
+            ? _tenantId
+            : discoveryTenantId(user, loc);
+        final added = await showModalBottomSheet<bool>(
           context: context,
           isScrollControlled: true,
           backgroundColor: Colors.transparent,
@@ -950,9 +998,18 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
             availableVariants: item.variants.map((v) => cart_models.Variant(id: v.id, name: v.name, price: item.basePrice + v.priceAdjustment)).toList(),
             availableAddOns: item.addons.map((a) => cart_models.AddOn(id: a.id, name: a.name, price: a.price)).toList(),
             vendorId: widget.vendorId,
-            tenantId: _tenantId,
+            tenantId: resolvedTenantId,
           ),
         );
+        if (!mounted) return;
+        if (added == true) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('${item.name} added to cart'),
+              duration: const Duration(milliseconds: 1400),
+            ),
+          );
+        }
       },
       child: Opacity(
         opacity: isOOS ? 0.5 : 1.0,

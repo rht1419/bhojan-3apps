@@ -238,8 +238,10 @@ class OrderDetailScreen extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (context) => CancelOrderModal(
-        onConfirm: () async {
-          await ref.read(orderTrackerProvider(orderId).notifier).cancelOrder();
+        onConfirm: (reason) async {
+          await ref
+              .read(orderTrackerProvider(orderId).notifier)
+              .cancelOrder(reason: reason);
         },
       ),
     );

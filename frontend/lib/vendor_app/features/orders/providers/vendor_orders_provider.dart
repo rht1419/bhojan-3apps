@@ -236,16 +236,22 @@ class VendorOrdersNotifier
 
   // ── Direct status actions ─────────────────────────────────────
 
-  void acceptOrder(String id) => _updateOrderStatus(id, OpsOrderStatus.accepted);
-  void rejectOrder(String id) => _updateOrderStatus(id, OpsOrderStatus.rejected);
+  void acceptOrder(String id, {int etaMins = 15}) =>
+      _updateOrderStatus(id, OpsOrderStatus.accepted, etaMins: etaMins);
+  void rejectOrder(String id, {String? reason}) =>
+      _updateOrderStatus(id, OpsOrderStatus.rejected, reason: reason ?? 'Rejected by vendor');
   void startPreparing(String id) => _updateOrderStatus(id, OpsOrderStatus.preparing);
   void markReady(String id) => _updateOrderStatus(id, OpsOrderStatus.ready);
   void completeOrder(String id) => _updateOrderStatus(id, OpsOrderStatus.completed);
+
+  Future<void> refreshOrderById(String id) => _refreshOrder(id);
 
   void _updateOrderStatus(
     String id,
     OpsOrderStatus newStatus, {
     bool local = false,
+    int? etaMins,
+    String? reason,
   }) {
     if (!state.hasValue) return;
     final currentState = state.value!;
@@ -260,7 +266,12 @@ class VendorOrdersNotifier
       // Persist to backend (fire-and-forget; errors revert local state)
       _ref
           .read(vendorOrderServiceProvider)
-          .updateStatus(id, status: newStatus.name.toUpperCase())
+          .updateStatus(
+            id,
+            status: newStatus.name.toUpperCase(),
+            etaMins: etaMins,
+            reason: reason,
+          )
           .catchError((_) {
         // Revert on failure
         if (state.hasValue) {
