@@ -2,15 +2,28 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bhojan_frontend/core/api/api_client.dart';
 import 'package:bhojan_frontend/core/api/api_endpoints.dart';
+import 'package:bhojan_frontend/features/orders/models/order_tracker_model.dart';
 import 'package:bhojan_frontend/admin_app/features/orders/models/admin_order_model.dart';
 import 'package:bhojan_frontend/features/auth/providers/auth_provider.dart';
+
+class AdminOrdersListResult {
+  final List<AdminOrderModel> rows;
+  final AdminOrderKPIs kpis;
+  final int total;
+
+  const AdminOrdersListResult({
+    required this.rows,
+    required this.kpis,
+    required this.total,
+  });
+}
 
 class AdminOrdersService {
   final ApiClient _apiClient;
 
   AdminOrdersService(this._apiClient);
 
-  Future<Map<String, dynamic>> listOrders({
+  Future<AdminOrdersListResult> listOrders({
     String? tenantId,
     String? vendorId,
     String? status,
@@ -26,7 +39,7 @@ class AdminOrdersService {
 
     if (tenantId != null && tenantId != 'ALL') query['tenant_id'] = tenantId;
     if (vendorId != null && vendorId != 'ALL') query['vendor_id'] = vendorId;
-    if (status != null && status != 'ALL') query['status'] = status;
+    if (status != null && status != 'ALL') query['status'] = status.toUpperCase();
     if (q != null && q.isNotEmpty) query['q'] = q;
     
     if (dateRange != null) {
@@ -42,17 +55,19 @@ class AdminOrdersService {
     final resData = response.data as Map<String, dynamic>;
     if (resData['success'] == true) {
       final data = resData['data'] as Map<String, dynamic>;
-      final rows = (data['rows'] as List)
-          .map((json) => AdminOrderModel.fromJson(json))
-          .toList();
-      final kpis = AdminOrderKPIs.fromJson(data['kpis'] as Map<String, dynamic>);
-      final total = (data['pagination'] as Map<String, dynamic>)['total'] as int;
+      final rowsRaw = (data['rows'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+      final kpisRaw = (data['kpis'] as Map?)?.cast<String, dynamic>() ?? {};
+      final paginationRaw = (data['pagination'] as Map?)?.cast<String, dynamic>() ?? {};
 
-      return {
-        'orders': rows,
-        'kpis': kpis,
-        'total': total,
-      };
+      final rows = rowsRaw.map((json) => AdminOrderModel.fromJson(json)).toList();
+      final kpis = AdminOrderKPIs.fromJson(kpisRaw);
+      final total = paginationRaw['total'] as int? ?? 0;
+
+      return AdminOrdersListResult(
+        rows: rows,
+        kpis: kpis,
+        total: total,
+      );
     }
     throw Exception(resData['message'] ?? 'Failed to load admin orders');
   }
@@ -75,6 +90,15 @@ class AdminOrdersService {
     if (resData['success'] != true) {
       throw Exception(resData['message'] ?? 'Failed to update status');
     }
+  }
+
+  // Overloaded for compatibility with OrderStatus enum
+  Future<void> forceStatusUpdate({
+    required String orderId,
+    required OrderStatus status,
+    required String reason,
+  }) async {
+    return forceUpdateStatus(orderId, status.name.toUpperCase(), reason);
   }
 
   Future<void> issueRefund(String orderId, double amount, String reason) async {

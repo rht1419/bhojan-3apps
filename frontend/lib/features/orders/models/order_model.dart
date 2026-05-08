@@ -188,10 +188,16 @@ class OrderDetail extends OrderSummary {
       type: base.type,
       items: rawItems.map(OrderDetailItem.fromJson).toList(),
       subtotal: _asNum(json['subtotal'])?.toDouble() ?? 0.0,
-      tax: _asNum(json['tax'])?.toDouble() ?? 0.0,
-      grandTotal: _asNum(json['grand_total'])?.toDouble() ?? 0.0,
+      tax: _asNum(json['tax'] ?? json['tax_amount'])?.toDouble() ?? 0.0,
+      grandTotal:
+          _asNum(json['grand_total'] ?? json['total_amount'])?.toDouble() ??
+              0.0,
       paymentMethod: json['payment_method'] as String? ?? 'CASH',
-      notes: json['notes'] as String?,
+      notes: json['notes'] is String
+          ? json['notes'] as String
+          : (json['notes'] is Map<String, dynamic>
+              ? (json['notes']['instructions'] as String?)
+              : null),
       scheduledFor: json['scheduled_for'] != null
           ? DateTime.tryParse(json['scheduled_for'] as String)
           : null,
@@ -247,7 +253,9 @@ class OrderStatusHistoryEntry {
 
   factory OrderStatusHistoryEntry.fromJson(Map<String, dynamic> json) {
     return OrderStatusHistoryEntry(
-      status: orderStatusFromString(json['status'] as String?),
+      status: orderStatusFromString(
+        (json['status'] ?? json['to_status']) as String?,
+      ),
       changedAt: DateTime.parse(json['changed_at'] as String),
       changedBy: json['changed_by'] as String?,
     );

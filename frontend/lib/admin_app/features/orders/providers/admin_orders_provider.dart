@@ -66,9 +66,18 @@ class AdminOrdersNotifier extends StateNotifier<AdminOrdersState> {
         q: q,
       );
 
+      final tenants = <String>{'ALL', ...result.rows.map((e) => e.tenantName)}
+          .where((e) => e.isNotEmpty)
+          .toList();
+      final vendors = <String>{'ALL', ...result.rows.map((e) => e.vendorName)}
+          .where((e) => e.isNotEmpty)
+          .toList();
+
       state = state.copyWith(
-        orders: result['orders'] as List<AdminOrderModel>,
-        kpis: result['kpis'] as AdminOrderKPIs,
+        orders: result.rows,
+        kpis: result.kpis,
+        availableTenants: tenants,
+        availableVendors: vendors,
         isLoading: false,
       );
     } catch (e) {
@@ -89,7 +98,11 @@ class AdminOrdersNotifier extends StateNotifier<AdminOrdersState> {
       String orderId, OrderStatus newStatus, String reason) async {
     state = state.copyWith(isLoading: true);
     try {
-      await _service.forceUpdateStatus(orderId, newStatus.name.toUpperCase(), reason);
+      await _service.forceUpdateStatus(
+        orderId: orderId,
+        status: newStatus,
+        reason: reason,
+      );
       await loadOrders();
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());

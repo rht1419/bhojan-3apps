@@ -118,14 +118,18 @@ class OrderService {
         (data['status_history'] as List?)?.cast<Map<String, dynamic>>() ?? [];
     final timeline = <OrderStatus, DateTime>{};
     for (final entry in history) {
-      final s = _statusFromString(entry['status'] as String?);
+      final s = _statusFromString(
+        (entry['status'] ?? entry['to_status']) as String?,
+      );
       final t = entry['changed_at'] as String?;
       if (t != null) timeline[s] = DateTime.parse(t);
     }
 
-    final etaMins = _asNum(data['eta_mins'])?.toInt();
-    final estimatedReady = data['ready_at'] != null
-        ? DateTime.parse(data['ready_at'] as String)
+    final etaMins = _asNum(data['eta_mins'] ?? data['eta_minutes'])?.toInt();
+    final estimatedReady = data['estimated_ready_at'] != null
+        ? DateTime.parse(data['estimated_ready_at'] as String)
+        : data['ready_at'] != null
+            ? DateTime.parse(data['ready_at'] as String)
         : DateTime.now().add(Duration(minutes: etaMins ?? 30));
 
     return OrderTrackerState(

@@ -95,9 +95,9 @@ class CartService {
 
   /// EP-105 DELETE /cart?vendor_id= — clears the entire cart for a vendor.
   Future<void> clearCart(String vendorId) async {
-    await _client.delete(
+    await _client.dio.delete(
       ApiEndpoints.cartClear,
-      data: {'vendor_id': vendorId},
+      queryParameters: {'vendor_id': vendorId},
     );
   }
 }

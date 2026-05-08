@@ -15,29 +15,38 @@ import { AdminOrdersService } from './admin-orders.service.js';
 import { JwtAuthGuard } from '../../auth/guards/jwt.guard.js';
 import { RolesGuard } from '../../auth/guards/roles.guard.js';
 import { Roles } from '../../auth/decorators/roles.decorator.js';
-import { Role } from '@prisma/client';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
 import type { JwtPayload } from '../../auth/services/jwt.service.js';
+import { Role } from '@prisma/client';
+import { AdminUpdateOrderStatusDto } from './dto/admin-update-order-status.dto.js';
+import { AdminAssignVendorDto } from './dto/admin-assign-vendor.dto.js';
+import { AdminIssueRefundDto } from './dto/admin-issue-refund.dto.js';
+
+// EP-151 GET   /admin/orders
+// EP-152 GET   /admin/orders/:id
+// EP-153 PATCH /admin/orders/:id/status
+// EP-154 PATCH /admin/orders/:id/assign-vendor
+// EP-155 POST  /admin/orders/:id/refund
+// EP-156 POST  /admin/orders/:id/notes (Added by Antigravity)
+// EP-160 GET   /admin/orders/analytics
 
 @Controller('admin/orders')
 @UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN)
 export class AdminOrdersController {
   constructor(private readonly adminOrdersService: AdminOrdersService) {}
 
   @Get('analytics')
-  @Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN)
   getAnalytics(@Query('from') from?: string, @Query('to') to?: string) {
     return this.adminOrdersService.getAnalytics(from, to);
   }
 
   @Get()
-  @Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN)
   listOrders(@Query() query: any) {
     return this.adminOrdersService.listOrders(query);
   }
 
   @Get(':id')
-  @Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN)
   getOrder(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminOrdersService.getOrder(id);
   }
@@ -46,39 +55,38 @@ export class AdminOrdersController {
   @Roles(Role.SUPER_ADMIN)
   updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: { status: string; reason: string },
-    @CurrentUser() admin: JwtPayload,
+    @Body() dto: AdminUpdateOrderStatusDto,
+    @CurrentUser() user: JwtPayload,
   ) {
-    return this.adminOrdersService.updateStatus(id, dto, admin.sub);
+    return this.adminOrdersService.updateStatus(id, dto, user);
   }
 
   @Patch(':id/assign-vendor')
   @Roles(Role.SUPER_ADMIN)
   assignVendor(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: { vendor_id: string },
+    @Body() dto: AdminAssignVendorDto,
+    @CurrentUser() user: JwtPayload,
   ) {
-    return this.adminOrdersService.assignVendor(id, dto);
+    return this.adminOrdersService.assignVendor(id, dto, user);
   }
 
   @Post(':id/refund')
-  @Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN)
   issueRefund(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: { amount: number; reason: string },
-    @CurrentUser() admin: JwtPayload,
+    @Body() dto: AdminIssueRefundDto,
+    @CurrentUser() user: JwtPayload,
   ) {
-    return this.adminOrdersService.issueRefund(id, dto, admin.sub);
+    return this.adminOrdersService.issueRefund(id, dto, user);
   }
 
   @Post(':id/notes')
   @HttpCode(HttpStatus.CREATED)
-  @Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN)
   addAdminNote(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: { note: string },
-    @CurrentUser() admin: JwtPayload,
+    @CurrentUser() user: JwtPayload,
   ) {
-    return this.adminOrdersService.addAdminNote(id, dto.note, admin.sub);
+    return this.adminOrdersService.addAdminNote(id, dto.note, user.sub);
   }
 }

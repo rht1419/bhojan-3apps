@@ -1,105 +1,119 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import {
+  OrderStatus,
+  PaymentStatus,
+  RefundStatus,
+  Role,
+} from '@prisma/client';
+import { InjectQueue } from '@nestjs/bull';
+import type { Queue } from 'bull';
+import { AdminUpdateOrderStatusDto } from './dto/admin-update-order-status.dto.js';
+import { AdminAssignVendorDto } from './dto/admin-assign-vendor.dto.js';
+import { AdminIssueRefundDto } from './dto/admin-issue-refund.dto.js';
+import type { JwtPayload } from '../../auth/services/jwt.service.js';
 
 @Injectable()
 export class AdminOrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @InjectQueue('refund-processing') private readonly refundQueue: Queue,
+  ) {}
 
-  async listOrders(query: {
-    tenant_id?: string;
-    vendor_id?: string;
-    status?: string;
-    type?: string;
-    payment_status?: string;
-    from?: string;
-    to?: string;
-    q?: string;
-    page?: string;
-    limit?: string;
-  }) {
-    const pageNum = Number(query.page || 1);
-    const limitNum = Number(query.limit || 50);
-    const skip = (pageNum - 1) * limitNum;
+  async listOrders(query: any) {
+    const page = Math.max(1, Number(query?.page ?? 1));
+    const limit = Math.min(200, Math.max(1, Number(query?.limit ?? 50)));
+    const skip = (page - 1) * limit;
 
-    const where: any = {};
+    const from = query?.from ? new Date(query.from) : undefined;
+    const to = query?.to ? new Date(query.to) : undefined;
 
-    if (query.tenant_id) where.tenant_id = query.tenant_id;
-    if (query.vendor_id) where.vendor_id = query.vendor_id;
-    if (query.status) where.status = query.status;
-    if (query.type) where.type = query.type;
-    if (query.payment_status) where.payment_status = query.payment_status;
-
-    if (query.from || query.to) {
-      where.placed_at = {};
-      if (query.from) where.placed_at.gte = new Date(query.from);
-      if (query.to) where.placed_at.lte = new Date(query.to);
-    }
-
-    if (query.q) {
-      where.OR = [
-        { order_number: { contains: query.q, mode: 'insensitive' } },
-        { user: { full_name: { contains: query.q, mode: 'insensitive' } } },
-      ];
-    }
-
-    const [rows, total] = await Promise.all([
-      this.prisma.order.findMany({
-        where,
-        skip,
-        take: limitNum,
-        orderBy: { placed_at: 'desc' },
-        include: {
-          tenant: { select: { name: true } },
-          vendor: { select: { business_name: true } },
-          user: { select: { full_name: true } },
+    const where: any = {
+      ...(query?.tenant_id && { tenant_id: query.tenant_id }),
+      ...(query?.vendor_id && { vendor_id: query.vendor_id }),
+      ...(query?.status && { status: query.status }),
+      ...(query?.type && { type: query.type }),
+      ...(query?.payment_status && { payment_status: query.payment_status }),
+      ...((from || to) && {
+        placed_at: {
+          ...(from && { gte: from }),
+          ...(to && { lte: to }),
         },
       }),
-      this.prisma.order.count({ where }),
-    ]);
-
-    const kpis = await this.computeKPIs(where);
-
-    return {
-      rows: rows.map((r) => ({
-        order_id: r.id,
-        order_number: r.order_number,
-        tenant_name: r.tenant?.name,
-        vendor_name: r.vendor?.business_name,
-        user_name: r.user?.full_name,
-        status: r.status,
-        payment_status: r.payment_status,
-        total_amount: Number(r.total_amount),
-        placed_at: r.placed_at,
-        has_refund: false,
-      })),
-      kpis,
-      pagination: { total, page: pageNum, limit: limitNum },
     };
-  }
 
-  private async computeKPIs(where: any) {
-    const [totalOrders, totalRevenue, pendingRefunds] = await Promise.all([
-      this.prisma.order.count({ where }),
-      this.prisma.order.aggregate({
-        where: { ...where, status: 'COMPLETED' },
-        _sum: { total_amount: true },
-      }),
-      this.prisma.refund.count({
-        where: { status: 'PENDING' },
-      }),
-    ]);
+    if (query?.q) {
+      const q = String(query.q).trim();
+      if (q.length > 0) {
+        where.OR = [
+          { order_number: { contains: q, mode: 'insensitive' } },
+          { user: { full_name: { contains: q, mode: 'insensitive' } } },
+        ];
+      }
+    }
 
-    const completed = await this.prisma.order.count({
-      where: { ...where, status: 'COMPLETED' },
-    });
+    const [rowsRaw, total, totalRevenue, totalOrders, completedCount, pendingRefunds] =
+      await this.prisma.$transaction([
+        this.prisma.order.findMany({
+          where,
+          skip,
+          take: limit,
+          orderBy: { placed_at: 'desc' },
+          include: {
+            tenant: { select: { name: true } },
+            vendor: { select: { business_name: true } },
+            user: { select: { full_name: true } },
+            refunds: {
+              select: { id: true },
+            },
+          },
+        }),
+        this.prisma.order.count({ where }),
+        this.prisma.order.aggregate({
+          where: { ...where, status: OrderStatus.COMPLETED },
+          _sum: { total_amount: true },
+        }),
+        this.prisma.order.count({ where }),
+        this.prisma.order.count({
+          where: { ...where, status: OrderStatus.COMPLETED },
+        }),
+        this.prisma.refund.count({
+          where: {
+            status: { in: [RefundStatus.PENDING, RefundStatus.APPROVED] },
+          },
+        }),
+      ]);
 
-    const completionRate = totalOrders > 0 ? (completed / totalOrders) * 100 : 0;
+    const rows = rowsRaw.map((row) => ({
+      order_id: row.id,
+      order_number: row.order_number,
+      tenant_name: row.tenant?.name,
+      vendor_name: row.vendor?.business_name,
+      user_name: row.user?.full_name ?? 'Unknown',
+      status: row.status,
+      payment_status: row.payment_status,
+      total_amount: Number(row.total_amount),
+      placed_at: row.placed_at,
+      has_refund: row.refunds.length > 0,
+    }));
+
+    const completionRatePct =
+      totalOrders > 0 ? Number(((completedCount / totalOrders) * 100).toFixed(1)) : 0;
 
     return {
-      total_orders: totalOrders,
-      total_revenue: Number(totalRevenue._sum.total_amount || 0),
-      pending_refunds: pendingRefunds,
-      completion_rate_pct: Number(completionRate.toFixed(1)),
+      rows,
+      kpis: {
+        total_orders: totalOrders,
+        total_revenue: Number(totalRevenue._sum.total_amount ?? 0),
+        pending_refunds: pendingRefunds,
+        completion_rate_pct: completionRatePct,
+      },
+      pagination: { total, page, limit },
     };
   }
 
@@ -108,17 +122,20 @@ export class AdminOrdersService {
       where: { id },
       include: {
         items: true,
-        status_history: { orderBy: { changed_at: 'asc' } },
-        vendor: { select: { id: true, business_name: true, logo_url: true } },
-        user: { select: { id: true, full_name: true, email: true } },
-        refunds: true,
-        edit_history: true,
+        status_history: { orderBy: { changed_at: 'desc' } },
+        edit_history: { orderBy: { edited_at: 'desc' } },
+        refunds: { orderBy: { created_at: 'desc' } },
+        admin_audit_logs: { orderBy: { created_at: 'desc' }, include: { admin: true } },
+        user: { select: { full_name: true, email: true } },
+        vendor: { select: { business_name: true, logo_url: true } },
       },
     });
-
-    if (!order) throw new NotFoundException('Order not found');
-
-    const adminNotes = order.admin_note ? [{ note: order.admin_note, added_by: 'Admin', added_at: order.updated_at }] : [];
+    if (!order) {
+      throw new NotFoundException({
+        code: 'ORDER_NOT_FOUND',
+        message: 'Order not found',
+      });
+    }
 
     return {
       order: {
@@ -138,58 +155,227 @@ export class AdminOrdersService {
       timeline: order.status_history,
       edit_history: order.edit_history,
       refunds: order.refunds,
-      admin_notes: adminNotes,
-      audit: [], 
+      admin_notes: order.admin_note
+        ? [
+            {
+              note: order.admin_note,
+              added_at: order.updated_at,
+            },
+          ]
+        : [],
+      audit: order.admin_audit_logs.map((log) => ({
+        action: log.action,
+        reason: log.reason,
+        metadata: log.metadata,
+        created_at: log.created_at,
+        admin_name: log.admin.full_name,
+      })),
     };
   }
 
-  async updateStatus(id: string, dto: { status: string; reason: string }, adminId: string) {
-    const order = await this.prisma.order.findUnique({ where: { id } });
-    if (!order) throw new NotFoundException('Order not found');
+  async updateStatus(id: string, dto: AdminUpdateOrderStatusDto, actor: JwtPayload) {
+    if (actor.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException({
+        code: 'ADMIN_OVERRIDE_FORBIDDEN',
+        message: 'Only SUPER_ADMIN can force order status',
+      });
+    }
 
-    const updated = await this.prisma.order.update({
-      where: { id },
-      data: {
-        status: dto.status as any,
-        status_history: {
-          create: {
-            from_status: order.status,
-            to_status: dto.status as any,
-            changed_by: adminId,
-            changed_by_role: 'ADMIN',
-            metadata: dto.reason ? { reason: dto.reason } : undefined,
-          },
+    const order = await this.prisma.order.findUnique({ where: { id } });
+    if (!order) {
+      throw new NotFoundException({
+        code: 'ORDER_NOT_FOUND',
+        message: 'Order not found',
+      });
+    }
+
+    const reason = dto.reason?.trim() || 'Force status update by admin';
+    const now = new Date();
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const updatedOrder = await tx.order.update({
+        where: { id },
+        data: {
+          status: dto.status,
+          cancel_reason: dto.status === OrderStatus.CANCELLED ? reason : order.cancel_reason,
+          cancelled_at: dto.status === OrderStatus.CANCELLED ? now : order.cancelled_at,
+          cancelled_by: dto.status === OrderStatus.CANCELLED ? actor.sub : order.cancelled_by,
+          cancelled_by_role:
+            dto.status === OrderStatus.CANCELLED ? 'ADMIN' : order.cancelled_by_role,
+          last_modified_by_admin: actor.sub,
         },
-      },
+      });
+
+      await tx.orderStatusHistory.create({
+        data: {
+          order_id: id,
+          from_status: order.status,
+          to_status: dto.status,
+          changed_by: actor.sub,
+          changed_by_role: 'ADMIN',
+          metadata: { reason },
+        },
+      });
+
+      await tx.adminAuditLog.create({
+        data: {
+          order_id: id,
+          admin_id: actor.sub,
+          action: 'FORCE_STATUS',
+          reason,
+          metadata: { old_status: order.status, new_status: dto.status },
+        },
+      });
+
+      if (dto.status === OrderStatus.CANCELLED && order.payment_status === PaymentStatus.PAID) {
+        const existingRefund = await tx.refund.findFirst({
+          where: {
+            order_id: id,
+            status: { in: [RefundStatus.PENDING, RefundStatus.APPROVED, RefundStatus.PROCESSED] },
+          },
+        });
+        if (!existingRefund) {
+          const refund = await tx.refund.create({
+            data: {
+              order_id: id,
+              amount: order.total_amount,
+              reason,
+              status: RefundStatus.PENDING,
+              initiated_by: actor.sub,
+              requested_by: actor.sub,
+            },
+          });
+          await this.refundQueue.add('process-refund', { refund_id: refund.id });
+        }
+      }
+
+      return updatedOrder;
     });
 
     return { success: true, status: updated.status };
   }
 
-  async issueRefund(id: string, dto: { amount: number; reason: string }, adminId: string) {
+  async assignVendor(id: string, dto: AdminAssignVendorDto, actor: JwtPayload) {
     const order = await this.prisma.order.findUnique({ where: { id } });
-    if (!order) throw new NotFoundException('Order not found');
-
-    if (Number(order.total_amount) < dto.amount) {
-      throw new BadRequestException('Refund amount exceeds order total');
+    if (!order) {
+      throw new NotFoundException({
+        code: 'ORDER_NOT_FOUND',
+        message: 'Order not found',
+      });
     }
 
-    const refund = await this.prisma.refund.create({
-      data: {
-        order_id: id,
-        amount: dto.amount,
-        reason: dto.reason,
-        status: 'APPROVED',
-        initiated_by: adminId,
-        requested_by: adminId,
+    const vendor = await this.prisma.vendorProfile.findUnique({
+      where: { id: dto.vendor_id },
+      select: { id: true },
+    });
+    if (!vendor) {
+      throw new NotFoundException({
+        code: 'VENDOR_NOT_FOUND',
+        message: 'Target vendor not found',
+      });
+    }
+    const mapping = await this.prisma.tenantVendorMapping.findFirst({
+      where: {
+        tenant_id: order.tenant_id,
+        vendor_id: dto.vendor_id,
+        is_visible: true,
       },
+      select: { id: true },
+    });
+    if (!mapping) {
+      throw new BadRequestException({
+        code: 'TENANT_MISMATCH',
+        message: 'Vendor is not active for the order tenant',
+      });
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const updatedOrder = await tx.order.update({
+        where: { id },
+        data: {
+          vendor_id: dto.vendor_id,
+          last_modified_by_admin: actor.sub,
+        },
+      });
+
+      await tx.adminAuditLog.create({
+        data: {
+          order_id: id,
+          admin_id: actor.sub,
+          action: 'ASSIGN_VENDOR',
+          metadata: { old_vendor_id: order.vendor_id, new_vendor_id: dto.vendor_id },
+        },
+      });
+      return updatedOrder;
     });
 
-    return {
-      success: true,
-      refund_id: refund.id,
-      status: refund.status,
-    };
+    return { success: true, order_id: updated.id, vendor_id: updated.vendor_id };
+  }
+
+  async issueRefund(id: string, dto: AdminIssueRefundDto, actor: JwtPayload) {
+    const order = await this.prisma.order.findUnique({ where: { id } });
+    if (!order) {
+      throw new NotFoundException({
+        code: 'ORDER_NOT_FOUND',
+        message: 'Order not found',
+      });
+    }
+
+    if (order.payment_status !== PaymentStatus.PAID) {
+      throw new BadRequestException({
+        code: 'ORDER_NOT_PAID',
+        message: 'Refund can only be initiated for paid orders',
+      });
+    }
+
+    const amount = Number(dto.amount);
+    const total = Number(order.total_amount);
+    if (amount > total) {
+      throw new BadRequestException({
+        code: 'AMOUNT_EXCEEDS_TOTAL',
+        message: 'Refund amount cannot exceed order total',
+      });
+    }
+
+    const existingRefund = await this.prisma.refund.findFirst({
+      where: {
+        order_id: id,
+        status: { in: [RefundStatus.APPROVED, RefundStatus.PROCESSED] },
+      },
+    });
+    if (existingRefund) {
+      throw new BadRequestException({
+        code: 'REFUND_ALREADY_EXISTS',
+        message: 'Approved/processed refund already exists for this order',
+      });
+    }
+
+    const reason = dto.reason?.trim() || 'Manual admin refund';
+    const refund = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.refund.create({
+        data: {
+          order_id: id,
+          amount,
+          reason,
+          status: RefundStatus.APPROVED,
+          initiated_by: actor.sub,
+          requested_by: actor.sub,
+        },
+      });
+      await tx.adminAuditLog.create({
+        data: {
+          order_id: id,
+          admin_id: actor.sub,
+          action: 'MANUAL_REFUND',
+          reason,
+          metadata: { amount },
+        },
+      });
+      return created;
+    });
+
+    await this.refundQueue.add('process-refund', { refund_id: refund.id });
+    return { success: true, refund_id: refund.id, status: refund.status };
   }
 
   async addAdminNote(id: string, note: string, adminId: string) {
@@ -211,41 +397,69 @@ export class AdminOrdersService {
   }
 
   async getAnalytics(from?: string, to?: string) {
-    const where: any = {};
-    if (from || to) {
-      where.placed_at = {};
-      if (from) where.placed_at.gte = new Date(from);
-      if (to) where.placed_at.lte = new Date(to);
-    }
+    const fromDate = from ? new Date(from) : undefined;
+    const toDate = to ? new Date(to) : undefined;
 
-    const [totalOrders, completedOrders, cancelledOrders, revenue] = await Promise.all([
+    const where: any = {
+      ...((fromDate || toDate) && {
+        placed_at: {
+          ...(fromDate && { gte: fromDate }),
+          ...(toDate && { lte: toDate }),
+        },
+      }),
+    };
+
+    const [
+      total,
+      completed,
+      cancelled,
+      rejected,
+      revenue,
+      refundsTotal,
+      avgOrder,
+    ] = await this.prisma.$transaction([
       this.prisma.order.count({ where }),
-      this.prisma.order.count({ where: { ...where, status: 'COMPLETED' } }),
-      this.prisma.order.count({ where: { ...where, status: 'CANCELLED' } }),
+      this.prisma.order.count({ where: { ...where, status: OrderStatus.COMPLETED } }),
+      this.prisma.order.count({ where: { ...where, status: OrderStatus.CANCELLED } }),
+      this.prisma.order.count({ where: { ...where, status: OrderStatus.REJECTED } }),
       this.prisma.order.aggregate({
-        where: { ...where, status: 'COMPLETED' },
+        where: { ...where, status: OrderStatus.COMPLETED },
         _sum: { total_amount: true },
+      }),
+      this.prisma.refund.aggregate({
+        where: {
+          ...(fromDate || toDate
+            ? {
+                created_at: {
+                  ...(fromDate && { gte: fromDate }),
+                  ...(toDate && { lte: toDate }),
+                },
+              }
+            : {}),
+          status: { in: [RefundStatus.APPROVED, RefundStatus.PROCESSED] },
+        },
+        _sum: { amount: true },
+      }),
+      this.prisma.order.aggregate({
+        where: { ...where, status: OrderStatus.COMPLETED },
+        _avg: { total_amount: true },
       }),
     ]);
 
+    const completionRate = total > 0 ? Number(((completed / total) * 100).toFixed(1)) : 0;
+
     return {
-      total_orders: totalOrders,
-      completed_orders: completedOrders,
-      cancelled_orders: cancelledOrders,
-      total_revenue: Number(revenue._sum.total_amount || 0),
-      avg_order_value: totalOrders > 0 ? Number((Number(revenue._sum.total_amount || 0) / totalOrders).toFixed(2)) : 0,
+      period: { from: from ?? null, to: to ?? null },
+      orders: {
+        total,
+        completed,
+        cancelled,
+        rejected,
+        completion_rate_pct: completionRate,
+        total_revenue: Number(revenue._sum.total_amount ?? 0),
+        refunds_total: Number(refundsTotal._sum.amount ?? 0),
+        avg_order_value: Number(avgOrder._avg.total_amount ?? 0),
+      },
     };
-  }
-
-  async assignVendor(id: string, dto: { vendor_id: string }) {
-    const order = await this.prisma.order.findUnique({ where: { id } });
-    if (!order) throw new NotFoundException('Order not found');
-
-    const updated = await this.prisma.order.update({
-      where: { id },
-      data: { vendor_id: dto.vendor_id },
-    });
-
-    return { success: true, vendor_id: updated.vendor_id };
   }
 }
