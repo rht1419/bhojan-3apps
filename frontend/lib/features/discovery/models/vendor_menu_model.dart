@@ -28,6 +28,34 @@ class VendorMenuModel {
     this.categories = const [],
   });
 
+  VendorMenuModel copyWith({
+    String? vendorId,
+    String? businessName,
+    String? bannerUrl,
+    String? logoUrl,
+    String? cuisine,
+    double? avgRating,
+    int? ratingCount,
+    bool? isOpen,
+    String? closingTime,
+    double? subsidyPerMeal,
+    List<MenuCategoryModel>? categories,
+  }) {
+    return VendorMenuModel(
+      vendorId: vendorId ?? this.vendorId,
+      businessName: businessName ?? this.businessName,
+      bannerUrl: bannerUrl ?? this.bannerUrl,
+      logoUrl: logoUrl ?? this.logoUrl,
+      cuisine: cuisine ?? this.cuisine,
+      avgRating: avgRating ?? this.avgRating,
+      ratingCount: ratingCount ?? this.ratingCount,
+      isOpen: isOpen ?? this.isOpen,
+      closingTime: closingTime ?? this.closingTime,
+      subsidyPerMeal: subsidyPerMeal ?? this.subsidyPerMeal,
+      categories: categories ?? this.categories,
+    );
+  }
+
   factory VendorMenuModel.fromJson(Map<String, dynamic> json) {
     return VendorMenuModel(
       vendorId:

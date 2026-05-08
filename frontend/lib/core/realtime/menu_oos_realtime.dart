@@ -56,6 +56,7 @@ class MenuOosRealtimeSubscription {
   static MenuOosRealtimeSubscription? subscribe({
     required String vendorProfileId,
     required void Function(String itemId, bool isAvailable) onAvailability,
+    void Function(bool isOpen)? onVendorStatus,
   }) {
     if (!AppConfig.supabaseRealtimeEnabled) return null;
     final channel = Supabase.instance.client.channel(menuOosChannelName(vendorProfileId));
@@ -68,6 +69,18 @@ class MenuOosRealtimeSubscription {
               expectedVendorProfileId: vendorProfileId,
               onMatch: onAvailability,
             );
+          },
+        )
+        .onBroadcast(
+          event: 'status',
+          callback: (payload) {
+            if (onVendorStatus == null) return;
+            final data = unwrapMenuOosPayload(payload);
+            if (data == null) return;
+            final isOpen = data['is_open'] as bool?;
+            if (isOpen != null) {
+              onVendorStatus(isOpen);
+            }
           },
         )
         .subscribe();

@@ -38,6 +38,54 @@ export class MenuRealtimeService {
     });
   }
 
+  broadcastVendorStatus(vendorProfileId: string, isOpen: boolean): void {
+    void this.broadcastVendorStatusAsync(vendorProfileId, isOpen).catch((err: unknown) => {
+      this.logger.warn(`Vendor Status Realtime broadcast failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
+  }
+
+  private async broadcastVendorStatusAsync(vendorProfileId: string, isOpen: boolean): Promise<void> {
+    const supabase = this.getClient();
+    if (!supabase) return;
+
+    const channelName = `menu:${vendorProfileId}`;
+    const channel = supabase.channel(channelName, { config: { broadcast: { self: true } } });
+
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        void supabase.removeChannel(channel);
+        reject(new Error('Realtime subscribe timeout'));
+      }, 8_000);
+
+      channel.subscribe((status, err) => {
+        if (status === 'SUBSCRIBED') {
+          clearTimeout(timer);
+          channel
+            .send({
+              type: 'broadcast',
+              event: 'status',
+              payload: {
+                vendor_id: vendorProfileId,
+                is_open: isOpen,
+              },
+            })
+            .then(() => {
+              void supabase.removeChannel(channel);
+              resolve();
+            })
+            .catch((e: unknown) => {
+              void supabase.removeChannel(channel);
+              reject(e instanceof Error ? e : new Error(String(e)));
+            });
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          clearTimeout(timer);
+          void supabase.removeChannel(channel);
+          reject(err ?? new Error(String(status)));
+        }
+      });
+    });
+  }
+
   private async broadcastMenuOosAsync(
     vendorProfileId: string,
     itemId: string,

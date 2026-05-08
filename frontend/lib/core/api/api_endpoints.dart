@@ -91,6 +91,8 @@ class ApiEndpoints {
   static const String promotions = '/discovery/promotions'; // EP-55
   static String promotionClick(String id) =>
       '/discovery/promotions/$id/click'; // EP-56
+  static String promotionImpression(String id) =>
+      '/discovery/promotions/$id/impression';
 
   // ── Discovery — Favourites ────────────────────────────────────
   /// GET list: EP-58 · POST add: EP-59 · DELETE …/vendors/:id: EP-60

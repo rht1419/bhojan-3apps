@@ -25,6 +25,9 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
   final Map<String, bool> _expandedCategories = {};
   MenuOosRealtimeSubscription? _menuOosSub;
   String? _menuOosProfileId;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  bool _isSearching = false;
 
   @override
   void initState() {
@@ -37,6 +40,7 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
     final oos = _menuOosSub;
     _menuOosSub = null;
     oos?.cancel();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -406,9 +410,33 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        centerTitle: true,
-        title: Text('My Menu', style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+        centerTitle: false,
+        title: _isSearching 
+          ? TextField(
+              controller: _searchController,
+              autofocus: true,
+              onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
+              decoration: InputDecoration(
+                hintText: 'Search menu...',
+                hintStyle: GoogleFonts.manrope(color: Colors.grey.shade400, fontSize: 14),
+                border: InputBorder.none,
+              ),
+              style: GoogleFonts.manrope(fontSize: 15),
+            )
+          : Text('My Menu', style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
         actions: [
+          IconButton(
+            onPressed: () {
+              setState(() {
+                _isSearching = !_isSearching;
+                if (!_isSearching) {
+                  _searchController.clear();
+                  _searchQuery = '';
+                }
+              });
+            },
+            icon: Icon(_isSearching ? Icons.close_rounded : Icons.search_rounded, color: AppColors.primary, size: 22),
+          ),
           IconButton(
             onPressed: _addCategory,
             icon: const Icon(Icons.create_new_folder_outlined, color: AppColors.primary, size: 22),
@@ -426,7 +454,40 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
           const SizedBox(width: 4),
         ],
       ),
-      body: _isLoading ? _buildSkeleton() : _buildMenuTab(),
+      body: Column(
+        children: [
+          if (!_isSearching)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [AppColors.primary, AppColors.primary.withValues(alpha: 0.8)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(color: AppColors.primary.withValues(alpha: 0.2), blurRadius: 10, offset: const Offset(0, 4)),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    _buildStatItem('Categories', _categories.length.toString(), Icons.folder_open_rounded),
+                    Container(width: 1, height: 30, color: Colors.white24),
+                    _buildStatItem('Total Items', _categories.fold(0, (sum, cat) => sum + cat.items.length).toString(), Icons.restaurant_menu_rounded),
+                    Container(width: 1, height: 30, color: Colors.white24),
+                    _buildStatItem('Active', _categories.fold(0, (sum, cat) => sum + cat.items.where((i) => i.isAvailable).length).toString(), Icons.check_circle_outline_rounded),
+                  ],
+                ),
+              ),
+            ),
+          Expanded(
+            child: _isLoading ? _buildSkeleton() : _buildMenuTab(),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => context.push('/vendor/menu/hours'),
         backgroundColor: AppColors.primary,
@@ -476,14 +537,26 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
   // ── Menu Tab ──────────────────────────────────────────────────────
 
   Widget _buildMenuTab() {
-    if (_categories.isEmpty) {
+    var filteredCategories = _categories;
+    if (_searchQuery.isNotEmpty) {
+      filteredCategories = _categories.map((cat) {
+        final filteredItems = cat.items.where((item) {
+          return item.name.toLowerCase().contains(_searchQuery);
+        }).toList();
+        return cat.copyWith(items: filteredItems);
+      }).where((cat) => cat.items.isNotEmpty).toList();
+    }
+
+    if (filteredCategories.isEmpty) {
       return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.restaurant_menu_rounded, size: 56, color: Colors.grey.shade300),
           const SizedBox(height: 12),
-          Text('No categories yet', style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+          Text(_searchQuery.isEmpty ? 'No categories yet' : 'No items match your search', 
+            style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
           const SizedBox(height: 6),
-          Text('Tap + to add your first category', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500)),
+          Text(_searchQuery.isEmpty ? 'Tap + to add your first category' : 'Try searching for something else', 
+            style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500)),
         ]),
       );
     }
@@ -493,8 +566,8 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
       color: AppColors.primary,
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
-        itemCount: _categories.length,
-        itemBuilder: (_, i) => _buildCategoryCard(_categories[i]),
+        itemCount: filteredCategories.length,
+        itemBuilder: (_, i) => _buildCategoryCard(filteredCategories[i]),
       ),
     );
   }
@@ -645,4 +718,16 @@ class _VendorMenuManagementScreenState extends ConsumerState<VendorMenuManagemen
     );
   }
 
+  Widget _buildStatItem(String label, String value, IconData icon) {
+    return Expanded(
+      child: Column(
+        children: [
+          Icon(icon, color: Colors.white, size: 20),
+          const SizedBox(height: 4),
+          Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white)),
+          Text(label, style: GoogleFonts.manrope(fontSize: 10, fontWeight: FontWeight.w600, color: Colors.white.withValues(alpha: 0.7))),
+        ],
+      ),
+    );
+  }
 }

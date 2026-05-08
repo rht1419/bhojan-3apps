@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -15,6 +16,8 @@ import { RedisService } from '../../redis/redis.service.js';
 
 @Injectable()
 export class AdminDiscoveryService {
+  private readonly logger = new Logger(AdminDiscoveryService.name);
+
   constructor(
     private prisma: PrismaService,
     private redis: RedisService,
@@ -83,16 +86,10 @@ export class AdminDiscoveryService {
 
     // Validate Target ID mapping to Tenant
     if (dto.target_id) {
+      let vendorId: string | null = null;
+
       if (dto.target_type === PromotionTargetType.VENDOR) {
-        const mapping = await this.prisma.tenantVendorMapping.findFirst({
-          where: { tenant_id: dto.tenant_id, vendor_id: dto.target_id },
-        });
-        if (!mapping) {
-          throw new BadRequestException({
-            code: 'INVALID_TARGET',
-            message: 'The selected Vendor is not assigned to this Tenant.',
-          });
-        }
+        vendorId = dto.target_id;
       } else if (dto.target_type === PromotionTargetType.MENU_ITEM) {
         const item = await this.prisma.menuItem.findUnique({
           where: { id: dto.target_id },
@@ -104,15 +101,7 @@ export class AdminDiscoveryService {
             message: 'Menu item not found.',
           });
         }
-        const mapping = await this.prisma.tenantVendorMapping.findFirst({
-          where: { tenant_id: dto.tenant_id, vendor_id: item.vendor_id },
-        });
-        if (!mapping) {
-          throw new BadRequestException({
-            code: 'INVALID_TARGET',
-            message: 'The vendor of this menu item is not assigned to this Tenant.',
-          });
-        }
+        vendorId = item.vendor_id;
       } else if (dto.target_type === PromotionTargetType.MENU_CATEGORY) {
         const category = await this.prisma.menuCategory.findUnique({
           where: { id: dto.target_id },
@@ -124,14 +113,54 @@ export class AdminDiscoveryService {
             message: 'Menu category not found.',
           });
         }
+        vendorId = category.vendor_id;
+      }
+
+      if (vendorId) {
         const mapping = await this.prisma.tenantVendorMapping.findFirst({
-          where: { tenant_id: dto.tenant_id, vendor_id: category.vendor_id },
+          where: { tenant_id: dto.tenant_id, vendor_id: vendorId },
         });
+
         if (!mapping) {
-          throw new BadRequestException({
-            code: 'INVALID_TARGET',
-            message: 'The vendor of this category is not assigned to this Tenant.',
+          // Verify vendor existence before auto-mapping
+          // Try both ID and UserID because of common confusion in admin forms
+          const vendor = await this.prisma.vendorProfile.findFirst({
+            where: { OR: [{ id: vendorId }, { user_id: vendorId }] },
           });
+
+          if (!vendor) {
+            this.logger.error(`Failed to create promotion: Target Vendor ID ${vendorId} not found in vendor_profiles.`);
+            throw new BadRequestException({
+              code: 'INVALID_TARGET',
+              message: `The Target ID ${vendorId} does not correspond to a valid Vendor in the system. Please verify the Vendor UUID.`,
+            });
+          }
+
+          // Use the correct internal VendorProfile ID
+          const actualVendorId = vendor.id;
+          
+          // Re-check mapping with the actual vendor ID
+          const actualMapping = await this.prisma.tenantVendorMapping.findFirst({
+            where: { tenant_id: dto.tenant_id, vendor_id: actualVendorId },
+          });
+
+          if (!actualMapping) {
+            this.logger.log(`Auto-creating TenantVendorMapping for vendor ${actualVendorId} (Tenant: ${dto.tenant_id})`);
+            await this.prisma.tenantVendorMapping.create({
+              data: {
+                tenant_id: dto.tenant_id,
+                vendor_id: actualVendorId,
+                is_visible: true,
+                display_order: 99,
+                created_by_admin: adminId,
+              },
+            });
+          }
+          
+          // Ensure we store the correct VendorProfile ID in the promotion record
+          if (dto.target_type === PromotionTargetType.VENDOR) {
+            dto.target_id = actualVendorId;
+          }
         }
       }
     }

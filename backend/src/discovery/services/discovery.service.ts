@@ -676,25 +676,35 @@ export class DiscoveryService {
     const enriched = await Promise.all(
       rows.map(async (p) => {
         let vendorId: string | null = null;
-        if (p.target_type === PromotionTargetType.VENDOR) {
-          vendorId = p.target_id;
+        let vendorName: string | null = null;
+
+        if (p.target_type === PromotionTargetType.VENDOR && p.target_id) {
+          const v = await this.prisma.vendorProfile.findUnique({
+            where: { id: p.target_id },
+            select: { id: true, business_name: true },
+          });
+          vendorId = v?.id ?? null;
+          vendorName = v?.business_name ?? null;
         } else if (p.target_type === PromotionTargetType.MENU_ITEM && p.target_id) {
           const item = await this.prisma.menuItem.findUnique({
             where: { id: p.target_id },
-            select: { vendor_id: true },
+            select: { vendor_id: true, vendor_profile: { select: { business_name: true } } },
           });
           vendorId = item?.vendor_id ?? null;
+          vendorName = item?.vendor_profile?.business_name ?? null;
         } else if (p.target_type === PromotionTargetType.MENU_CATEGORY && p.target_id) {
           const category = await this.prisma.menuCategory.findUnique({
             where: { id: p.target_id },
-            select: { vendor_id: true },
+            select: { vendor_id: true, vendor_profile: { select: { business_name: true } } },
           });
           vendorId = category?.vendor_id ?? null;
+          vendorName = category?.vendor_profile?.business_name ?? null;
         }
 
         return {
           ...p,
           vendor_id: vendorId,
+          vendor_name: vendorName,
         };
       }),
     );
@@ -719,6 +729,27 @@ export class DiscoveryService {
         promotion_id: promotionId,
         user_id: userId,
         event_type: PromotionEventType.CLICK,
+      },
+    });
+    return { success: true };
+  }
+
+  async trackPromotionImpression(promotionId: string, userId: string) {
+    const promotion = await this.prisma.promotion.findUnique({
+      where: { id: promotionId },
+      select: { id: true },
+    });
+    if (!promotion)
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Promotion not found.',
+      });
+
+    await this.prisma.promotionEvent.create({
+      data: {
+        promotion_id: promotionId,
+        user_id: userId,
+        event_type: PromotionEventType.IMPRESSION,
       },
     });
     return { success: true };
@@ -754,39 +785,34 @@ export class DiscoveryService {
       where: {
         is_active: true,
         OR: [
-          { target_type: PromotionTargetType.VENDOR, target_id: vendor.id },
-          {
-            target_type: PromotionTargetType.MENU_ITEM,
-            target_id: { in: itemIds },
-          },
-          {
-            target_type: PromotionTargetType.MENU_CATEGORY,
-            target_id: { in: categoryIds },
-          },
+          { target_id: vendor.id },
+          { target_id: { in: itemIds } },
+          { target_id: { in: categoryIds } },
         ],
       },
       include: {
-        _count: {
-          select: {
-            events: {
-              where: { event_type: PromotionEventType.CLICK },
-            },
-          },
+        events: {
+          select: { event_type: true },
         },
       },
       orderBy: { created_at: 'desc' },
     });
 
-    return promotions.map((p) => ({
-      id: p.id,
-      title: p.title,
-      image_url: p.image_url,
-      type: p.target_type,
-      start_date: p.start_at,
-      end_date: p.end_at,
-      impressions: 0, // In a real app, we'd track impressions too
-      clicks: p._count.events,
-      status: p.is_active ? 'ACTIVE' : 'INACTIVE',
-    }));
+    return promotions.map((p) => {
+      const clicks = p.events.filter((e) => e.event_type === PromotionEventType.CLICK).length;
+      const impressions = p.events.filter((e) => e.event_type === PromotionEventType.IMPRESSION).length;
+      
+      return {
+        id: p.id,
+        title: p.title,
+        image_url: p.image_url,
+        type: p.target_type,
+        start_date: p.start_at,
+        end_date: p.end_at,
+        impressions,
+        clicks,
+        status: p.is_active ? 'ACTIVE' : 'INACTIVE',
+      };
+    });
   }
 }

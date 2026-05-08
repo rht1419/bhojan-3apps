@@ -8,6 +8,7 @@ class PromotionModel {
   final String? targetType;
   final String? targetId;
   final String? vendorId;
+  final String? vendorName;
 
   PromotionModel({
     required this.id,
@@ -17,6 +18,7 @@ class PromotionModel {
     this.targetType,
     this.targetId,
     this.vendorId,
+    this.vendorName,
   });
 
   factory PromotionModel.fromJson(Map<String, dynamic> json) {
@@ -28,6 +30,7 @@ class PromotionModel {
       targetType: json['target_type'] as String?,
       targetId: json['target_id'] as String?,
       vendorId: json['vendor_id'] as String?,
+      vendorName: json['vendor_name'] as String?,
     );
   }
 
@@ -40,6 +43,7 @@ class PromotionModel {
       'target_type': targetType,
       'target_id': targetId,
       'vendor_id': vendorId,
+      'vendor_name': vendorName,
     };
   }
 }

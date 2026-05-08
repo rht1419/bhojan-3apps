@@ -134,6 +134,11 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
           _recentVendors = recent;
           _isLoading = false;
         });
+
+        // Track impressions for all loaded promotions
+        for (final promo in _promotions) {
+          service.trackPromotionImpression(promotionId: promo.id);
+        }
       }
     } catch (e, st) {
       debugPrint('[VendorHome] ERROR in _loadData: $e');
@@ -504,7 +509,7 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
               if (promo.vendorId != null) {
                 context.push(
                   '/vendor-menu/${promo.vendorId}',
-                  extra: {'vendorName': promo.title},
+                  extra: {'vendorName': promo.vendorName ?? promo.title},
                 );
               }
             },

@@ -1,20 +1,44 @@
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
+import { MenuRealtimeService } from './menu-realtime.service.js';
 import { UpsertHoursDto } from '../dto/upsert-hours.dto.js';
 import { CreateSlotDto } from '../dto/create-slot.dto.js';
 import { UpdateSlotDto } from '../dto/update-slot.dto.js';
 
 function computeIsOpen(schedules: { day_of_week: number; is_closed: boolean; open_time: string | null; close_time: string | null }[]): boolean {
   const now = new Date();
-  const dow = now.getUTCDay();
-  const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
-  const todaySchedule = schedules.find((s) => s.day_of_week === dow);
+  // Current time in IST (UTC+5:30)
+  const istDate = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+  const istDow = istDate.getUTCDay(); // 0=Sun, 1=Mon...6=Sat
+  
+  // Map JS DOW (0=Sun...6=Sat) to Project DOW (0=Mon...6=Sun)
+  const projDow = istDow === 0 ? 6 : istDow - 1;
+  
+  const istHours = istDate.getUTCHours();
+  const istMinutes = istDate.getUTCMinutes();
+  const totalIstMinutes = istHours * 60 + istMinutes;
+
+  const todaySchedule = schedules.find((s) => s.day_of_week === projDow);
   if (!todaySchedule || todaySchedule.is_closed) return false;
   if (!todaySchedule.open_time || !todaySchedule.close_time) return false;
-  const [oh, om] = todaySchedule.open_time.split(':').map(Number);
-  const [ch, cm] = todaySchedule.close_time.split(':').map(Number);
-  return nowMinutes >= oh * 60 + om && nowMinutes < ch * 60 + cm;
+  
+  // Convert UTC stored times back to IST for comparison
+  const openIst = utcToIst(todaySchedule.open_time);
+  const closeIst = utcToIst(todaySchedule.close_time);
+  
+  const [oh, om] = openIst.split(':').map(Number);
+  const [ch, cm] = closeIst.split(':').map(Number);
+  
+  const openTotal = oh * 60 + om;
+  const closeTotal = ch * 60 + cm;
+  
+  if (closeTotal > openTotal) {
+    return totalIstMinutes >= openTotal && totalIstMinutes < closeTotal;
+  } else {
+    // Overnight: e.g. 22:00 to 02:00
+    return totalIstMinutes >= openTotal || totalIstMinutes < closeTotal;
+  }
 }
 
 export function istToUtc(timeIst: string): string {
@@ -37,19 +61,25 @@ export function getActiveSlotCategoryIds(
   slots: { days_of_week: number[]; start_time: string; end_time: string; slot_categories: { category_id: string }[] }[],
 ): Set<string> | null {
   const now = new Date();
-  const dowUtc = now.getUTCDay(); // 0=Sun
-  const nowMinUtc = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const istDate = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+  const istDow = istDate.getUTCDay(); 
+  const istHours = istDate.getUTCHours();
+  const istMinutes = istDate.getUTCMinutes();
+  const nowMinIst = istHours * 60 + istMinutes;
 
   const todaySlots = slots.filter(
-    (s) => s.days_of_week.includes(dowUtc) || s.days_of_week.includes(-1),
+    (s) => s.days_of_week.includes(istDow === 0 ? 6 : istDow - 1) || s.days_of_week.includes(-1),
   );
   if (todaySlots.length === 0) return null;
 
   const activeIds = new Set<string>();
   for (const slot of todaySlots) {
-    const [sh, sm] = slot.start_time.split(':').map(Number);
-    const [eh, em] = slot.end_time.split(':').map(Number);
-    if (nowMinUtc >= sh * 60 + sm && nowMinUtc < eh * 60 + em) {
+    const [sh_ist, sm_ist] = utcToIst(slot.start_time).split(':').map(Number);
+    const [eh_ist, em_ist] = utcToIst(slot.end_time).split(':').map(Number);
+    const startTotal = sh_ist * 60 + sm_ist;
+    const endTotal = eh_ist * 60 + em_ist;
+
+    if (nowMinIst >= startTotal && nowMinIst < endTotal) {
       for (const sc of slot.slot_categories) activeIds.add(sc.category_id);
     }
   }
@@ -61,6 +91,7 @@ export class VendorHoursService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    private readonly menuRealtime: MenuRealtimeService,
   ) {}
 
   private async getVendorProfileId(userId: string): Promise<string> {
@@ -112,6 +143,9 @@ export class VendorHoursService {
       data: { is_open: isOpen },
       include: { tenant_mappings: { select: { site_id: true } } },
     });
+
+    // Broadcast status change in real-time
+    this.menuRealtime.broadcastVendorStatus(vpId, isOpen);
 
     if (vp.tenant_mappings) {
       await Promise.all(

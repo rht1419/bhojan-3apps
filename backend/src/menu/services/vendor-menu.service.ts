@@ -62,8 +62,14 @@ export class VendorMenuService {
   // EP-64
   async createItem(userId: string, dto: CreateMenuItemDto) {
     const vpId = await this.getVendorProfileId(userId);
-    const { variants, ...itemData } = dto;
-    const item = await this.prisma.menuItem.create({ data: { ...itemData, vendor_id: vpId } });
+    const { variants, attributes, ...itemData } = dto;
+    const item = await this.prisma.menuItem.create({
+      data: {
+        ...itemData,
+        vendor_id: vpId,
+        attributes: attributes ? (attributes as any) : undefined,
+      },
+    });
     if (variants && variants.length > 0) {
       await this.prisma.itemVariant.createMany({
         data: variants.map((v) => ({
@@ -81,8 +87,14 @@ export class VendorMenuService {
   async updateItem(userId: string, itemId: string, dto: UpdateMenuItemDto) {
     await this.assertOwnsItem(userId, itemId);
     const existing = await this.prisma.menuItem.findUniqueOrThrow({ where: { id: itemId } });
-    const { variants, ...itemData } = dto;
-    const updated = await this.prisma.menuItem.update({ where: { id: itemId }, data: itemData });
+    const { variants, attributes, ...itemData } = dto;
+    const updated = await this.prisma.menuItem.update({
+      where: { id: itemId },
+      data: {
+        ...itemData,
+        attributes: attributes ? (attributes as any) : undefined,
+      } as any,
+    });
     if (variants !== undefined) {
       await this.prisma.itemVariant.deleteMany({ where: { item_id: itemId } });
       if (variants.length > 0) {

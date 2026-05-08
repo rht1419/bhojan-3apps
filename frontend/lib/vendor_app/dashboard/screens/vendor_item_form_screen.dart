@@ -142,13 +142,13 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
       _availableCategories = categoriesJson.map((c) => MenuCategoryModel.fromJson(c)).toList();
       
       // Load items into categories just like the mock data does
-      for (var cat in _availableCategories) {
+      _availableCategories = _availableCategories.map((cat) {
         final catItems = itemsJson
             .where((i) => i['category_id'] == cat.id)
             .map((i) => MenuItemModel.fromJson(i))
             .toList();
-        cat = cat.copyWith(items: catItems, itemCount: catItems.length);
-      }
+        return cat.copyWith(items: catItems, itemCount: catItems.length);
+      }).toList();
 
       if (_availableCategories.isNotEmpty) {
         _selectedCategoryId = _availableCategories.first.id;
@@ -236,6 +236,19 @@ class _VendorItemFormScreenState extends ConsumerState<VendorItemFormScreen> {
       } else {
         data['variants'] = <Map<String, dynamic>>[];
       }
+
+      // Add Nutrition Attributes
+      final attributes = <String, dynamic>{
+        "spice_level": _spiceLevel,
+        "is_healthy": _isHealthy,
+      };
+      if (_caloriesCtrl.text.isNotEmpty) {
+        attributes["calories_kcal"] = int.tryParse(_caloriesCtrl.text) ?? 0;
+      }
+      if (_proteinCtrl.text.isNotEmpty) {
+        attributes["protein_g"] = int.tryParse(_proteinCtrl.text) ?? 0;
+      }
+      data["attributes"] = attributes;
 
       if (widget.itemId == null) {
         await svc.createItem(data);

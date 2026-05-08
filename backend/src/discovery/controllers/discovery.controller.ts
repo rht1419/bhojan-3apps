@@ -117,6 +117,15 @@ export class DiscoveryController {
     return this.discovery.trackPromotionClick(promotionId, user.sub);
   }
 
+  @Post('promotions/:promotion_id/impression')
+  @Roles(Role.GUEST, Role.USER)
+  trackImpression(
+    @Param('promotion_id') promotionId: string,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.discovery.trackPromotionImpression(promotionId, user.sub);
+  }
+
   // EP-95b
   @Get('default-tenant')
   @Roles(Role.GUEST, Role.USER)

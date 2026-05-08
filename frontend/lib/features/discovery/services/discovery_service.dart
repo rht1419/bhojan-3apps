@@ -43,6 +43,9 @@ abstract class DiscoveryServiceInterface {
   /// EP-56: POST /discovery/promotions/:id/click
   Future<void> trackPromotionClick({required String promotionId});
 
+  /// POST /discovery/promotions/:id/impression
+  Future<void> trackPromotionImpression({required String promotionId});
+
   /// EP-59: POST /discovery/favourites/vendors — body `vendor_profile_id` (vendor profile UUID).
   Future<void> addFavourite({required String vendorProfileId});
 
@@ -148,6 +151,11 @@ class MockDiscoveryService implements DiscoveryServiceInterface {
 
   @override
   Future<void> trackPromotionClick({required String promotionId}) async {
+    await Future.delayed(const Duration(milliseconds: 200));
+  }
+
+  @override
+  Future<void> trackPromotionImpression({required String promotionId}) async {
     await Future.delayed(const Duration(milliseconds: 200));
   }
 
@@ -390,6 +398,11 @@ class RealDiscoveryService implements DiscoveryServiceInterface {
   @override
   Future<void> trackPromotionClick({required String promotionId}) async {
     await _apiClient.dio.post(ApiEndpoints.promotionClick(promotionId));
+  }
+
+  @override
+  Future<void> trackPromotionImpression({required String promotionId}) async {
+    await _apiClient.dio.post(ApiEndpoints.promotionImpression(promotionId));
   }
 
   @override

@@ -36,6 +36,13 @@ export class AdminVendorService {
     private otp: OtpService,
   ) {}
 
+  private async _findVendorProfile(idOrUserId: string) {
+    return this.prisma.vendorProfile.findFirst({
+      where: { OR: [{ id: idOrUserId }, { user_id: idOrUserId }] },
+      select: { id: true, user_id: true, can_edit_slots: true },
+    });
+  }
+
   private buildActivationLink(activationToken: string): string {
     const frontendBase = (
       process.env.APP_URL ?? 'http://localhost:3000'
@@ -685,10 +692,7 @@ export class AdminVendorService {
   }
 
   async getVendorCategories(vendorId: string) {
-    const profile = await this.prisma.vendorProfile.findFirst({
-      where: { user_id: vendorId },
-      select: { id: true },
-    });
+    const profile = await this._findVendorProfile(vendorId);
     if (!profile) throw new NotFoundException('Vendor profile not found');
     return this.prisma.menuCategory.findMany({
       where: { vendor_id: profile.id, is_active: true },
@@ -698,10 +702,7 @@ export class AdminVendorService {
   }
 
   async getVendorSlots(vendorId: string) {
-    const vendor = await this.prisma.vendorProfile.findFirst({
-      where: { user_id: vendorId },
-      select: { id: true, can_edit_slots: true },
-    });
+    const vendor = await this._findVendorProfile(vendorId);
     if (!vendor) {
       throw new NotFoundException({
         code: 'NOT_FOUND',
@@ -734,10 +735,7 @@ export class AdminVendorService {
   }
 
   async createVendorSlot(vendorId: string, dto: CreateSlotDto) {
-    const profile = await this.prisma.vendorProfile.findFirst({
-      where: { user_id: vendorId },
-      select: { id: true },
-    });
+    const profile = await this._findVendorProfile(vendorId);
     if (!profile) throw new NotFoundException('Vendor profile not found');
 
     const slot = await this.prisma.vendorScheduleSlot.create({
@@ -800,10 +798,7 @@ export class AdminVendorService {
   }
 
   private async assertSlotBelongsToVendor(vendorId: string, slotId: string) {
-    const profile = await this.prisma.vendorProfile.findFirst({
-      where: { user_id: vendorId },
-      select: { id: true },
-    });
+    const profile = await this._findVendorProfile(vendorId);
     if (!profile) throw new NotFoundException('Vendor profile not found');
 
     const slot = await this.prisma.vendorScheduleSlot.findUnique({
@@ -825,20 +820,14 @@ export class AdminVendorService {
   }
 
   private async clearVendorMenuCache(vendorId: string) {
-    const profile = await this.prisma.vendorProfile.findFirst({
-      where: { user_id: vendorId },
-      select: { id: true },
-    });
+    const profile = await this._findVendorProfile(vendorId);
     if (!profile) return;
     const keys = await this.redis.keys(`menu:${profile.id}:*`);
     if (keys.length) await this.redis.del(...keys);
   }
 
   async setVendorSlotAccess(vendorId: string, canEdit: boolean) {
-    const profile = await this.prisma.vendorProfile.findFirst({
-      where: { user_id: vendorId },
-      select: { id: true },
-    });
+    const profile = await this._findVendorProfile(vendorId);
     if (!profile) throw new NotFoundException('Vendor profile not found');
 
     await this.prisma.vendorProfile.update({

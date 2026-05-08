@@ -257,7 +257,7 @@ class _ItemDetailSheetState extends State<_ItemDetailSheet> {
     final badges = <Widget>[];
 
     if (attrs.isHealthy == true)
-      badges.add(_nutBadge('High Protein', Icons.bolt_rounded));
+      badges.add(_nutBadge('Healthy Choice', Icons.bolt_rounded));
     if (attrs.proteinG != null)
       badges.add(_nutBadge(
           '${attrs.proteinG}g Protein', Icons.fitness_center_rounded));

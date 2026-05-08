@@ -11,7 +11,7 @@ import {
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { ValidateNested, IsArray, IsOptional as IsOpt } from 'class-validator';
+import { ValidateNested, IsArray, IsOptional as IsOpt, IsObject } from 'class-validator';
 import { FoodType } from '@prisma/client';
 
 export class VariantDto {
@@ -26,6 +26,27 @@ export class VariantDto {
   @IsNumber()
   @Min(0)
   price_delta: number;
+}
+
+export class ItemAttributesDto {
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  calories_kcal?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  protein_g?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  is_healthy?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  spice_level?: number;
 }
 
 export class CreateMenuItemDto {
@@ -69,4 +90,10 @@ export class CreateMenuItemDto {
   @ValidateNested({ each: true })
   @Type(() => VariantDto)
   variants?: VariantDto[];
+
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ItemAttributesDto)
+  attributes?: ItemAttributesDto;
 }

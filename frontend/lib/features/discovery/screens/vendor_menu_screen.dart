@@ -80,6 +80,12 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
     _menuOosSub = MenuOosRealtimeSubscription.subscribe(
       vendorProfileId: widget.vendorId,
       onAvailability: _applyMenuOos,
+      onVendorStatus: (isOpen) {
+        if (!mounted || _menu == null) return;
+        setState(() {
+          _menu = _menu!.copyWith(isOpen: isOpen);
+        });
+      },
     );
   }
 

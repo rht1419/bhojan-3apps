@@ -10,8 +10,9 @@ import {
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { ValidateNested, IsArray, IsOptional as IsOpt, IsNotEmpty } from 'class-validator';
+import { ValidateNested, IsArray, IsOptional as IsOpt, IsNotEmpty, IsObject } from 'class-validator';
 import { FoodType } from '@prisma/client';
+import { ItemAttributesDto } from './create-menu-item.dto.js';
 
 export class VariantDto {
   @IsOpt()
@@ -71,4 +72,10 @@ export class UpdateMenuItemDto {
   @ValidateNested({ each: true })
   @Type(() => VariantDto)
   variants?: VariantDto[];
+
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ItemAttributesDto)
+  attributes?: ItemAttributesDto;
 }
