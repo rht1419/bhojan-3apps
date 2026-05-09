@@ -59,6 +59,15 @@ final notificationsProvider = StateNotifierProvider<NotificationsNotifier, Async
   return NotificationsNotifier(apiClient);
 });
 
+final unreadNotificationsCountProvider = Provider<int>((ref) {
+  final notifs = ref.watch(notificationsProvider);
+  return notifs.when(
+    data: (list) => list.where((n) => !n.isRead).length,
+    loading: () => 0,
+    error: (_, __) => 0,
+  );
+});
+
 class NotificationsNotifier extends StateNotifier<AsyncValue<List<BhojanNotification>>> {
   final ApiClient _apiClient;
   NotificationsNotifier(this._apiClient) : super(const AsyncValue.loading()) {

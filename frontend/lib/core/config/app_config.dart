@@ -38,6 +38,9 @@ class AppConfig {
   /// Set to `true` in [main] after a successful [Supabase.initialize]. Enables menu OOS realtime.
   static bool supabaseClientInitialized = false;
 
+  /// Set to `true` in [main] after a successful [Firebase.initializeApp].
+  static bool firebaseInitialized = false;
+
   /// Menu broadcast `menu:{vendor_id}` / event `oos` (Module 2 DISC) when Supabase is ready and not in mock mode.
   static bool get supabaseRealtimeEnabled =>
       !useMockServices &&

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "544216781733",
+    "project_id": "bhojan-app-5d95f",
+    "storage_bucket": "bhojan-app-5d95f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:544216781733:android:91f883f3df41fc68250e4c",
+        "android_client_info": {
+          "package_name": "com.bhojan.user"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCRbC9YAMmANJTVwa4R0qMXzCZrnwFG-ZQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

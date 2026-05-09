@@ -1,4 +1,4 @@
-package com.example.bhojan_frontend
+package com.bhojan.user
 
 import io.flutter.embedding.android.FlutterActivity
 

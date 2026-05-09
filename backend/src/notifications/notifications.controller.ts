@@ -11,7 +11,7 @@ import { Role } from '@prisma/client';
 
 @Controller('notifications')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Role.USER)
+@Roles(Role.USER, Role.GUEST)
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 

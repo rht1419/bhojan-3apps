@@ -1,15 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 import 'app/router.dart';
 import 'core/config/app_config.dart';
 import 'core/config/app_env_loader.dart';
 import 'core/theme/app_theme.dart';
+import 'core/services/notification_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await loadAppEnv();
+  
+  // Initialize Firebase
+  try {
+    await Firebase.initializeApp();
+    AppConfig.firebaseInitialized = true;
+  } catch (e) {
+    debugPrint('Failed to initialize Firebase: $e');
+  }
+
   if (!AppConfig.useMockServices &&
       AppConfig.supabaseUrl.isNotEmpty &&
       AppConfig.supabaseAnonKey.isNotEmpty) {
@@ -19,14 +30,29 @@ Future<void> main() async {
     );
     AppConfig.supabaseClientInitialized = true;
   }
+  
   runApp(const ProviderScope(child: BhojanApp()));
 }
 
-class BhojanApp extends ConsumerWidget {
+class BhojanApp extends ConsumerStatefulWidget {
   const BhojanApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BhojanApp> createState() => _BhojanAppState();
+}
+
+class _BhojanAppState extends ConsumerState<BhojanApp> {
+  @override
+  void initState() {
+    super.initState();
+    // Start notification service
+    Future.microtask(() {
+      ref.read(notificationServiceProvider).initialize();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
 
     return MaterialApp.router(
