@@ -263,6 +263,7 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
       avgRating: menu.avgRating,
       ratingCount: menu.ratingCount,
       isOpen: menu.isOpen,
+      acceptsOrders: menu.acceptsOrders,
       closingTime: menu.closingTime,
       subsidyPerMeal: menu.subsidyPerMeal,
       categories: menu.categories,
@@ -748,7 +749,7 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
           final cat = categories[catIdx];
           return SliverToBoxAdapter(
             key: _categoryKeys.length > catIdx ? _categoryKeys[catIdx] : null,
-            child: _buildCategorySection(cat),
+            child: _buildCategorySection(menu, cat),
           );
         }),
         const SliverToBoxAdapter(child: SizedBox(height: 80)),
@@ -963,7 +964,7 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
     );
   }
 
-  Widget _buildCategorySection(MenuCategoryModel category) {
+  Widget _buildCategorySection(VendorMenuModel menu, MenuCategoryModel category) {
     return Container(
       margin: const EdgeInsets.only(top: 8),
       color: Colors.white,
@@ -976,17 +977,27 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
                   fontWeight: FontWeight.w700,
                   color: AppColors.textPrimary)),
         ),
-        ...category.items.map((item) => _buildMenuItem(item)),
+        ...category.items.map((item) => _buildMenuItem(item, acceptsOrders: menu.acceptsOrders)),
         const SizedBox(height: 8),
       ]),
     );
   }
 
-  Widget _buildMenuItem(MenuItemModel item) {
+  Widget _buildMenuItem(MenuItemModel item, {bool acceptsOrders = true}) {
     final isOOS = !item.isAvailable;
+    final isBlocked = isOOS || !acceptsOrders;
     return GestureDetector(
       onTap: () async {
         if (isOOS) return;
+        if (!acceptsOrders) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('This vendor is not accepting orders right now.'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+          return;
+        }
         final user = ref.read(authNotifierProvider).user;
         final loc = ref.read(locationNotifierProvider).savedLocation;
         final resolvedTenantId = (_tenantId != null && _tenantId!.isNotEmpty)
@@ -1018,7 +1029,7 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
         }
       },
       child: Opacity(
-        opacity: isOOS ? 0.5 : 1.0,
+        opacity: isBlocked ? 0.5 : 1.0,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1137,7 +1148,7 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
                                 color: Colors.grey.shade300)),
                   ),
                 ),
-                if (!isOOS)
+                if (!isBlocked)
                   Positioned(
                     bottom: -4,
                     right: 8,

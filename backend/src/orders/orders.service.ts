@@ -36,6 +36,45 @@ export class OrdersService {
         throw new BadRequestException('Cart is empty');
       }
 
+      // Capacity check
+      const vendorProfile = await tx.vendorProfile.findUnique({
+        where: { id: cart.vendor_id },
+        include: { settings: true },
+      });
+
+      if (!vendorProfile?.accepts_orders) {
+        throw new BadRequestException({
+          code: 'VENDOR_PAUSED',
+          message: 'This vendor is not accepting orders right now.',
+        });
+      }
+
+      const limits = vendorProfile.settings?.order_limits as Record<string, any> | null;
+      if (limits?.pause_until) {
+        const pauseUntil = new Date(limits.pause_until as string);
+        if (pauseUntil > new Date()) {
+          throw new BadRequestException({
+            code: 'VENDOR_PAUSED',
+            message: 'This vendor is not accepting orders right now.',
+          });
+        }
+      }
+
+      const maxParallel: number =
+        ((limits?.concurrent_max ?? limits?.max_parallel_preparing ?? limits?.max_orders_per_hour) as number | undefined) ?? 50;
+      const activeCount = await tx.order.count({
+        where: {
+          vendor_id: cart.vendor_id,
+          status: { in: ['PLACED', 'ACCEPTED', 'PREPARING'] },
+        },
+      });
+      if (activeCount >= maxParallel) {
+        throw new BadRequestException({
+          code: 'SLOT_FULL',
+          message: "This vendor's order slots are full. Please try again in a few minutes.",
+        });
+      }
+
       // 2. Re-validate item availability
       let subtotal = 0;
       const orderItemsInput: any[] = [];

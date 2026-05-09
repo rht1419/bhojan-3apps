@@ -10,6 +10,7 @@ class VendorMenuModel {
   final double avgRating;
   final int ratingCount;
   final bool isOpen;
+  final bool acceptsOrders;
   final String? closingTime;
   final double? subsidyPerMeal;
   final List<MenuCategoryModel> categories;
@@ -23,6 +24,7 @@ class VendorMenuModel {
     this.avgRating = 0.0,
     this.ratingCount = 0,
     this.isOpen = true,
+    this.acceptsOrders = true,
     this.closingTime,
     this.subsidyPerMeal,
     this.categories = const [],
@@ -37,6 +39,7 @@ class VendorMenuModel {
     double? avgRating,
     int? ratingCount,
     bool? isOpen,
+    bool? acceptsOrders,
     String? closingTime,
     double? subsidyPerMeal,
     List<MenuCategoryModel>? categories,
@@ -50,6 +53,7 @@ class VendorMenuModel {
       avgRating: avgRating ?? this.avgRating,
       ratingCount: ratingCount ?? this.ratingCount,
       isOpen: isOpen ?? this.isOpen,
+      acceptsOrders: acceptsOrders ?? this.acceptsOrders,
       closingTime: closingTime ?? this.closingTime,
       subsidyPerMeal: subsidyPerMeal ?? this.subsidyPerMeal,
       categories: categories ?? this.categories,
@@ -67,6 +71,7 @@ class VendorMenuModel {
       avgRating: num.tryParse(json['avg_rating']?.toString() ?? '')?.toDouble() ?? 0.0,
       ratingCount: num.tryParse(json['rating_count']?.toString() ?? '')?.toInt() ?? 0,
       isOpen: json['is_open'] as bool? ?? false,
+      acceptsOrders: json['accepts_orders'] as bool? ?? true,
       closingTime: json['closing_time'] as String?,
       subsidyPerMeal: num.tryParse(json['subsidy_per_meal']?.toString() ?? '')?.toDouble(),
       categories: (json['categories'] as List<dynamic>?)
@@ -104,6 +109,7 @@ class VendorMenuModel {
       vendorId: vendorProfileId,
       businessName: businessName.isEmpty ? 'Menu' : businessName,
       isOpen: raw['is_open'] as bool? ?? false,
+      acceptsOrders: raw['accepts_orders'] as bool? ?? true,
       closingTime: raw['closing_time'] as String?,
       cuisine: raw['cuisine'] as String?,
       avgRating: num.tryParse(raw['avg_rating']?.toString() ?? '')?.toDouble() ?? 0.0,

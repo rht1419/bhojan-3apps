@@ -302,6 +302,7 @@ export class DiscoveryService {
       where: { id: vendorId },
       select: {
         is_open: true,
+        accepts_orders: true,
         cuisine: true,
         avg_rating: true,
         rating_count: true,
@@ -399,6 +400,7 @@ export class DiscoveryService {
 
     const data = {
       is_open: this.effectiveIsOpenGivenSlots(vendorProfile?.is_open ?? false, activeSlotCategoryIds),
+      accepts_orders: vendorProfile?.accepts_orders ?? true,
       closing_time,
       cuisine: vendorProfile?.cuisine ?? null,
       avg_rating: vendorProfile?.avg_rating ? Number(vendorProfile.avg_rating) : 0,

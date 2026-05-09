@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dio/dio.dart';
 import '../models/cart_model.dart';
 import '../services/cart_service.dart';
 
@@ -58,7 +59,15 @@ class CartNotifier extends AsyncNotifier<Cart?> {
     if (state.hasError) {
       final err = state.error;
       state = oldState;
-      return err?.toString() ?? 'Could not add item to cart.';
+      String message = 'Could not add item to cart.';
+      if (err is DioException) {
+        final data = err.response?.data;
+        if (data is Map) {
+          final msg = data['message'];
+          if (msg is String && msg.isNotEmpty) message = msg;
+        }
+      }
+      return message;
     }
     return null;
   }

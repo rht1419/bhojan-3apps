@@ -41,7 +41,6 @@ export class OrderStatusChangeProcessor {
 
     this.logger.log(`Processing status change for order ${order_id} to ${status}`);
 
-    // 1. Fetch Order with User Device Tokens and Vendor
     const order = (await this.prisma.order.findUnique({
       where: { id: order_id },
       include: {
@@ -61,29 +60,45 @@ export class OrderStatusChangeProcessor {
       return;
     }
 
-    // 2. Prepare FCM Payload for User
+    // Build notification content for every status
+    let title = 'Order Update';
+    let body = `Your order #${order.order_number} has been updated.`;
+
+    if (status === 'ACCEPTED') {
+      title = 'Order Accepted! 🎉';
+      body = `Your order #${order.order_number} was accepted. Estimated ready in ${eta_mins ?? '?'} mins.`;
+    } else if (status === 'PREPARING') {
+      title = 'Your Food is Being Prepared 👨🍳';
+      body = `The kitchen is working on your order #${order.order_number}.`;
+    } else if (status === 'READY') {
+      title = 'Order Ready! 🍽️';
+      body = `Your order #${order.order_number} is ready for pickup!`;
+    } else if (status === 'COMPLETED') {
+      title = 'Order Completed ✅';
+      body = `Enjoy your meal! Your order #${order.order_number} is complete.`;
+    } else if (status === 'REJECTED') {
+      title = 'Order Rejected';
+      body = `Your order #${order.order_number} was rejected. Reason: ${reason ?? 'N/A'}`;
+    } else if (status === 'CANCELLED') {
+      title = 'Order Cancelled';
+      body = `Your order #${order.order_number} was cancelled.${reason ? ` Reason: ${reason}` : ''}`;
+    }
+
+    // Always store in-app notification log (visible in Notifications screen regardless of FCM)
+    await this.prisma.notificationLog.create({
+      data: {
+        user_id,
+        order_id,
+        title,
+        body,
+        type: 'ORDER_STATUS',
+        data: { deep_link: `/orders/${order_id}/track` },
+      },
+    });
+
+    // Send FCM push only if the user has registered device tokens
     const userTokens = order.user.device_tokens.map((t) => t.fcm_token);
     if (userTokens.length > 0) {
-      let title = 'Order Update';
-      let body = `Your order #${order.order_number} is now ${status.toLowerCase()}.`;
-
-      if (status === 'ACCEPTED') {
-        title = 'Order Accepted';
-        body = `Your order #${order.order_number} has been accepted. Estimated time: ${eta_mins} mins.`;
-      } else if (status === 'REJECTED') {
-        title = 'Order Rejected';
-        body = `Your order #${order.order_number} was rejected. Reason: ${reason || 'N/A'}`;
-      } else if (status === 'READY') {
-        title = 'Order Ready';
-        body = `Your order #${order.order_number} is ready for pickup!`;
-      } else if (status === 'COMPLETED') {
-        title = 'Order Completed';
-        body = `Enjoy your meal! Your order #${order.order_number} is completed.`;
-      } else if (status === 'CANCELLED') {
-        title = 'Order Cancelled';
-        body = `Your order #${order.order_number} was cancelled. ${reason ? `Reason: ${reason}` : ''}`;
-      }
-
       await this.fcmService.sendToTokens(userTokens, {
         title,
         body,
@@ -91,49 +106,31 @@ export class OrderStatusChangeProcessor {
           order_id,
           status,
           type: 'ORDER_STATUS_UPDATE',
-        },
-      });
-
-      // Log Notification (no metadata field in schema)
-      await this.prisma.notificationLog.create({
-        data: {
-          user_id,
-          order_id,
-          title,
-          body,
-          type: 'ORDER_STATUS',
+          deep_link: `/orders/${order_id}/track`,
         },
       });
     }
 
-    // 3. Special Case: Admin Cancellation notifies Vendor too
+    // Admin cancellation: also notify the vendor
     if (status === 'CANCELLED' && changed_by_role === 'ADMIN') {
       const vendorTokens = await this.prisma.deviceToken.findMany({
         where: { user_id: order.vendor.user_id, app_type: 'VENDOR' },
       });
 
       if (vendorTokens.length > 0) {
-        const vendorTokenList = vendorTokens.map((t) => t.fcm_token);
-        const title = 'Order Cancelled by Admin';
-        const body = `Order #${order.order_number} has been cancelled by an administrator.`;
-
-        await this.fcmService.sendToTokens(vendorTokenList, {
-          title,
-          body,
-          data: {
-            order_id,
-            status,
-            type: 'ORDER_CANCELLED_ADMIN',
-          },
-        });
-
-        // Also emit to vendor gateway
-        this.vendorGateway.emitOrderCancelled(order.vendor_id, {
-          order_id,
-          order_number: order.order_number,
-          cancel_reason: reason || 'Cancelled by Admin',
-        });
+        const vendorTitle = 'Order Cancelled by Admin';
+        const vendorBody = `Order #${order.order_number} has been cancelled by an administrator.`;
+        await this.fcmService.sendToTokens(
+          vendorTokens.map((t) => t.fcm_token),
+          { title: vendorTitle, body: vendorBody, data: { order_id, status, type: 'ORDER_CANCELLED_ADMIN' } },
+        );
       }
+
+      this.vendorGateway.emitOrderCancelled(order.vendor_id, {
+        order_id,
+        order_number: order.order_number,
+        cancel_reason: reason ?? 'Cancelled by Admin',
+      });
     }
   }
 }

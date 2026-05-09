@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dio/dio.dart';
 import '../../orders/services/order_service.dart';
 import '../providers/cart_provider.dart';
 
@@ -187,7 +188,15 @@ class CheckoutNotifier extends StateNotifier<CheckoutState> {
       state = state.copyWith(isSubmitting: false);
       return orderId;
     } catch (e) {
-      state = state.copyWith(isSubmitting: false, error: e.toString());
+      String errorMessage = 'Failed to place order. Please try again.';
+      if (e is DioException) {
+        final data = e.response?.data;
+        if (data is Map) {
+          final msg = data['message'];
+          if (msg is String && msg.isNotEmpty) errorMessage = msg;
+        }
+      }
+      state = state.copyWith(isSubmitting: false, error: errorMessage);
       return null;
     }
   }
