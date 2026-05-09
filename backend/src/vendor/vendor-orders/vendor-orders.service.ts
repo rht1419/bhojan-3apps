@@ -325,6 +325,17 @@ export class VendorOrdersService {
 
     this.ordersGateway.emitOrderStatusUpdate(id, { order_id: id, event: 'order_edited', new_total: updatedOrder.total_amount });
 
+    await this.prisma.notificationLog.create({
+      data: {
+        user_id: order.user_id,
+        order_id: id,
+        title: 'Order Updated by Vendor',
+        body: `Your order #${order.order_number} was updated. New total: ₹${updatedOrder.total_amount}`,
+        type: 'ORDER_EDIT',
+        data: { deep_link: `/orders/${id}/track` },
+      },
+    });
+
     await this.redis.keys(`vendor_orders:${vendor.id}:*`).then(keys => {
       if (keys.length) this.redis.del(...keys);
     });

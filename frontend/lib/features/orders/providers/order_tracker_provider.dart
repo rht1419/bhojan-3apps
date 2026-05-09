@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/order_tracker_model.dart';
 import '../services/order_service.dart';
+import '../../../core/realtime/order_socket_service.dart';
 
 final orderTrackerProvider =
     AsyncNotifierProviderFamily<OrderTrackerNotifier, OrderTrackerState, String>(
@@ -14,6 +15,7 @@ class OrderTrackerNotifier
     extends FamilyAsyncNotifier<OrderTrackerState, String> {
   late String _orderId;
   StreamSubscription<List<Map<String, dynamic>>>? _realtimeSub;
+  StreamSubscription<OrderSocketMessage>? _socketSub;
   Timer? _pollTimer;
 
   num? _asNum(dynamic value) {
@@ -30,6 +32,7 @@ class OrderTrackerNotifier
     ref.onDispose(() {
       _realtimeSub?.cancel();
       _pollTimer?.cancel();
+      _socketSub?.cancel();
     });
 
     final initial = await ref.read(orderServiceProvider).trackOrder(_orderId);
@@ -39,17 +42,38 @@ class OrderTrackerNotifier
   }
 
   void _subscribeRealtime() {
-    // Keep polling as a reliability fallback even when realtime is connected.
-    _startFallbackPoll();
-    try {
-      _realtimeSub = Supabase.instance.client
-          .from('orders')
-          .stream(primaryKey: ['id'])
-          .eq('id', _orderId)
-          .listen(_applyServerUpdate, onError: (_) => _startFallbackPoll());
-    } catch (_) {
-      _startFallbackPoll();
-    }
+    final socketService = ref.read(orderSocketServiceProvider);
+    socketService.connect().then((_) {
+      socketService.joinOrder(_orderId);
+    });
+
+    _socketSub?.cancel();
+    _socketSub = socketService.events.listen((msg) {
+      switch (msg.event) {
+        case OrderSocketEvent.orderStatusUpdate:
+        case OrderSocketEvent.orderEdited:
+          _handleServerEdit(msg.data);
+          break;
+        case OrderSocketEvent.orderAccepted:
+        case OrderSocketEvent.orderRejected:
+          ref.read(orderServiceProvider).trackOrder(_orderId).then((s) {
+            state = AsyncData(s);
+          }).catchError((_) {});
+          break;
+        default:
+          break;
+      }
+    });
+  }
+
+  void _handleServerEdit(Map<String, dynamic> data) {
+    if (!state.hasValue) return;
+    final current = state.value!;
+    final newTotal = (data['new_total'] as num?)?.toDouble();
+    final wasEdited = newTotal != null && (newTotal - current.totalAmount).abs() > 0.01;
+    ref.read(orderServiceProvider).trackOrder(_orderId).then((s) {
+      state = AsyncData(s.copyWith(hasBeenEdited: wasEdited || current.hasBeenEdited));
+    }).catchError((_) {});
   }
 
   void _applyServerUpdate(List<Map<String, dynamic>> rows) {

@@ -24,29 +24,9 @@ class OrderDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
-  double? _lastKnownTotal;
-
   @override
   Widget build(BuildContext context) {
     final stateAsync = ref.watch(orderDetailProvider(widget.orderId));
-
-    ref.listen(orderDetailProvider(widget.orderId), (prev, next) {
-      if (!next.hasValue) return;
-      final newTotal = next.value!.grandTotal;
-      if (_lastKnownTotal != null &&
-          (_lastKnownTotal! - newTotal).abs() > 0.01) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Your order was updated. New total: ₹${newTotal.toStringAsFixed(2)}',
-            ),
-            backgroundColor: Colors.amber.shade700,
-            duration: const Duration(seconds: 6),
-          ),
-        );
-      }
-      _lastKnownTotal = newTotal;
-    });
 
     return Scaffold(
       backgroundColor: AppColors.neutral,

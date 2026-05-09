@@ -20,29 +20,9 @@ class OrderTrackerScreen extends ConsumerStatefulWidget {
 }
 
 class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
-  double? _lastKnownTotal;
-
   @override
   Widget build(BuildContext context) {
     final stateAsync = ref.watch(orderTrackerProvider(widget.orderId));
-
-    ref.listen(orderTrackerProvider(widget.orderId), (prev, next) {
-      if (!next.hasValue) return;
-      final newTotal = next.value!.totalAmount;
-      if (_lastKnownTotal != null &&
-          (_lastKnownTotal! - newTotal).abs() > 0.01) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Your order was updated by the vendor. New total: ₹${newTotal.toStringAsFixed(2)}',
-            ),
-            backgroundColor: Colors.amber.shade700,
-            duration: const Duration(seconds: 6),
-          ),
-        );
-      }
-      _lastKnownTotal = newTotal;
-    });
 
     return Scaffold(
       backgroundColor: const Color(0xFFFAF9F6), // Bone white from screenshot
