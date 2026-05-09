@@ -145,6 +145,8 @@ class _BroadcastReportPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final double deliveryRate = broadcast.totalSent > 0 ? broadcast.deliveredCount / broadcast.totalSent : 0.0;
+
     return Container(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -174,16 +176,14 @@ class _BroadcastReportPanel extends StatelessWidget {
               _buildBigStat('Opened', broadcast.openedCount.toString(), Colors.orange),
               _buildBigStat('Failed', (broadcast.totalSent - broadcast.deliveredCount).toString(), Colors.red),
               _buildBigStat('CTR', '${broadcast.ctrPct}%', Colors.purple),
-              _buildBigStat('Segments', '1', Colors.blueGrey),
+              _buildBigStat('Reach', '${(deliveryRate * 100).toInt()}%', Colors.blueGrey),
             ],
           ),
           
           const SizedBox(height: 32),
-          const Text('BY CHANNEL BREAKDOWN', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.blueGrey, letterSpacing: 1)),
+          const Text('LIVE DELIVERY BREAKDOWN', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.blueGrey, letterSpacing: 1)),
           const SizedBox(height: 16),
-          _buildChannelStat('PUSH Notification', 0.95),
-          _buildChannelStat('EMAIL Broadcast', 0.45),
-          _buildChannelStat('SMS Alert', 0.0),
+          _buildChannelStat('Mobile App (Push)', deliveryRate),
           
           const SizedBox(height: 32),
         ],

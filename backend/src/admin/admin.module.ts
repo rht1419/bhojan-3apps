@@ -26,6 +26,7 @@ import { AdminBroadcastService } from './admin-broadcast/admin-broadcast.service
 import { AdminAnalyticsController } from './admin-analytics/admin-analytics.controller.js';
 import { AdminAnalyticsService } from './admin-analytics/admin-analytics.service.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
+import { RealtimeService } from '../common/services/realtime.service.js';
 
 @Module({
   imports: [
@@ -65,6 +66,7 @@ import { PrismaModule } from '../prisma/prisma.module.js';
     AdminOrdersService,
     AdminBroadcastService,
     AdminAnalyticsService,
+    RealtimeService,
   ],
 })
 export class AdminModule { }

@@ -10,6 +10,7 @@ import {
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
+  Delete,
 } from '@nestjs/common';
 import { AdminOrdersService } from './admin-orders.service.js';
 import { JwtAuthGuard } from '../../auth/guards/jwt.guard.js';
@@ -35,6 +36,11 @@ import { AdminIssueRefundDto } from './dto/admin-issue-refund.dto.js';
 @Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN)
 export class AdminOrdersController {
   constructor(private readonly adminOrdersService: AdminOrdersService) {}
+
+  @Get('export')
+  exportOrders(@Query() query: any) {
+    return this.adminOrdersService.exportOrders(query);
+  }
 
   @Get('analytics')
   getAnalytics(@Query('from') from?: string, @Query('to') to?: string) {
@@ -88,5 +94,11 @@ export class AdminOrdersController {
     @CurrentUser() user: JwtPayload,
   ) {
     return this.adminOrdersService.addAdminNote(id, dto.note, user.sub);
+  }
+
+  @Delete('notes/:noteId')
+  @HttpCode(HttpStatus.OK)
+  deleteAdminNote(@Param('noteId', ParseUUIDPipe) noteId: string) {
+    return this.adminOrdersService.deleteAdminNote(noteId);
   }
 }

@@ -26,10 +26,12 @@ class AdminBroadcastService {
     final payload = {
       'title': data['title'],
       'body': data['body'],
+      'channels': data['channels'] ?? ['PUSH'],
       'segment': {
         'type': data['segmentType'],
         'tenant_id': data['tenantId'],
         'vendor_id': data['vendorId'],
+        'role': data['role'],
       },
       'deep_link': data['deepLink'],
       'schedule_at': data['scheduleAt']?.toIso8601String(),

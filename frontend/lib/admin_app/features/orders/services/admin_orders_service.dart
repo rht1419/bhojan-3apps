@@ -39,7 +39,13 @@ class AdminOrdersService {
 
     if (tenantId != null && tenantId != 'ALL') query['tenant_id'] = tenantId;
     if (vendorId != null && vendorId != 'ALL') query['vendor_id'] = vendorId;
-    if (status != null && status != 'ALL') query['status'] = status.toUpperCase();
+    if (status != null && status != 'ALL') {
+      if (status == 'ACTIVE') {
+        query['status'] = 'PLACED,ACCEPTED,PREPARING,READY';
+      } else {
+        query['status'] = status.toUpperCase();
+      }
+    }
     if (q != null && q.isNotEmpty) query['q'] = q;
     
     if (dateRange != null) {
@@ -82,9 +88,14 @@ class AdminOrdersService {
   }
 
   Future<void> forceUpdateStatus(String orderId, String status, String reason) async {
+    final Map<String, dynamic> payload = {'status': status};
+    if (reason.trim().length >= 3) {
+      payload['reason'] = reason.trim();
+    }
+
     final response = await _apiClient.patch(
       ApiEndpoints.adminOrderStatus(orderId),
-      data: {'status': status, 'reason': reason},
+      data: payload,
     );
     final resData = response.data as Map<String, dynamic>;
     if (resData['success'] != true) {
@@ -121,6 +132,43 @@ class AdminOrdersService {
     if (resData['success'] != true) {
       throw Exception(resData['message'] ?? 'Failed to add note');
     }
+  }
+
+  Future<void> deleteAdminNote(String noteId) async {
+    final response = await _apiClient.delete(
+      '${ApiEndpoints.adminOrders}/notes/$noteId',
+    );
+    final resData = response.data as Map<String, dynamic>;
+    if (resData['success'] != true) {
+      throw Exception(resData['message'] ?? 'Failed to delete note');
+    }
+  }
+
+  Future<Map<String, dynamic>> exportOrders({
+    String? tenantId,
+    String? vendorId,
+    String? status,
+    DateTimeRange? dateRange,
+  }) async {
+    final Map<String, dynamic> query = {};
+    if (tenantId != null && tenantId != 'ALL') query['tenant_id'] = tenantId;
+    if (vendorId != null && vendorId != 'ALL') query['vendor_id'] = vendorId;
+    if (status != null && status != 'ALL') query['status'] = status.toUpperCase();
+    if (dateRange != null) {
+      query['from'] = dateRange.start.toIso8601String();
+      query['to'] = dateRange.end.toIso8601String();
+    }
+
+    final response = await _apiClient.get(
+      '${ApiEndpoints.adminOrders}/export',
+      queryParameters: query,
+    );
+
+    final resData = response.data as Map<String, dynamic>;
+    if (resData['success'] == true) {
+      return resData['data'] as Map<String, dynamic>;
+    }
+    throw Exception(resData['message'] ?? 'Failed to export orders');
   }
 }
 

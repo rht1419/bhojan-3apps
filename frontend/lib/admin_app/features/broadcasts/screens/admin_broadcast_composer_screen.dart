@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:bhojan_frontend/core/theme/app_colors.dart';
 import 'package:bhojan_frontend/core/theme/app_text_styles.dart';
 import 'package:bhojan_frontend/admin_app/features/broadcasts/providers/admin_broadcast_provider.dart';
+import 'package:bhojan_frontend/admin_app/features/orders/providers/admin_orders_provider.dart' hide DateTimeRange;
 
 class AdminBroadcastComposerScreen extends StatefulWidget {
   const AdminBroadcastComposerScreen({super.key});
@@ -21,6 +22,8 @@ class _AdminBroadcastComposerScreenState extends State<AdminBroadcastComposerScr
   
   final List<String> _selectedChannels = ['PUSH'];
   String _selectedSegment = 'ALL';
+  String? _selectedTenantId;
+  String? _selectedVendorId;
   String _selectedRole = 'USER';
   bool _isScheduled = false;
   DateTime? _scheduledDate;
@@ -80,153 +83,191 @@ class _AdminBroadcastComposerScreenState extends State<AdminBroadcastComposerScr
   }
 
   Widget _buildComposerForm() {
-    return Form(
-      key: _formKey,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildSectionTitle('1. Message Content'),
-          const SizedBox(height: 16),
-          _buildCard(
-            child: Column(
-              children: [
-                TextFormField(
-                  controller: _titleController,
-                  decoration: const InputDecoration(labelText: 'Campaign Title', helperText: 'Max 50 chars'),
-                  maxLength: 50,
-                  validator: (v) => v!.isEmpty ? 'Title required' : (v.length < 5 ? 'Too short' : null),
-                  onChanged: (_) => setState(() {}),
+    return Consumer(
+      builder: (context, ref, _) {
+        final ordersState = ref.watch(adminOrdersProvider);
+        
+        return Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildSectionTitle('1. Message Content'),
+              const SizedBox(height: 16),
+              _buildCard(
+                child: Column(
+                  children: [
+                    TextFormField(
+                      controller: _titleController,
+                      decoration: const InputDecoration(labelText: 'Campaign Title', helperText: 'Max 50 chars'),
+                      maxLength: 50,
+                      validator: (v) => v!.isEmpty ? 'Title required' : (v.length < 5 ? 'Too short' : null),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _bodyController,
+                      decoration: const InputDecoration(labelText: 'Message Body', helperText: 'Max 250 chars'),
+                      maxLines: 3,
+                      maxLength: 250,
+                      validator: (v) => v!.isEmpty ? 'Body required' : (v.length < 10 ? 'Too short' : null),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _deepLinkController,
+                      decoration: const InputDecoration(labelText: 'Deep Link / Action URL', hintText: '/promotions/xyz'),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _bodyController,
-                  decoration: const InputDecoration(labelText: 'Message Body', helperText: 'Max 250 chars'),
-                  maxLines: 3,
-                  maxLength: 250,
-                  validator: (v) => v!.isEmpty ? 'Body required' : (v.length < 10 ? 'Too short' : null),
-                  onChanged: (_) => setState(() {}),
+              ),
+              
+              const SizedBox(height: 32),
+              _buildSectionTitle('2. Delivery Channels'),
+              const SizedBox(height: 16),
+              _buildCard(
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    _buildChannelChip('PUSH', Icons.notifications_active),
+                    _buildChannelChip('EMAIL', Icons.email),
+                    _buildChannelChip('SMS', Icons.sms),
+                  ],
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _deepLinkController,
-                  decoration: const InputDecoration(labelText: 'Deep Link / Action URL', hintText: '/promotions/xyz'),
-                ),
-              ],
-            ),
-          ),
-          
-          const SizedBox(height: 32),
-          _buildSectionTitle('2. Delivery Channels'),
-          const SizedBox(height: 16),
-          _buildCard(
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                _buildChannelChip('PUSH', Icons.notifications_active),
-                _buildChannelChip('EMAIL', Icons.email),
-                _buildChannelChip('SMS', Icons.sms),
-              ],
-            ),
-          ),
-          
-          const SizedBox(height: 32),
-          _buildSectionTitle('3. Target Audience'),
-          const SizedBox(height: 16),
-          _buildCard(
-            child: Column(
-              children: [
-                DropdownButtonFormField<String>(
-                  value: _selectedSegment,
-                  decoration: const InputDecoration(labelText: 'Segment Type'),
-                  items: ['ALL', 'SPECIFIC_TENANT', 'SPECIFIC_VENDOR']
-                      .map((s) => DropdownMenuItem(value: s, child: Text(s.replaceAll('_', ' '))))
-                      .toList(),
-                  onChanged: (val) => setState(() => _selectedSegment = val!),
-                ),
-                if (_selectedSegment != 'ALL') ...[
-                  const SizedBox(height: 16),
-                  DropdownButtonFormField<String>(
-                    value: _selectedRole,
-                    decoration: const InputDecoration(labelText: 'Filter by Role'),
-                    items: ['USER', 'VENDOR', 'ADMIN']
-                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                        .toList(),
-                    onChanged: (val) => setState(() => _selectedRole = val!),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          
-          const SizedBox(height: 32),
-          _buildSectionTitle('4. Scheduling'),
-          const SizedBox(height: 16),
-          _buildCard(
-            child: Column(
-              children: [
-                SwitchListTile(
-                  title: const Text('Schedule for later', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                  value: _isScheduled,
-                  onChanged: (val) => setState(() => _isScheduled = val),
-                ),
-                if (_isScheduled) ...[
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: [
-                      SizedBox(
-                        width: 150,
-                        child: OutlinedButton.icon(
-                          onPressed: () async {
-                            final d = await showDatePicker(context: context, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 30)));
-                            if (d != null) setState(() => _scheduledDate = d);
-                          },
-                          icon: const Icon(Icons.calendar_today, size: 16),
-                          label: Text(_scheduledDate == null ? 'Select Date' : DateFormat('MMM dd').format(_scheduledDate!)),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 150,
-                        child: OutlinedButton.icon(
-                          onPressed: () async {
-                            final t = await showTimePicker(context: context, initialTime: TimeOfDay.now());
-                            if (t != null) setState(() => _scheduledTime = t);
-                          },
-                          icon: const Icon(Icons.access_time, size: 16),
-                          label: Text(_scheduledTime == null ? 'Select Time' : _scheduledTime!.format(context)),
-                        ),
+              ),
+              
+              const SizedBox(height: 32),
+              _buildSectionTitle('3. Target Audience'),
+              const SizedBox(height: 16),
+              _buildCard(
+                child: Column(
+                  children: [
+                    DropdownButtonFormField<String>(
+                      value: _selectedSegment,
+                      decoration: const InputDecoration(labelText: 'Segment Type'),
+                      items: ['ALL', 'SPECIFIC_TENANT', 'SPECIFIC_VENDOR']
+                          .map((s) => DropdownMenuItem(value: s, child: Text(s.replaceAll('_', ' '))))
+                          .toList(),
+                      onChanged: (val) => setState(() {
+                        _selectedSegment = val!;
+                        _selectedTenantId = null;
+                        _selectedVendorId = null;
+                      }),
+                    ),
+                    if (_selectedSegment == 'SPECIFIC_TENANT') ...[
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<String>(
+                        value: (ordersState.availableTenants.any((t) => t.id == _selectedTenantId)) 
+                            ? _selectedTenantId 
+                            : null,
+                        decoration: const InputDecoration(labelText: 'Select Tenant'),
+                        items: ordersState.availableTenants
+                            .where((t) => t.id != 'ALL' && t.id.isNotEmpty)
+                            .map((t) => DropdownMenuItem(value: t.id, child: Text(t.name)))
+                            .toList(),
+                        onChanged: (val) => setState(() => _selectedTenantId = val),
+                        validator: (v) => _selectedSegment == 'SPECIFIC_TENANT' && v == null ? 'Selection required' : null,
                       ),
                     ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-          
-          const SizedBox(height: 48),
-          Consumer(
-            builder: (context, ref, _) {
-              final state = ref.watch(adminBroadcastProvider);
-              return SizedBox(
+                    if (_selectedSegment == 'SPECIFIC_VENDOR') ...[
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<String>(
+                        value: (ordersState.availableVendors.any((v) => v.id == _selectedVendorId)) 
+                            ? _selectedVendorId 
+                            : null,
+                        decoration: const InputDecoration(labelText: 'Select Vendor'),
+                        items: ordersState.availableVendors
+                            .where((v) => v.id != 'ALL' && v.id.isNotEmpty)
+                            .map((v) => DropdownMenuItem(value: v.id, child: Text(v.name)))
+                            .toList(),
+                        onChanged: (val) => setState(() => _selectedVendorId = val),
+                        validator: (v) => _selectedSegment == 'SPECIFIC_VENDOR' && v == null ? 'Selection required' : null,
+                      ),
+                    ],
+                    if (_selectedSegment != 'ALL') ...[
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<String>(
+                        value: _selectedRole,
+                        decoration: const InputDecoration(labelText: 'Filter by Role'),
+                        items: ['USER', 'VENDOR', 'ADMIN']
+                            .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                            .toList(),
+                        onChanged: (val) => setState(() => _selectedRole = val!),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              
+              const SizedBox(height: 32),
+              _buildSectionTitle('4. Scheduling'),
+              const SizedBox(height: 16),
+              _buildCard(
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      title: const Text('Schedule for later', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                      value: _isScheduled,
+                      onChanged: (val) => setState(() => _isScheduled = val),
+                    ),
+                    if (_isScheduled) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
+                        children: [
+                          SizedBox(
+                            width: 150,
+                            child: OutlinedButton.icon(
+                              onPressed: () async {
+                                final d = await showDatePicker(
+                                  context: context, 
+                                  initialDate: DateTime.now(),
+                                  firstDate: DateTime.now(), 
+                                  lastDate: DateTime.now().add(const Duration(days: 30)),
+                                );
+                                if (d != null) setState(() => _scheduledDate = d);
+                              },
+                              icon: const Icon(Icons.calendar_today, size: 16),
+                              label: Text(_scheduledDate == null ? 'Select Date' : DateFormat('MMM dd').format(_scheduledDate!)),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 150,
+                            child: OutlinedButton.icon(
+                              onPressed: () async {
+                                final t = await showTimePicker(context: context, initialTime: TimeOfDay.now());
+                                if (t != null) setState(() => _scheduledTime = t);
+                              },
+                              icon: const Icon(Icons.access_time, size: 16),
+                              label: Text(_scheduledTime == null ? 'Select Time' : _scheduledTime!.format(context)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              
+              const SizedBox(height: 48),
+              SizedBox(
                 width: double.infinity,
                 height: 56,
                 child: ElevatedButton(
-                  onPressed: state.isLoading ? null : () => _submit(ref),
+                  onPressed: () => _submit(ref),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  child: state.isLoading 
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text('Queue Broadcast', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                  child: const Text('Queue Broadcast', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
                 ),
-              );
-            },
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      }
     );
   }
 
@@ -292,17 +333,37 @@ class _AdminBroadcastComposerScreenState extends State<AdminBroadcastComposerScr
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Select at least one channel')));
         return;
       }
+
+      DateTime? scheduleAt;
+      if (_isScheduled && _scheduledDate != null && _scheduledTime != null) {
+        scheduleAt = DateTime(
+          _scheduledDate!.year,
+          _scheduledDate!.month,
+          _scheduledDate!.day,
+          _scheduledTime!.hour,
+          _scheduledTime!.minute,
+        );
+      }
       
       ref.read(adminBroadcastProvider.notifier).createBroadcast({
         'title': _titleController.text,
         'body': _bodyController.text,
         'channels': _selectedChannels,
         'segmentType': _selectedSegment,
+        'tenantId': _selectedTenantId,
+        'vendorId': _selectedVendorId,
+        'role': _selectedSegment != 'ALL' ? _selectedRole : null,
         'deepLink': _deepLinkController.text,
-        'scheduleAt': _isScheduled ? _scheduledDate : null,
+        'scheduleAt': scheduleAt,
       }).then((_) {
-        context.pop();
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Broadcast successfully queued'), backgroundColor: Colors.green));
+        if (mounted) {
+          context.pop();
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Broadcast successfully queued'), backgroundColor: Colors.green));
+        }
+      }).catchError((e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red));
+        }
       });
     }
   }

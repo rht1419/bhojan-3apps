@@ -1,3 +1,6 @@
+import 'package:bhojan_frontend/core/api/api_client.dart';
+import 'package:bhojan_frontend/core/api/api_endpoints.dart';
+import 'package:bhojan_frontend/features/auth/providers/auth_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum NotificationCategory { orders, offers, system }
@@ -10,6 +13,7 @@ class BhojanNotification {
   final NotificationCategory category;
   final bool isRead;
   final String? deepLink;
+  final String? broadcastId;
 
   BhojanNotification({
     required this.id,
@@ -19,7 +23,22 @@ class BhojanNotification {
     required this.category,
     this.isRead = false,
     this.deepLink,
+    this.broadcastId,
   });
+
+  factory BhojanNotification.fromJson(Map<String, dynamic> json) {
+    final data = json['data'] as Map<String, dynamic>? ?? {};
+    return BhojanNotification(
+      id: json['id'],
+      title: json['title'],
+      body: json['body'],
+      timestamp: DateTime.parse(json['sent_at']),
+      category: json['type'] == 'BROADCAST' ? NotificationCategory.offers : NotificationCategory.orders,
+      isRead: json['is_read'] ?? false,
+      deepLink: data['deep_link'],
+      broadcastId: data['broadcast_id'],
+    );
+  }
 
   BhojanNotification copyWith({bool? isRead}) {
     return BhojanNotification(
@@ -30,62 +49,67 @@ class BhojanNotification {
       category: category,
       isRead: isRead ?? this.isRead,
       deepLink: deepLink,
+      broadcastId: broadcastId,
     );
   }
 }
 
 final notificationsProvider = StateNotifierProvider<NotificationsNotifier, AsyncValue<List<BhojanNotification>>>((ref) {
-  return NotificationsNotifier();
+  final apiClient = ref.watch(apiClientProvider);
+  return NotificationsNotifier(apiClient);
 });
 
 class NotificationsNotifier extends StateNotifier<AsyncValue<List<BhojanNotification>>> {
-  NotificationsNotifier() : super(const AsyncValue.loading()) {
-    _load();
+  final ApiClient _apiClient;
+  NotificationsNotifier(this._apiClient) : super(const AsyncValue.loading()) {
+    load();
   }
 
-  Future<void> _load() async {
-    state = const AsyncValue.loading();
-    await Future.delayed(const Duration(milliseconds: 800));
-    state = AsyncValue.data([
-      BhojanNotification(
-        id: '1',
-        title: 'Order Delivered!',
-        body: 'Your order from The Green Bowl has been picked up.',
-        timestamp: DateTime.now().subtract(const Duration(minutes: 5)),
-        category: NotificationCategory.orders,
-        deepLink: '/orders/123/track',
-      ),
-      BhojanNotification(
-        id: '2',
-        title: '50% OFF on Salads',
-        body: 'Special offer just for you! Order now and save big.',
-        timestamp: DateTime.now().subtract(const Duration(hours: 2)),
-        category: NotificationCategory.offers,
-        isRead: true,
-      ),
-      BhojanNotification(
-        id: '3',
-        title: 'System Update',
-        body: 'We have updated our terms of service. Please review.',
-        timestamp: DateTime.now().subtract(const Duration(days: 1)),
-        category: NotificationCategory.system,
-      ),
-    ]);
-  }
-
-  void markAsRead(String id) {
-    if (state.hasValue) {
-      state = AsyncValue.data(
-        state.value!.map((n) => n.id == id ? n.copyWith(isRead: true) : n).toList()
-      );
+  Future<void> load() async {
+    try {
+      state = const AsyncValue.loading();
+      final response = await _apiClient.get('/notifications');
+      if (response.data['success'] == true) {
+        final List rows = response.data['data']['data'] ?? [];
+        state = AsyncValue.data(rows.map((json) => BhojanNotification.fromJson(json)).toList());
+      }
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
     }
   }
 
-  void markAllAsRead() {
-    if (state.hasValue) {
-      state = AsyncValue.data(
-        state.value!.map((n) => n.copyWith(isRead: true)).toList()
-      );
+  Future<void> markAsRead(String id) async {
+    try {
+      await _apiClient.patch('/notifications/$id/read');
+      if (state.hasValue) {
+        state = AsyncValue.data(
+          state.value!.map((n) => n.id == id ? n.copyWith(isRead: true) : n).toList()
+        );
+      }
+    } catch (e) {
+      // Silent error for UI
+    }
+  }
+
+  Future<void> markBroadcastOpened(String broadcastId) async {
+    try {
+      // This is the CTR tracking endpoint
+      await _apiClient.patch('/notifications/broadcasts/$broadcastId/opened');
+    } catch (e) {
+      // Analytics error should not block UI
+    }
+  }
+
+  Future<void> markAllAsRead() async {
+    try {
+      await _apiClient.patch('/notifications/read-all');
+      if (state.hasValue) {
+        state = AsyncValue.data(
+          state.value!.map((n) => n.copyWith(isRead: true)).toList()
+        );
+      }
+    } catch (e) {
+      // Silent error
     }
   }
 }

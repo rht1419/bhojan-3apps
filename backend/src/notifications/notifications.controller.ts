@@ -55,4 +55,9 @@ export class NotificationsController {
   markRead(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.notificationsService.markRead(user.sub, id);
   }
+
+  @Patch('broadcasts/:id/opened')
+  markBroadcastOpened(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.notificationsService.trackBroadcastOpen(user.sub, id);
+  }
 }

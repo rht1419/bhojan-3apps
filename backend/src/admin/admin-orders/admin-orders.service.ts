@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   BadRequestException,
   ForbiddenException,
   NotFoundException,
@@ -17,12 +18,15 @@ import { AdminUpdateOrderStatusDto } from './dto/admin-update-order-status.dto.j
 import { AdminAssignVendorDto } from './dto/admin-assign-vendor.dto.js';
 import { AdminIssueRefundDto } from './dto/admin-issue-refund.dto.js';
 import type { JwtPayload } from '../../auth/services/jwt.service.js';
+import { RealtimeService } from '../../common/services/realtime.service.js';
 
 @Injectable()
 export class AdminOrdersService {
+  private readonly logger = new Logger(AdminOrdersService.name);
   constructor(
     private readonly prisma: PrismaService,
     @InjectQueue('refund-processing') private readonly refundQueue: Queue,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async listOrders(query: any) {
@@ -36,7 +40,6 @@ export class AdminOrdersService {
     const where: any = {
       ...(query?.tenant_id && { tenant_id: query.tenant_id }),
       ...(query?.vendor_id && { vendor_id: query.vendor_id }),
-      ...(query?.status && { status: query.status }),
       ...(query?.type && { type: query.type }),
       ...(query?.payment_status && { payment_status: query.payment_status }),
       ...((from || to) && {
@@ -46,6 +49,16 @@ export class AdminOrdersService {
         },
       }),
     };
+
+    if (query?.status) {
+      if (typeof query.status === 'string' && query.status.includes(',')) {
+        where.status = { in: query.status.split(',').map((s: string) => s.trim() as OrderStatus) };
+      } else {
+        where.status = query.status as OrderStatus;
+      }
+    }
+
+    this.logger.log(`[AdminOrders] listOrders query=${JSON.stringify(query)} where=${JSON.stringify(where)}`);
 
     if (query?.q) {
       const q = String(query.q).trim();
@@ -92,7 +105,9 @@ export class AdminOrdersService {
     const rows = rowsRaw.map((row) => ({
       order_id: row.id,
       order_number: row.order_number,
+      tenant_id: row.tenant_id,
       tenant_name: row.tenant?.name,
+      vendor_id: row.vendor_id,
       vendor_name: row.vendor?.business_name,
       user_name: row.user?.full_name ?? 'Unknown',
       status: row.status,
@@ -117,6 +132,54 @@ export class AdminOrdersService {
     };
   }
 
+  async exportOrders(query: any) {
+    const from = query?.from ? new Date(query.from) : undefined;
+    const to = query?.to ? new Date(query.to) : undefined;
+
+    const where: any = {
+      ...(query?.tenant_id && { tenant_id: query.tenant_id }),
+      ...(query?.vendor_id && { vendor_id: query.vendor_id }),
+      ...(query?.status && { status: query.status }),
+      ...((from || to) && {
+        placed_at: {
+          ...(from && { gte: from }),
+          ...(to && { lte: to }),
+        },
+      }),
+    };
+
+    const orders = await this.prisma.order.findMany({
+      where,
+      orderBy: { placed_at: 'desc' },
+      include: {
+        tenant: { select: { name: true } },
+        vendor: { select: { business_name: true } },
+        user: { select: { full_name: true } },
+      },
+    });
+
+    const header = 'Order Number,Placed At,Tenant,Vendor,User,Status,Payment,Total\n';
+    const rows = orders
+      .map((o) => {
+        return [
+          o.order_number,
+          o.placed_at.toISOString(),
+          `"${o.tenant?.name ?? ''}"`,
+          `"${o.vendor?.business_name ?? ''}"`,
+          `"${o.user?.full_name ?? ''}"`,
+          o.status,
+          o.payment_status,
+          o.total_amount,
+        ].join(',');
+      })
+      .join('\n');
+
+    return {
+      csv: header + rows,
+      filename: `orders_export_${new Date().toISOString().split('T')[0]}.csv`,
+    };
+  }
+
   async getOrder(id: string) {
     const order = await this.prisma.order.findUnique({
       where: { id },
@@ -128,6 +191,7 @@ export class AdminOrdersService {
         admin_audit_logs: { orderBy: { created_at: 'desc' }, include: { admin: true } },
         user: { select: { full_name: true, email: true } },
         vendor: { select: { business_name: true, logo_url: true } },
+        tenant: { select: { name: true } },
       },
     });
     if (!order) {
@@ -138,38 +202,51 @@ export class AdminOrdersService {
     }
 
     return {
-      order: {
-        ...order,
-        total_amount: Number(order.total_amount),
-        subtotal: Number(order.subtotal),
-        tax_amount: Number(order.tax_amount),
-        discount_amount: Number(order.discount_amount),
-        subsidy_amount: Number(order.subsidy_amount),
-        wallet_amount_used: Number(order.wallet_amount_used),
-      },
-      items: order.items.map(i => ({
-        ...i,
+      order_id: order.id,
+      order_number: order.order_number,
+      tenant_id: order.tenant_id,
+      tenant_name: order.tenant?.name || 'Unknown',
+      vendor_id: order.vendor_id,
+      vendor_name: order.vendor?.business_name || 'Unknown',
+      user_name: order.user?.full_name || 'Unknown',
+      order_type: order.type,
+      status: order.status,
+      payment_status: order.payment_status,
+      total_amount: Number(order.total_amount),
+      placed_at: order.placed_at,
+      has_refund: order.refunds.length > 0,
+      items: order.items.map((i) => ({
+        name: i.name,
+        quantity: i.quantity,
         unit_price: Number(i.unit_price),
-        subtotal: Number(i.subtotal),
       })),
-      timeline: order.status_history,
-      edit_history: order.edit_history,
-      refunds: order.refunds,
-      admin_notes: order.admin_note
-        ? [
-            {
-              note: order.admin_note,
-              added_at: order.updated_at,
+      admin_notes: order.admin_audit_logs
+        .filter((log) => log.action === 'ADD_NOTE')
+        .map((log) => ({
+          id: log.id,
+          note: log.reason,
+          added_by: log.admin?.full_name || 'Admin',
+          added_at: log.created_at,
+        })),
+      audit: [
+        ...order.status_history.map((h) => ({
+          action: `STATUS_CHANGE_${h.to_status}`,
+          changed_by_role: 'SYSTEM',
+          changed_at: h.changed_at,
+          metadata: { reason: 'System transition' },
+        })),
+        ...order.admin_audit_logs
+          .filter((log) => log.action !== 'ADD_NOTE')
+          .map((log) => ({
+            action: log.action,
+            changed_by_role: log.admin?.role || 'ADMIN',
+            changed_at: log.created_at,
+            metadata: {
+              ...(typeof log.metadata === 'object' && log.metadata !== null ? (log.metadata as any) : {}),
+              reason: log.reason,
             },
-          ]
-        : [],
-      audit: order.admin_audit_logs.map((log) => ({
-        action: log.action,
-        reason: log.reason,
-        metadata: log.metadata,
-        created_at: log.created_at,
-        admin_name: log.admin.full_name,
-      })),
+          })),
+      ].sort((a, b) => new Date(b.changed_at).getTime() - new Date(a.changed_at).getTime()),
     };
   }
 
@@ -192,67 +269,82 @@ export class AdminOrdersService {
     const reason = dto.reason?.trim() || 'Force status update by admin';
     const now = new Date();
 
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const updatedOrder = await tx.order.update({
-        where: { id },
-        data: {
-          status: dto.status,
-          cancel_reason: dto.status === OrderStatus.CANCELLED ? reason : order.cancel_reason,
-          cancelled_at: dto.status === OrderStatus.CANCELLED ? now : order.cancelled_at,
-          cancelled_by: dto.status === OrderStatus.CANCELLED ? actor.sub : order.cancelled_by,
-          cancelled_by_role:
-            dto.status === OrderStatus.CANCELLED ? 'ADMIN' : order.cancelled_by_role,
-          last_modified_by_admin: actor.sub,
-        },
-      });
+    try {
+      const updated = await this.prisma.$transaction(async (tx) => {
+        // Bypass strict status transition trigger for Super Admin
+        await tx.$executeRawUnsafe(`SET LOCAL app.is_admin = 'true'`);
+        await tx.$executeRawUnsafe(`SET LOCAL app.current_user_id = '${actor.sub}'`);
 
-      await tx.orderStatusHistory.create({
-        data: {
-          order_id: id,
-          from_status: order.status,
-          to_status: dto.status,
-          changed_by: actor.sub,
-          changed_by_role: 'ADMIN',
-          metadata: { reason },
-        },
-      });
-
-      await tx.adminAuditLog.create({
-        data: {
-          order_id: id,
-          admin_id: actor.sub,
-          action: 'FORCE_STATUS',
-          reason,
-          metadata: { old_status: order.status, new_status: dto.status },
-        },
-      });
-
-      if (dto.status === OrderStatus.CANCELLED && order.payment_status === PaymentStatus.PAID) {
-        const existingRefund = await tx.refund.findFirst({
-          where: {
-            order_id: id,
-            status: { in: [RefundStatus.PENDING, RefundStatus.APPROVED, RefundStatus.PROCESSED] },
+        const updatedOrder = await tx.order.update({
+          where: { id },
+          data: {
+            status: dto.status,
+            cancel_reason: dto.status === OrderStatus.CANCELLED ? reason : order.cancel_reason,
+            cancelled_at: dto.status === OrderStatus.CANCELLED ? now : order.cancelled_at,
+            cancelled_by: dto.status === OrderStatus.CANCELLED ? actor.sub : order.cancelled_by,
+            cancelled_by_role:
+              dto.status === OrderStatus.CANCELLED ? 'ADMIN' : order.cancelled_by_role,
+            last_modified_by_admin: actor.sub,
           },
         });
-        if (!existingRefund) {
-          const refund = await tx.refund.create({
+
+        // We don't manually create orderStatusHistory here because the DB Trigger 
+        // trigger_insert_order_history handles the technical log automatically.
+        
+        // Only create an Audit Log if a specific reason or manual intervention is provided
+        if (reason && reason !== 'System transition') {
+          await tx.adminAuditLog.create({
             data: {
               order_id: id,
-              amount: order.total_amount,
+              admin_id: actor.sub,
+              action: 'FORCE_STATUS',
               reason,
-              status: RefundStatus.PENDING,
-              initiated_by: actor.sub,
-              requested_by: actor.sub,
+              metadata: { old_status: order.status, new_status: dto.status },
             },
           });
-          await this.refundQueue.add('process-refund', { refund_id: refund.id });
         }
+
+        if (dto.status === OrderStatus.CANCELLED && order.payment_status === PaymentStatus.PAID) {
+          const existingRefund = await tx.refund.findFirst({
+            where: {
+              order_id: id,
+              status: { in: [RefundStatus.PENDING, RefundStatus.APPROVED, RefundStatus.PROCESSED] },
+            },
+          });
+          if (!existingRefund) {
+            const refund = await tx.refund.create({
+              data: {
+                order_id: id,
+                amount: order.total_amount,
+                reason,
+                status: RefundStatus.PENDING,
+                initiated_by: actor.sub,
+                requested_by: actor.sub,
+              },
+            });
+            await this.refundQueue.add('process-refund', { refund_id: refund.id });
+          }
+        }
+
+        return updatedOrder;
+      });
+
+      await this.realtime.broadcast('admin:orders', 'ORDER_UPDATED', {
+        order_id: id,
+        status: updated.status,
+        admin_id: actor.sub,
+      });
+
+      return { success: true, status: updated.status };
+    } catch (error: any) {
+      if (error.message?.includes('P0001') || error.message?.includes('Invalid order status transition')) {
+        throw new BadRequestException({
+          code: 'INVALID_STATUS_TRANSITION',
+          message: `Database Policy: ${error.message.split('message: "')[1]?.split('"')[0] || 'Transition not allowed.'}`,
+        });
       }
-
-      return updatedOrder;
-    });
-
-    return { success: true, status: updated.status };
+      throw error;
+    }
   }
 
   async assignVendor(id: string, dto: AdminAssignVendorDto, actor: JwtPayload) {
@@ -309,6 +401,12 @@ export class AdminOrdersService {
       return updatedOrder;
     });
 
+    await this.realtime.broadcast('admin:orders', 'ORDER_ASSIGNED', {
+      order_id: id,
+      vendor_id: updated.vendor_id,
+      admin_id: actor.sub,
+    });
+
     return { success: true, order_id: updated.id, vendor_id: updated.vendor_id };
   }
 
@@ -350,31 +448,51 @@ export class AdminOrdersService {
       });
     }
 
-    const reason = dto.reason?.trim() || 'Manual admin refund';
     const refund = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.refund.create({
+      const r = await tx.refund.create({
         data: {
           order_id: id,
           amount,
-          reason,
+          reason: dto.reason || 'Manual admin refund',
           status: RefundStatus.APPROVED,
           initiated_by: actor.sub,
           requested_by: actor.sub,
+          processed_by: actor.sub,
+          processed_at: new Date(),
         },
       });
+
+      // Update order payment status if fully refunded
+      const totalRefunded = (order.total_amount as any) - amount <= 0;
+      if (totalRefunded) {
+        await tx.order.update({
+          where: { id },
+          data: { payment_status: PaymentStatus.REFUNDED },
+        });
+      }
+
       await tx.adminAuditLog.create({
         data: {
           order_id: id,
           admin_id: actor.sub,
           action: 'MANUAL_REFUND',
-          reason,
-          metadata: { amount },
+          reason: dto.reason || 'Manual admin refund',
+          metadata: { amount, full_refund: totalRefunded },
         },
       });
-      return created;
+      return r;
     });
 
     await this.refundQueue.add('process-refund', { refund_id: refund.id });
+
+    await this.realtime.broadcast('admin:orders', 'ORDER_REFUNDED', {
+      order_id: id,
+      refund_id: refund.id,
+      amount,
+      payment_status: (order.total_amount as any) - amount <= 0 ? PaymentStatus.REFUNDED : order.payment_status,
+      admin_id: actor.sub,
+    });
+
     return { success: true, refund_id: refund.id, status: refund.status };
   }
 
@@ -382,14 +500,22 @@ export class AdminOrdersService {
     const order = await this.prisma.order.findUnique({ where: { id } });
     if (!order) throw new NotFoundException('Order not found');
 
-    await this.prisma.order.update({
-      where: { id },
+    await this.prisma.adminAuditLog.create({
       data: {
-        admin_note: note,
+        order_id: id,
+        admin_id: adminId,
+        action: 'ADD_NOTE',
+        reason: note,
       },
     });
 
+    await this.realtime.broadcast('admin:orders', 'NOTE_ADDED', {
+      order_id: id,
+      admin_id: adminId,
+    });
+
     return {
+      success: true,
       note,
       added_by: adminId,
       added_at: new Date(),
@@ -461,5 +587,16 @@ export class AdminOrdersService {
         avg_order_value: Number(avgOrder._avg.total_amount ?? 0),
       },
     };
+  }
+
+  async deleteAdminNote(noteId: string) {
+    const note = await this.prisma.adminAuditLog.findUnique({ where: { id: noteId } });
+    if (!note) throw new NotFoundException('Note not found');
+    if (note.action !== 'ADD_NOTE') {
+      throw new BadRequestException('Only internal notes can be deleted');
+    }
+
+    await this.prisma.adminAuditLog.delete({ where: { id: noteId } });
+    return { success: true };
   }
 }

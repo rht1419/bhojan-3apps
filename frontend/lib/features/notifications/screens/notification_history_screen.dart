@@ -143,6 +143,9 @@ class _NotificationHistoryScreenState extends ConsumerState<NotificationHistoryS
     return GestureDetector(
       onTap: () {
         ref.read(notificationsProvider.notifier).markAsRead(n.id);
+        if (n.broadcastId != null) {
+          ref.read(notificationsProvider.notifier).markBroadcastOpened(n.broadcastId!);
+        }
         if (n.deepLink != null) {
           context.push(n.deepLink!);
         }

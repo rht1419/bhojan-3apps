@@ -35,8 +35,8 @@ export class AdminBroadcastService {
         segment_id: dto.segment.tenant_id || dto.segment.vendor_id || null,
         deep_link: dto.deep_link || null,
         scheduled_at: dto.schedule_at ? new Date(dto.schedule_at) : null,
-        sent_by: adminId,
-        tenant_id: dto.segment.tenant_id || null,
+        sender: { connect: { id: adminId } },
+        tenant: dto.segment.tenant_id ? { connect: { id: dto.segment.tenant_id } } : undefined,
       },
     });
 

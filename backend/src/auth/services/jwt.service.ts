@@ -19,17 +19,23 @@ export class TokenService {
   ) {}
 
   issueAccessToken(payload: JwtPayload): string {
-    return this.jwt.sign(payload, {
-      secret: this.config.getOrThrow('JWT_SECRET'),
-      expiresIn: this.config.get('JWT_ACCESS_EXPIRES_IN', '15m'),
-    });
+    return this.jwt.sign(
+      { ...payload, jti: Math.random().toString(36).substring(7) + Date.now() },
+      {
+        secret: this.config.getOrThrow('JWT_SECRET'),
+        expiresIn: this.config.get('JWT_ACCESS_EXPIRES_IN', '15m'),
+      },
+    );
   }
 
   issueRefreshToken(payload: JwtPayload): string {
-    return this.jwt.sign(payload, {
-      secret: this.config.getOrThrow('JWT_REFRESH_SECRET'),
-      expiresIn: this.config.get('JWT_REFRESH_EXPIRES_IN', '7d'),
-    });
+    return this.jwt.sign(
+      { ...payload, jti: Math.random().toString(36).substring(7) + Date.now() },
+      {
+        secret: this.config.getOrThrow('JWT_REFRESH_SECRET'),
+        expiresIn: this.config.get('JWT_REFRESH_EXPIRES_IN', '7d'),
+      },
+    );
   }
 
   verifyAccessToken(token: string): JwtPayload {

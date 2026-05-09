@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Body, Param, Query, UseGuards, Request, ParseIntPipe, DefaultValuePipe } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Query, UseGuards, ParseIntPipe, DefaultValuePipe } from '@nestjs/common';
+import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
 import { AdminBroadcastService } from './admin-broadcast.service.js';
 import { JwtAuthGuard } from '../../auth/guards/jwt.guard.js';
 import { RolesGuard } from '../../auth/guards/roles.guard.js';
@@ -14,8 +15,8 @@ export class AdminBroadcastController {
   // EP-157 POST /admin/notifications/broadcast
   @Post('broadcast')
   @Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN)
-  sendBroadcast(@Body() dto: CreateBroadcastDto, @Request() req: any) {
-    const adminId = req.user.id;
+  sendBroadcast(@Body() dto: CreateBroadcastDto, @CurrentUser() user: any) {
+    const adminId = user.sub;
     return this.adminBroadcastService.sendBroadcast(dto, adminId);
   }
 

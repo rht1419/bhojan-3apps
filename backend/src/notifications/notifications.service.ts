@@ -82,4 +82,23 @@ export class NotificationsService {
     });
     return prefs;
   }
+
+  async trackBroadcastOpen(userId: string, broadcastId: string) {
+    // Find the delivery log for this user and broadcast
+    const log = await this.prisma.notificationDeliveryLog.findFirst({
+      where: { broadcast_id: broadcastId, user_id: userId }
+    });
+
+    if (log && !log.opened) {
+      await this.prisma.notificationDeliveryLog.update({
+        where: { id: log.id },
+        data: {
+          opened: true,
+          opened_at: new Date()
+        }
+      });
+    }
+
+    return { success: true };
+  }
 }

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:bhojan_frontend/core/theme/app_colors.dart';
 import 'package:bhojan_frontend/core/theme/app_text_styles.dart';
 import 'package:bhojan_frontend/features/orders/models/order_tracker_model.dart';
 import 'package:bhojan_frontend/admin_app/features/orders/providers/admin_orders_provider.dart' hide DateTimeRange;
+import 'package:bhojan_frontend/admin_app/features/orders/services/admin_orders_service.dart';
 import 'package:bhojan_frontend/admin_app/features/orders/models/admin_order_model.dart';
 
 class AdminLiveOrdersScreen extends ConsumerStatefulWidget {
@@ -36,11 +38,44 @@ class _AdminLiveOrdersScreenState extends ConsumerState<AdminLiveOrdersScreen> {
         elevation: 0,
         actions: [
           IconButton(
-            onPressed: () => ref.read(adminOrdersProvider.notifier).loadOrders(),
+            onPressed: () => ref.read(adminOrdersProvider.notifier).loadOrders(
+                  tenantId: _tenantFilter,
+                  vendorId: _vendorFilter,
+                  status: _statusFilter,
+                  dateRange: _dateRange,
+                ),
             icon: const Icon(Icons.refresh),
           ),
           IconButton(
-            onPressed: () {}, // EP-147 Export
+            onPressed: () async {
+              try {
+                final result = await ref.read(adminOrdersServiceProvider).exportOrders(
+                      tenantId: _tenantFilter,
+                      vendorId: _vendorFilter,
+                      status: _statusFilter,
+                      dateRange: _dateRange,
+                    );
+                final csv = result['csv'] as String;
+                final filename = result['filename'] as String;
+
+                // For web, use data URI or blob
+                final encodedCsv = Uri.encodeComponent(csv);
+                final url = 'data:text/csv;charset=utf-8,$encodedCsv';
+                await launchUrl(Uri.parse(url));
+
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Exported $filename')),
+                  );
+                }
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Export failed: $e')),
+                  );
+                }
+              }
+            },
             tooltip: 'Export CSV',
             icon: const Icon(Icons.file_download_outlined, color: Colors.blue),
           ),
@@ -67,6 +102,15 @@ class _AdminLiveOrdersScreenState extends ConsumerState<AdminLiveOrdersScreen> {
     );
   }
 
+  void _onFilterChanged() {
+    ref.read(adminOrdersProvider.notifier).loadOrders(
+      tenantId: _tenantFilter,
+      vendorId: _vendorFilter,
+      status: _statusFilter,
+      dateRange: _dateRange,
+    );
+  }
+
   Widget _buildFilterBar(AdminOrdersState state) {
     return Container(
       color: Colors.white,
@@ -75,15 +119,30 @@ class _AdminLiveOrdersScreenState extends ConsumerState<AdminLiveOrdersScreen> {
         children: [
           Row(
             children: [
-              Expanded(child: _buildFilterDropdown('Tenant', _tenantFilter, state.availableTenants ?? const ['ALL'], (val) => setState(() => _tenantFilter = val!))),
+              Expanded(child: _buildFilterDropdown('Tenant', _tenantFilter, state.availableTenants, (val) {
+                if (val != null) {
+                  setState(() => _tenantFilter = val);
+                  _onFilterChanged();
+                }
+              })),
               const SizedBox(width: 12),
-              Expanded(child: _buildFilterDropdown('Vendor', _vendorFilter, state.availableVendors ?? const ['ALL'], (val) => setState(() => _vendorFilter = val!))),
+              Expanded(child: _buildFilterDropdown('Vendor', _vendorFilter, state.availableVendors, (val) {
+                if (val != null) {
+                  setState(() => _vendorFilter = val);
+                  _onFilterChanged();
+                }
+              })),
             ],
           ),
           const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(child: _buildFilterDropdown('Status', _statusFilter, ['ALL', 'ACTIVE', 'COMPLETED', 'CANCELLED'], (val) => setState(() => _statusFilter = val!))),
+              Expanded(child: _buildStatusDropdown('Status', _statusFilter, ['ALL', 'ACTIVE', 'COMPLETED', 'CANCELLED'], (val) {
+                if (val != null) {
+                  setState(() => _statusFilter = val);
+                  _onFilterChanged();
+                }
+              })),
               const SizedBox(width: 12),
               Expanded(
                 child: InkWell(
@@ -91,9 +150,12 @@ class _AdminLiveOrdersScreenState extends ConsumerState<AdminLiveOrdersScreen> {
                     final picked = await showDateRangePicker(
                       context: context,
                       firstDate: DateTime(2023),
-                      lastDate: DateTime.now(),
+                      lastDate: DateTime.now().add(const Duration(days: 1)),
                     );
-                    if (picked != null) setState(() => _dateRange = picked);
+                    if (picked != null) {
+                      setState(() => _dateRange = picked);
+                      _onFilterChanged();
+                    }
                   },
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -121,7 +183,26 @@ class _AdminLiveOrdersScreenState extends ConsumerState<AdminLiveOrdersScreen> {
     );
   }
 
-  Widget _buildFilterDropdown(String label, String value, List<String> items, ValueChanged<String?> onChanged) {
+  Widget _buildFilterDropdown(String label, String value, List<FilterOption> items, ValueChanged<String?> onChanged) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 10, color: Colors.grey)),
+        DropdownButton<String>(
+          value: items.any((e) => e.id == value) ? value : items.first.id,
+          isExpanded: true,
+          underline: const SizedBox(),
+          style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.bold, fontSize: 13),
+          items: items
+              .map((f) => DropdownMenuItem(value: f.id, child: Text(f.name)))
+              .toList(),
+          onChanged: onChanged,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStatusDropdown(String label, String value, List<String> items, ValueChanged<String?> onChanged) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

@@ -94,7 +94,7 @@ export class NotificationFanoutProcessor {
           title,
           body,
           type: 'BROADCAST',
-          data: data || {},
+          data: { ...(data || {}), broadcast_id: campaign_id },
         }));
 
         await this.prisma.notificationDeliveryLog.createMany({ data: deliveryLogs });

@@ -3,7 +3,9 @@ import 'package:bhojan_frontend/features/orders/models/order_tracker_model.dart'
 class AdminOrderModel {
   final String orderId;
   final String orderNumber;
+  final String tenantId;
   final String tenantName;
+  final String vendorId;
   final String vendorName;
   final String userName;
   final String orderType; // INSTANT, PRE_ORDER, etc.
@@ -19,7 +21,9 @@ class AdminOrderModel {
   AdminOrderModel({
     required this.orderId,
     required this.orderNumber,
+    required this.tenantId,
     required this.tenantName,
+    required this.vendorId,
     required this.vendorName,
     required this.userName,
     required this.orderType,
@@ -35,30 +39,32 @@ class AdminOrderModel {
 
   factory AdminOrderModel.fromJson(Map<String, dynamic> json) {
     return AdminOrderModel(
-      orderId: json['order_id'] ?? '',
-      orderNumber: json['order_number'] ?? '',
-      tenantName: json['tenant_name'] ?? '',
-      vendorName: json['vendor_name'] ?? '',
-      userName: json['user_name'] ?? '',
-      orderType: json['order_type'] ?? 'INSTANT',
+      orderId: json['order_id']?.toString() ?? '',
+      orderNumber: json['order_number']?.toString() ?? '',
+      tenantId: json['tenant_id']?.toString() ?? '',
+      tenantName: json['tenant_name']?.toString() ?? '',
+      vendorId: json['vendor_id']?.toString() ?? '',
+      vendorName: json['vendor_name']?.toString() ?? '',
+      userName: json['user_name']?.toString() ?? '',
+      orderType: json['order_type']?.toString() ?? 'INSTANT',
       status: OrderStatus.values.firstWhere(
-        (e) => e.name.toUpperCase() == (json['status'] as String).toUpperCase(),
+        (e) => e.name.toUpperCase() == (json['status'] as String? ?? 'PLACED').toUpperCase(),
         orElse: () => OrderStatus.placed,
       ),
-      paymentStatus: json['payment_status'] ?? '',
+      paymentStatus: json['payment_status']?.toString() ?? '',
       totalAmount: (json['total_amount'] as num?)?.toDouble() ?? 0.0,
-      placedAt: DateTime.parse(json['placed_at']),
-      hasRefund: json['has_refund'] ?? false,
+      placedAt: json['placed_at'] != null ? DateTime.parse(json['placed_at'].toString()) : DateTime.now(),
+      hasRefund: json['has_refund'] == true,
       items: (json['items'] as List?)
-              ?.map((i) => AdminOrderItem.fromJson(i))
+              ?.map((i) => AdminOrderItem.fromJson(Map<String, dynamic>.from(i)))
               .toList() ??
           const [],
       audit: (json['audit'] as List?)
-              ?.map((a) => AdminAuditLog.fromJson(a))
+              ?.map((a) => AdminAuditLog.fromJson(Map<String, dynamic>.from(a)))
               .toList() ??
           const [],
       internalNotes: (json['admin_notes'] as List?)
-              ?.map((n) => AdminInternalNote.fromJson(n))
+              ?.map((n) => AdminInternalNote.fromJson(Map<String, dynamic>.from(n)))
               .toList() ??
           const [],
     );
@@ -67,7 +73,9 @@ class AdminOrderModel {
   AdminOrderModel copyWith({
     String? orderId,
     String? orderNumber,
+    String? tenantId,
     String? tenantName,
+    String? vendorId,
     String? vendorName,
     String? userName,
     String? orderType,
@@ -83,7 +91,9 @@ class AdminOrderModel {
     return AdminOrderModel(
       orderId: orderId ?? this.orderId,
       orderNumber: orderNumber ?? this.orderNumber,
+      tenantId: tenantId ?? this.tenantId,
       tenantName: tenantName ?? this.tenantName,
+      vendorId: vendorId ?? this.vendorId,
       vendorName: vendorName ?? this.vendorName,
       userName: userName ?? this.userName,
       orderType: orderType ?? this.orderType,
@@ -100,17 +110,19 @@ class AdminOrderModel {
 }
 
 class AdminInternalNote {
+  final String id;
   final String note;
   final String addedBy;
   final DateTime addedAt;
 
-  AdminInternalNote({required this.note, required this.addedBy, required this.addedAt});
+  AdminInternalNote({required this.id, required this.note, required this.addedBy, required this.addedAt});
 
   factory AdminInternalNote.fromJson(Map<String, dynamic> json) {
     return AdminInternalNote(
-      note: json['note'] ?? '',
-      addedBy: json['added_by'] ?? '',
-      addedAt: DateTime.parse(json['added_at']),
+      id: json['id']?.toString() ?? '',
+      note: json['note']?.toString() ?? '',
+      addedBy: json['added_by']?.toString() ?? 'Admin',
+      addedAt: json['added_at'] != null ? DateTime.parse(json['added_at'].toString()) : DateTime.now(),
     );
   }
 }
@@ -124,8 +136,8 @@ class AdminOrderItem {
 
   factory AdminOrderItem.fromJson(Map<String, dynamic> json) {
     return AdminOrderItem(
-      name: json['name'] ?? '',
-      quantity: json['quantity'] ?? 0,
+      name: json['name']?.toString() ?? '',
+      quantity: (json['quantity'] as num?)?.toInt() ?? 0,
       price: (json['unit_price'] as num?)?.toDouble() ?? 0.0,
     );
   }
@@ -146,10 +158,10 @@ class AdminAuditLog {
 
   factory AdminAuditLog.fromJson(Map<String, dynamic> json) {
     return AdminAuditLog(
-      action: json['action'] ?? '',
-      changedBy: json['changed_by_role'] ?? '',
-      timestamp: DateTime.parse(json['changed_at']),
-      metadata: json['metadata'] ?? {},
+      action: json['action']?.toString() ?? '',
+      changedBy: json['changed_by_role']?.toString() ?? 'System',
+      timestamp: json['changed_at'] != null ? DateTime.parse(json['changed_at'].toString()) : DateTime.now(),
+      metadata: Map<String, dynamic>.from(json['metadata'] ?? {}),
     );
   }
 }
