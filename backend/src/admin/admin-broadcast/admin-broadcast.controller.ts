@@ -39,4 +39,17 @@ export class AdminBroadcastController {
   getBroadcastStats(@Param('id') id: string) {
     return this.adminBroadcastService.getBroadcastStats(id);
   }
+
+  @Get('target-count')
+  @Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN)
+  getTargetCount(
+    @Query('type') type: string,
+    @Query('tenant_id') tenant_id?: string,
+    @Query('vendor_id') vendor_id?: string,
+    @Query('role') role?: string,
+    @Query('channels') channels?: string,
+  ) {
+    const channelList = channels?.split(',').map(c => c.trim()) || ['PUSH'];
+    return this.adminBroadcastService.getTargetCount({ type, tenant_id, vendor_id, role, channels: channelList });
+  }
 }

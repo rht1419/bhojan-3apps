@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:bhojan_frontend/core/theme/app_colors.dart';
 import 'package:bhojan_frontend/core/theme/app_text_styles.dart';
 import 'package:bhojan_frontend/admin_app/features/broadcasts/providers/admin_broadcast_provider.dart';
+import 'package:bhojan_frontend/admin_app/features/broadcasts/services/admin_broadcast_service.dart';
 import 'package:bhojan_frontend/admin_app/features/orders/providers/admin_orders_provider.dart' hide DateTimeRange;
 
 class AdminBroadcastComposerScreen extends StatefulWidget {
@@ -28,6 +29,47 @@ class _AdminBroadcastComposerScreenState extends State<AdminBroadcastComposerScr
   bool _isScheduled = false;
   DateTime? _scheduledDate;
   TimeOfDay? _scheduledTime;
+
+  int? _totalTargets;
+  double? _estimatedReach;
+  bool _isCalculating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _calculateTargets());
+  }
+
+  Future<void> _calculateTargets() async {
+    if (!mounted) return;
+    setState(() => _isCalculating = true);
+    
+    try {
+      final container = ProviderScope.containerOf(context, listen: false);
+      final service = container.read(adminBroadcastServiceProvider);
+      
+      final data = await service.getTargetCount(
+        type: _selectedSegment,
+        tenantId: _selectedTenantId,
+        vendorId: _selectedVendorId,
+        role: _selectedSegment != 'ALL' ? _selectedRole : null,
+        channels: _selectedChannels,
+      );
+
+      if (mounted) {
+        setState(() {
+          _totalTargets = data['total_targets'];
+          _estimatedReach = (data['estimated_reach_percent'] as num).toDouble();
+          _isCalculating = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isCalculating = false);
+        debugPrint('Error calculating targets: $e');
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -153,6 +195,7 @@ class _AdminBroadcastComposerScreenState extends State<AdminBroadcastComposerScr
                         _selectedSegment = val!;
                         _selectedTenantId = null;
                         _selectedVendorId = null;
+                        _calculateTargets();
                       }),
                     ),
                     if (_selectedSegment == 'SPECIFIC_TENANT') ...[
@@ -166,7 +209,10 @@ class _AdminBroadcastComposerScreenState extends State<AdminBroadcastComposerScr
                             .where((t) => t.id != 'ALL' && t.id.isNotEmpty)
                             .map((t) => DropdownMenuItem(value: t.id, child: Text(t.name)))
                             .toList(),
-                        onChanged: (val) => setState(() => _selectedTenantId = val),
+                        onChanged: (val) => setState(() {
+                          _selectedTenantId = val;
+                          _calculateTargets();
+                        }),
                         validator: (v) => _selectedSegment == 'SPECIFIC_TENANT' && v == null ? 'Selection required' : null,
                       ),
                     ],
@@ -181,7 +227,10 @@ class _AdminBroadcastComposerScreenState extends State<AdminBroadcastComposerScr
                             .where((v) => v.id != 'ALL' && v.id.isNotEmpty)
                             .map((v) => DropdownMenuItem(value: v.id, child: Text(v.name)))
                             .toList(),
-                        onChanged: (val) => setState(() => _selectedVendorId = val),
+                        onChanged: (val) => setState(() {
+                          _selectedVendorId = val;
+                          _calculateTargets();
+                        }),
                         validator: (v) => _selectedSegment == 'SPECIFIC_VENDOR' && v == null ? 'Selection required' : null,
                       ),
                     ],
@@ -193,7 +242,10 @@ class _AdminBroadcastComposerScreenState extends State<AdminBroadcastComposerScr
                         items: ['USER', 'VENDOR', 'ADMIN']
                             .map((s) => DropdownMenuItem(value: s, child: Text(s)))
                             .toList(),
-                        onChanged: (val) => setState(() => _selectedRole = val!),
+                        onChanged: (val) => setState(() {
+                          _selectedRole = val!;
+                          _calculateTargets();
+                        }),
                       ),
                     ],
                   ],
@@ -307,8 +359,8 @@ class _AdminBroadcastComposerScreenState extends State<AdminBroadcastComposerScr
           ),
         ),
         const SizedBox(height: 24),
-        _buildPreviewStat('Total Targets', 'Calculating...'),
-        _buildPreviewStat('Estimated Reach', '98.2%'),
+        _buildPreviewStat('Total Targets', _isCalculating ? 'Calculating...' : (_totalTargets?.toString() ?? '0')),
+        _buildPreviewStat('Estimated Reach', _isCalculating ? '...' : '${_estimatedReach ?? 0}%'),
         _buildPreviewStat('Schedule', _isScheduled ? 'Future' : 'Immediate'),
       ],
     );

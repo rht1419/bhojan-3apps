@@ -189,8 +189,14 @@ class ApiEndpoints {
   static const String adminBroadcasts = '/admin/notifications/broadcasts'; // EP-158 GET
   static String adminBroadcastReport(String id) =>
       '/admin/notifications/broadcasts/$id/report'; // EP-159 GET
+  static const String adminBroadcastTargetCount =
+      '/admin/notifications/target-count'; // NOTIF-A02
 
-  // ── Admin App — Analytics (EP-160) ──────────────────────────────
+  // ── Admin App — Analytics (EP-160+) ──────────────────────────────
   static const String adminRecurringAnalytics =
       '/admin/analytics/recurring-summary'; // EP-160 GET
+  static const String adminNotifAnalytics =
+      '/admin/analytics/notifications'; // NOTIF-A02
+  static const String adminNotifAnalyticsExport =
+      '/admin/analytics/notifications/export'; // NOTIF-A02
 }

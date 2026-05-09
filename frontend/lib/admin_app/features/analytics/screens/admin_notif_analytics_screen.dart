@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:bhojan_frontend/core/theme/app_colors.dart';
 import 'package:bhojan_frontend/core/theme/app_text_styles.dart';
 import 'package:bhojan_frontend/admin_app/features/analytics/providers/notif_analytics_provider.dart';
@@ -187,8 +189,14 @@ class _AdminNotifAnalyticsScreenState extends ConsumerState<AdminNotifAnalyticsS
   }
 
   Widget _buildVolumeChart(List<NotifTrendPoint> trend) {
-    final maxVolume = trend.map((e) => e.volume).reduce((a, b) => a > b ? a : b);
-    
+    if (trend.isEmpty) {
+      return Container(
+        height: 200,
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+        child: const Center(child: Text('No data for selected period')),
+      );
+    }
+
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
@@ -199,31 +207,47 @@ class _AdminNotifAnalyticsScreenState extends ConsumerState<AdminNotifAnalyticsS
           const SizedBox(height: 32),
           SizedBox(
             height: 200,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: trend.map((p) {
-                final height = (p.volume / maxVolume) * 160;
-                return Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Container(
-                      width: 32,
-                      height: height,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [AppColors.primary, AppColors.primary.withOpacity(0.5)],
-                        ),
-                        borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-                      ),
+            child: LineChart(
+              LineChartData(
+                gridData: const FlGridData(show: false),
+                titlesData: FlTitlesData(
+                  bottomTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 22,
+                      interval: 1,
+                      getTitlesWidget: (value, meta) {
+                        if (value.toInt() < 0 || value.toInt() >= trend.length) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 8.0),
+                          child: Text(
+                            DateFormat('E').format(trend[value.toInt()].date),
+                            style: const TextStyle(color: Colors.grey, fontSize: 10),
+                          ),
+                        );
+                      },
                     ),
-                    const SizedBox(height: 12),
-                    Text(DateFormat('E').format(p.date), style: const TextStyle(fontSize: 10, color: Colors.grey)),
-                  ],
-                );
-              }).toList(),
+                  ),
+                  leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                ),
+                borderData: FlBorderData(show: false),
+                lineBarsData: [
+                  LineChartBarData(
+                    spots: trend.asMap().entries.map((e) => FlSpot(e.key.toDouble(), e.value.volume.toDouble())).toList(),
+                    isCurved: true,
+                    color: AppColors.primary,
+                    barWidth: 4,
+                    isStrokeCapRound: true,
+                    dotData: const FlDotData(show: true),
+                    belowBarData: BarAreaData(
+                      show: true,
+                      color: AppColors.primary.withOpacity(0.1),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -232,6 +256,9 @@ class _AdminNotifAnalyticsScreenState extends ConsumerState<AdminNotifAnalyticsS
   }
 
   Widget _buildTrendSummary(List<NotifTrendPoint> trend) {
+    final avgOpenRate = trend.isEmpty ? 0.0 : trend.map((e) => e.openRate).reduce((a, b) => a + b) / trend.length;
+    final avgClickRate = trend.isEmpty ? 0.0 : trend.map((e) => e.clickRate).reduce((a, b) => a + b) / trend.length;
+
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
@@ -240,12 +267,12 @@ class _AdminNotifAnalyticsScreenState extends ConsumerState<AdminNotifAnalyticsS
         children: [
           const Text('Performance Trends', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           const SizedBox(height: 24),
-          _buildStatRow('Avg Open Rate', '22.8%', Colors.purple, true),
+          _buildStatRow('Avg Open Rate', '${avgOpenRate.toStringAsFixed(1)}%', Colors.purple, avgOpenRate > 20),
           const Divider(height: 32),
-          _buildStatRow('Avg Click Rate', '7.4%', Colors.orange, false),
+          _buildStatRow('Avg Click Rate', '${avgClickRate.toStringAsFixed(1)}%', Colors.orange, avgClickRate > 5),
           const SizedBox(height: 24),
-          const Text('Engagement is up 4.2% compared to previous 7 days.', 
-            style: TextStyle(fontSize: 12, color: Colors.grey, fontStyle: FontStyle.italic)),
+          Text(trend.isEmpty ? 'No data available for this period.' : 'Engagement is being calculated based on the last ${trend.length} data points.', 
+            style: const TextStyle(fontSize: 12, color: Colors.grey, fontStyle: FontStyle.italic)),
         ],
       ),
     );

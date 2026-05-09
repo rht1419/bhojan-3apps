@@ -1521,7 +1521,8 @@ model NotificationDeliveryLog {
   id           String                @id @default(uuid())
   broadcast_id String
   user_id      String
-  fcm_token    String
+  fcm_token    String?
+  channel      String                @default("PUSH") // "PUSH", "EMAIL", "SMS"
   delivered    Boolean               @default(false)
   opened       Boolean               @default(false)
   opened_at    DateTime?
@@ -1532,6 +1533,7 @@ model NotificationDeliveryLog {
 
   @@index([broadcast_id])
   @@index([user_id])
+  @@index([broadcast_id, channel])
   @@map("notification_delivery_logs")
 }
 

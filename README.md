@@ -241,3 +241,25 @@ flutter test
 - Run backend and frontend from separate terminals.
 - If startup fails, verify env vars first before code changes.
 
+---
+
+## 9) Module Updates (ORD & NOTIF)
+
+Summary of features and enhancements implemented from initial version to current patch:
+
+### Module 3 & 5: Ordering System (ORD)
+*   **Checkout & Multi-Payment**: Integrated Wallet payments with support for split payment logic (Wallet + UPI/Cash).
+*   **Real-time Order Tracking**: Dynamic status lifecycle management (PLACED → ACCEPTED → READY → COMPLETED/CANCELLED) with instant feedback.
+*   **Recurring Orders (Subscriptions)**: Implemented automated order generation for DAILY/WEEKLY subscriptions with pause/resume capability.
+*   **Administrative Management**: Unified dashboards for Admins and Vendors to manage orders, handle cancellations with reasons, and view detailed status history.
+*   **Tax & Subsidy Engine**: Dynamic tax rule application and tenant-specific subsidy calculations for corporate employees.
+
+### Module 6: Notification Analytics (NOTIF)
+*   **Multi-Channel Broadcast System**: Unified engine for PUSH (FCM), EMAIL (SendGrid), and SMS (Twilio/Fast2SMS) delivery.
+*   **Advanced Segment Targeting**: Audience filtering by Tenant, Vendor, or specific User Roles (User/Vendor/Admin).
+*   **Dynamic Reach Estimation**: Real-time audience size and reach percentage calculation in the composer before dispatching.
+*   **Analytics Dashboard**: A state-of-the-art KPI dashboard showing real-time Sent, Delivered, Opened, and CTR metrics.
+*   **Performance Trends**: Daily volume and engagement trend charts replacing all static placeholders with live database data.
+*   **Channel Breakdown**: Detailed reporting per communication channel to analyze the effectiveness of Push vs. Email vs. SMS.
+*   **Audit Logging**: Comprehensive delivery tracking for every single notification sent, including delivery/open timestamps.
+

@@ -48,3 +48,31 @@ class NotifTemplatePerformance {
     required this.ctr,
   });
 }
+
+class ChannelStats {
+  final int sent;
+  final int delivered;
+  final int opened;
+
+  ChannelStats({
+    required this.sent,
+    required this.delivered,
+    required this.opened,
+  });
+}
+
+class NotifAnalyticsData {
+  final NotifAnalyticsKPIs kpis;
+  final List<NotifTrendPoint> trend;
+  final List<NotifTemplatePerformance> templates;
+  final Map<String, ChannelStats> byChannel;
+  final List<String> availableTenants;
+
+  NotifAnalyticsData({
+    required this.kpis,
+    required this.trend,
+    required this.templates,
+    required this.byChannel,
+    required this.availableTenants,
+  });
+}

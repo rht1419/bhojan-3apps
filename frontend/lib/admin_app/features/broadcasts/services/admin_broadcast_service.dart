@@ -55,6 +55,33 @@ class AdminBroadcastService {
     }
     throw Exception(resData['message'] ?? 'Failed to load report');
   }
+
+  Future<Map<String, dynamic>> getTargetCount({
+    required String type,
+    String? tenantId,
+    String? vendorId,
+    String? role,
+    List<String>? channels,
+  }) async {
+    final query = {
+      'type': type,
+      if (tenantId != null) 'tenant_id': tenantId,
+      if (vendorId != null) 'vendor_id': vendorId,
+      if (role != null) 'role': role,
+      if (channels != null && channels.isNotEmpty) 'channels': channels.join(','),
+    };
+
+    final response = await _apiClient.get(
+      ApiEndpoints.adminBroadcastTargetCount,
+      queryParameters: query,
+    );
+
+    final resData = response.data as Map<String, dynamic>;
+    if (resData['success'] == true) {
+      return resData['data'] as Map<String, dynamic>;
+    }
+    throw Exception(resData['message'] ?? 'Failed to get target count');
+  }
 }
 
 final adminBroadcastServiceProvider = Provider<AdminBroadcastService>((ref) {

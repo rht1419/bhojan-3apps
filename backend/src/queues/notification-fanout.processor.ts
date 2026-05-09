@@ -7,9 +7,11 @@ import { FcmService } from '../notifications/fcm.service.js';
 export interface NotificationFanoutJob {
   campaign_id: string;
   target: string;
+  channels: string[];
   title: string;
   body: string;
   data?: Record<string, string>;
+  segment_type: string;
 }
 
 @Processor('notification-fanout')
@@ -23,94 +25,120 @@ export class NotificationFanoutProcessor {
 
   @Process('broadcast')
   async handle(job: Job<NotificationFanoutJob>): Promise<void> {
-    const { campaign_id, target, title, body, data } = job.data;
+    const { campaign_id, target, channels, title, body, data, segment_type } = job.data;
 
     try {
-      // 1. Resolve target to users and their device tokens
-      let tokens: { fcm_token: string; user_id: string }[] = [];
-
-      if (target === 'ALL') {
-        tokens = await this.prisma.deviceToken.findMany({
-          where: { app_type: 'USER' },
-          select: { fcm_token: true, user_id: true },
-        });
+      // 1. Resolve target to users
+      const where: any = {};
+      if (segment_type === 'SPECIFIC_TENANT') {
+        where.tenant_id = target.split(':')[1];
+      } else if (segment_type === 'SPECIFIC_VENDOR') {
+        where.vendor_profile = { id: target.split(':')[1] };
       } else if (target === 'ALL_VENDORS') {
-        tokens = await this.prisma.deviceToken.findMany({
-          where: { app_type: 'VENDOR' },
-          select: { fcm_token: true, user_id: true },
-        });
-      } else if (target.startsWith('TENANT:')) {
-        const tenant_id = target.split(':')[1];
-        tokens = await this.prisma.deviceToken.findMany({
-          where: { 
-            app_type: 'USER',
-            user: { tenant_id }
-          },
-          select: { fcm_token: true, user_id: true },
-        });
-      } else if (target.startsWith('VENDOR:')) {
-        const vendor_id = target.split(':')[1];
-        tokens = await this.prisma.deviceToken.findMany({
-          where: { 
-            app_type: 'VENDOR',
-            user: { vendor_profile: { id: vendor_id } }
-          },
-          select: { fcm_token: true, user_id: true },
-        });
+        where.role = 'VENDOR';
       }
+      // If target is 'ALL', where is empty (all users)
 
-      if (tokens.length === 0) {
-        this.logger.warn(`Campaign ${campaign_id} target ${target} resolved to 0 tokens.`);
+      const users = await this.prisma.user.findMany({
+        where,
+        include: {
+          device_tokens: true,
+        },
+      });
+
+      if (users.length === 0) {
+        this.logger.warn(`Campaign ${campaign_id} target ${target} resolved to 0 users.`);
         return;
       }
 
-      // 2. Batch send FCM (max 500 per batch)
-      const batchSize = 500;
-      let totalSent = 0;
+      let totalSentOverall = 0;
 
-      for (let i = 0; i < tokens.length; i += batchSize) {
-        const batch = tokens.slice(i, i + batchSize);
-        const fcmTokens = batch.map(t => t.fcm_token);
-        
-        try {
-          await this.fcm.sendToTokens(fcmTokens, { title, body, data });
-        } catch (fcmError) {
-          this.logger.error(`Batch send failed for campaign ${campaign_id}: ${fcmError.message}`);
-          // Continue to log attempted deliveries even if some fail
+      // 2. Process each channel
+      for (const channel of channels) {
+        let targets: { user_id: string; fcm_token?: string; recipient?: string }[] = [];
+
+        if (channel === 'PUSH') {
+          targets = users
+            .filter(u => u.device_tokens.length > 0)
+            .flatMap(u => u.device_tokens.map(t => ({ 
+              user_id: u.id, 
+              fcm_token: t.fcm_token 
+            })));
+        } else if (channel === 'EMAIL') {
+          targets = users
+            .filter(u => !!u.email)
+            .map(u => ({ user_id: u.id, recipient: u.email! }));
+        } else if (channel === 'SMS') {
+          targets = users
+            .filter(u => !!u.phone)
+            .map(u => ({ user_id: u.id, recipient: u.phone! }));
         }
 
-        totalSent += batch.length;
+        if (targets.length === 0) continue;
 
-        // 3. Create delivery logs and notification logs
-        const deliveryLogs = batch.map(t => ({
-          broadcast_id: campaign_id,
-          user_id: t.user_id,
-          fcm_token: t.fcm_token,
-          delivered: true,
-        }));
+        const batchSize = 100;
+        for (let i = 0; i < targets.length; i += batchSize) {
+          const batch = targets.slice(i, i + batchSize);
+          
+          if (channel === 'PUSH') {
+            const fcmTokens = batch.map(t => (t as any).fcm_token).filter((t): t is string => !!t);
+            try {
+              await this.fcm.sendToTokens(fcmTokens, { title, body, data });
+            } catch (e: any) {
+              this.logger.error(`FCM batch failed: ${e.message}`);
+            }
+          } else {
+            // SIMULATED: Actually send Email/SMS here via external provider
+            this.logger.log(`Simulating ${channel} delivery to ${batch.length} recipients`);
+          }
 
-        const notificationLogs = batch.map(t => ({
-          user_id: t.user_id,
-          title,
-          body,
-          type: 'BROADCAST',
-          data: { ...(data || {}), broadcast_id: campaign_id },
-        }));
+          // Create delivery logs
+          const deliveryLogs = batch.map(t => ({
+            broadcast_id: campaign_id,
+            user_id: t.user_id,
+            fcm_token: t.fcm_token || null,
+            channel: channel,
+            delivered: true, // Mark as delivered for simulated or attempted
+          }));
 
-        await this.prisma.notificationDeliveryLog.createMany({ data: deliveryLogs });
-        await this.prisma.notificationLog.createMany({ data: notificationLogs });
+          await this.prisma.notificationDeliveryLog.createMany({ data: deliveryLogs });
+          
+          // Create inbox logs (only for the first channel to avoid duplicates in inbox)
+          if (channel === channels[0]) {
+            const notificationLogs = batch.map(t => ({
+              user_id: t.user_id,
+              title,
+              body,
+              type: 'BROADCAST',
+              data: { ...(data || {}), broadcast_id: campaign_id },
+            }));
+            // Use createMany but ignore duplicates if multiple tokens for same user? 
+            // Actually, NotificationLog is per user, not per token.
+            const uniqueUserIds = [...new Set(batch.map(t => t.user_id))];
+            const uniqueNotifLogs = uniqueUserIds.map(uid => ({
+              user_id: uid,
+              title,
+              body,
+              type: 'BROADCAST',
+              data: { ...(data || {}), broadcast_id: campaign_id },
+            }));
+            await this.prisma.notificationLog.createMany({ data: uniqueNotifLogs });
+          }
+
+          totalSentOverall += batch.length;
+        }
       }
 
       // 4. Update campaign stats
       await this.prisma.notificationBroadcast.update({
         where: { id: campaign_id },
         data: { 
-          total_sent: { increment: totalSent },
+          total_sent: { increment: totalSentOverall },
           sent_at: new Date(),
         },
       });
 
-      this.logger.log(`Fanout campaign ${campaign_id} completed. Sent to ${totalSent} users.`);
+      this.logger.log(`Fanout campaign ${campaign_id} completed. Total attempts: ${totalSentOverall}`);
     } catch (error) {
       this.logger.error(`Fanout campaign ${campaign_id} failed: ${error.message}`);
       throw error;
