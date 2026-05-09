@@ -11,14 +11,39 @@ import '../../../core/widgets/bhojan_skeleton_block.dart';
 import '../models/order_tracker_model.dart';
 import '../providers/order_tracker_provider.dart';
 
-class OrderTrackerScreen extends ConsumerWidget {
+class OrderTrackerScreen extends ConsumerStatefulWidget {
   final String orderId;
 
   const OrderTrackerScreen({super.key, required this.orderId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final stateAsync = ref.watch(orderTrackerProvider(orderId));
+  ConsumerState<OrderTrackerScreen> createState() => _OrderTrackerScreenState();
+}
+
+class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
+  double? _lastKnownTotal;
+
+  @override
+  Widget build(BuildContext context) {
+    final stateAsync = ref.watch(orderTrackerProvider(widget.orderId));
+
+    ref.listen(orderTrackerProvider(widget.orderId), (prev, next) {
+      if (!next.hasValue) return;
+      final newTotal = next.value!.totalAmount;
+      if (_lastKnownTotal != null &&
+          (_lastKnownTotal! - newTotal).abs() > 0.01) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Your order was updated by the vendor. New total: ₹${newTotal.toStringAsFixed(2)}',
+            ),
+            backgroundColor: Colors.amber.shade700,
+            duration: const Duration(seconds: 6),
+          ),
+        );
+      }
+      _lastKnownTotal = newTotal;
+    });
 
     return Scaffold(
       backgroundColor: const Color(0xFFFAF9F6), // Bone white from screenshot
@@ -51,7 +76,7 @@ class OrderTrackerScreen extends ConsumerWidget {
         error: (err, _) => BhojanErrorState(
           title: 'Tracking Unavailable',
           message: 'Could not load the status of this order. Please try again.',
-          onRetry: () => ref.invalidate(orderTrackerProvider(orderId)),
+          onRetry: () => ref.invalidate(orderTrackerProvider(widget.orderId)),
         ),
       ),
     );
@@ -153,6 +178,28 @@ class OrderTrackerScreen extends ConsumerWidget {
     // Normal tracking UI for active orders
     return Column(
       children: [
+        if (state.hasBeenEdited)
+          Container(
+            width: double.infinity,
+            color: Colors.amber.shade600,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              children: [
+                const Icon(Icons.edit_note, color: Colors.white, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Your order was updated by the vendor. New total: ₹${state.grandTotal.toStringAsFixed(2)}',
+                    style: GoogleFonts.manrope(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.all(20),

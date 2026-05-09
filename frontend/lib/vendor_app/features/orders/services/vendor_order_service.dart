@@ -126,6 +126,22 @@ class VendorOrderService {
         queryParameters: {if (date != null) 'date': date});
     return (res.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
   }
+
+  Future<void> editOrder(
+    String orderId, {
+    List<Map<String, dynamic>>? updateItems,
+    List<String>? removeItemIds,
+    required String reason,
+  }) async {
+    await _client.dio.patch(
+      ApiEndpoints.vendorOrderEdit(orderId),
+      data: {
+        if (updateItems != null && updateItems.isNotEmpty) 'update_items': updateItems,
+        if (removeItemIds != null && removeItemIds.isNotEmpty) 'remove_item_ids': removeItemIds,
+        'reason': reason,
+      },
+    );
+  }
 }
 
 final vendorOrderServiceProvider = Provider<VendorOrderService>((ref) {

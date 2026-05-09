@@ -12,14 +12,39 @@ import '../providers/order_tracker_provider.dart';
 import '../widgets/edit_order_sheet.dart';
 import '../widgets/cancel_order_modal.dart';
 
-class OrderDetailScreen extends ConsumerWidget {
+class OrderDetailScreen extends ConsumerStatefulWidget {
   final String orderId;
 
   const OrderDetailScreen({super.key, required this.orderId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final stateAsync = ref.watch(orderTrackerProvider(orderId));
+  ConsumerState<OrderDetailScreen> createState() => _OrderDetailScreenState();
+}
+
+class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
+  double? _lastKnownTotal;
+
+  @override
+  Widget build(BuildContext context) {
+    final stateAsync = ref.watch(orderTrackerProvider(widget.orderId));
+
+    ref.listen(orderTrackerProvider(widget.orderId), (prev, next) {
+      if (!next.hasValue) return;
+      final newTotal = next.value!.totalAmount;
+      if (_lastKnownTotal != null &&
+          (_lastKnownTotal! - newTotal).abs() > 0.01) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Your order was updated by the vendor. New total: ₹${newTotal.toStringAsFixed(2)}',
+            ),
+            backgroundColor: Colors.amber.shade700,
+            duration: const Duration(seconds: 6),
+          ),
+        );
+      }
+      _lastKnownTotal = newTotal;
+    });
 
     return Scaffold(
       backgroundColor: AppColors.neutral,
@@ -43,7 +68,7 @@ class OrderDetailScreen extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Order #$orderId', style: AppTextStyles.headlineSmall),
+                  Text('Order #${widget.orderId}', style: AppTextStyles.headlineSmall),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
@@ -252,7 +277,7 @@ class OrderDetailScreen extends ConsumerWidget {
                       if (context.canPop()) {
                         context.pop(); // Go back to tracker if it's in stack
                       } else {
-                        context.pushReplacement('/orders/$orderId/track');
+                        context.pushReplacement('/orders/${widget.orderId}/track');
                       }
                     },
                     style: ElevatedButton.styleFrom(
@@ -275,7 +300,7 @@ class OrderDetailScreen extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => EditOrderSheet(orderId: orderId),
+      builder: (context) => EditOrderSheet(orderId: widget.orderId),
     );
   }
 
@@ -285,7 +310,7 @@ class OrderDetailScreen extends ConsumerWidget {
       builder: (dialogContext) => CancelOrderModal(
         onConfirm: (reason) async {
           final success = await ref
-              .read(orderTrackerProvider(orderId).notifier)
+              .read(orderTrackerProvider(widget.orderId).notifier)
               .cancelOrder(reason: reason);
           if (!context.mounted) return;
           if (success) {

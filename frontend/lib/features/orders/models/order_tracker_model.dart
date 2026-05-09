@@ -31,6 +31,7 @@ class OrderTrackerState {
   final String? deliveryAddress;
   final double totalAmount;
   final String? rejectionReason;
+  final bool hasBeenEdited;
 
   OrderTrackerState({
     required this.orderId,
@@ -45,6 +46,7 @@ class OrderTrackerState {
     this.deliveryAddress,
     required this.totalAmount,
     this.rejectionReason,
+    this.hasBeenEdited = false,
   });
 
   double get subtotal => items.fold(0, (sum, item) => sum + item.totalPrice);
@@ -65,6 +67,7 @@ class OrderTrackerState {
     String? deliveryAddress,
     double? totalAmount,
     String? rejectionReason,
+    bool? hasBeenEdited,
   }) {
     return OrderTrackerState(
       orderId: orderId ?? this.orderId,
@@ -79,6 +82,7 @@ class OrderTrackerState {
       deliveryAddress: deliveryAddress ?? this.deliveryAddress,
       totalAmount: totalAmount ?? this.totalAmount,
       rejectionReason: rejectionReason ?? this.rejectionReason,
+      hasBeenEdited: hasBeenEdited ?? this.hasBeenEdited,
     );
   }
 }

@@ -285,6 +285,26 @@ class VendorOrdersNotifier
 
   Future<void> refreshOrderById(String id) => _refreshOrder(id);
 
+  Future<bool> editOrderById(
+    String id, {
+    List<Map<String, dynamic>>? updateItems,
+    List<String>? removeItemIds,
+    required String reason,
+  }) async {
+    try {
+      await _ref.read(vendorOrderServiceProvider).editOrder(
+        id,
+        updateItems: updateItems,
+        removeItemIds: removeItemIds,
+        reason: reason,
+      );
+      await _refreshOrder(id);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   void _updateOrderStatus(
     String id,
     OpsOrderStatus newStatus, {

@@ -7,6 +7,7 @@ import '../../../core/widgets/ops_app_bar.dart';
 import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
 import '../../../core/widgets/confirm_action_dialog.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/widgets/reject_order_modal.dart';
+import 'package:bhojan_frontend/vendor_app/features/orders/widgets/vendor_edit_order_sheet.dart';
 import '../models/vendor_order_model.dart';
 import '../models/vendor_order_item.dart';
 import '../providers/vendor_orders_provider.dart';
@@ -490,13 +491,23 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
           ] else ...[
             Row(
               children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => _showComingSoon(context, 'Edit Order inline sheet coming soon.'),
-                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-                    child: Text('Edit Order', style: GoogleFonts.manrope(fontWeight: FontWeight.w700)),
+                if (order.status == OpsOrderStatus.accepted || order.status == OpsOrderStatus.preparing)
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => showModalBottomSheet(
+                        context: context,
+                        isScrollControlled: true,
+                        useRootNavigator: true,
+                        backgroundColor: Colors.transparent,
+                        builder: (_) => VendorEditOrderSheet(
+                          orderId: order.id,
+                          items: order.items,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+                      child: Text('Edit Order', style: GoogleFonts.manrope(fontWeight: FontWeight.w700)),
+                    ),
                   ),
-                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: OutlinedButton(

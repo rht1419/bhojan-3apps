@@ -70,7 +70,10 @@ class OrderService {
 
   /// EP-113 GET /orders/:id/track — lightweight tracking snapshot.
   Future<OrderTrackerState> trackOrder(String orderId) async {
-    final res = await _client.get(ApiEndpoints.orderTrack(orderId));
+    final res = await _client.get(
+      ApiEndpoints.orderTrack(orderId),
+      queryParameters: {'_t': DateTime.now().millisecondsSinceEpoch},
+    );
     final body = res.data as Map<String, dynamic>;
     final data = body['data'] as Map<String, dynamic>;
     return _mapTrackResponse(orderId, data);

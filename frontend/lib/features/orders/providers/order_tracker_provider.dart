@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/order_tracker_model.dart';
@@ -33,6 +34,7 @@ class OrderTrackerNotifier
 
     final initial = await ref.read(orderServiceProvider).trackOrder(_orderId);
     _subscribeRealtime();
+    _startFallbackPoll();
     return initial;
   }
 
@@ -78,12 +80,24 @@ class OrderTrackerNotifier
             ? DateTime.parse(row['ready_at'] as String)
         : DateTime.now().add(Duration(minutes: etaMins ?? 30));
 
+    final newTotal = _asNum(row['total_amount'])?.toDouble();
+    final wasEdited = newTotal != null && newTotal != current.totalAmount;
+
     state = AsyncData(current.copyWith(
       currentStatus: newStatus,
       timeline: updatedTimeline,
       etaMins: etaMins,
       estimatedReadyTime: estimatedReady,
+      totalAmount: newTotal ?? current.totalAmount,
+      hasBeenEdited: wasEdited,
     ));
+
+    // Full refresh to pull updated items when total changed
+    if (wasEdited) {
+      ref.read(orderServiceProvider).trackOrder(_orderId).then((s) {
+        state = AsyncData(s.copyWith(hasBeenEdited: true));
+      }).catchError((_) {});
+    }
 
     // Stop polling/subscription once terminal
     if (newStatus == OrderStatus.completed ||
@@ -105,14 +119,22 @@ class OrderTrackerNotifier
     _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
       if (!state.hasValue) return;
       try {
+        final current = state.value!;
         final updated =
             await ref.read(orderServiceProvider).trackOrder(_orderId);
-        state = AsyncData(updated);
+        final wasEdited = !current.hasBeenEdited &&
+            ((updated.totalAmount - current.totalAmount).abs() > 0.01 ||
+             updated.items.length != current.items.length);
+        state = AsyncData(updated.copyWith(
+          hasBeenEdited: current.hasBeenEdited || wasEdited,
+        ));
         if (updated.currentStatus == OrderStatus.completed ||
             updated.currentStatus == OrderStatus.cancelled) {
           _pollTimer?.cancel();
         }
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[OrderTracker] poll error: $e');
+      }
     });
   }
 
