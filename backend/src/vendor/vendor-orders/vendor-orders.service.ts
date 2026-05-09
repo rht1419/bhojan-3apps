@@ -93,6 +93,7 @@ export class VendorOrdersService {
       total_amount: o.total_amount,
       item_count: (o as any)._count?.items || 0,
       placed_at: o.placed_at,
+      notes: o.notes,
     }));
 
     const result = { data, summary, total, page };
@@ -137,7 +138,8 @@ export class VendorOrdersService {
         quantity: item.quantity,
         unit_price: item.unit_price,
         subtotal: item.subtotal,
-        addons: Array.isArray(item.addons) ? (item.addons as any[]).map((a: any) => ({ name: a.name, price: a.price })) : []
+        addons: Array.isArray(item.addons) ? (item.addons as any[]).map((a: any) => ({ name: a.name, price: a.price })) : [],
+        notes: (item as any).notes ?? null,
       })),
       placed_at: order.placed_at,
     };
@@ -184,6 +186,7 @@ export class VendorOrdersService {
         data: {
           status,
           estimated_ready_at,
+          ...(eta_mins ? { eta_minutes: eta_mins } : {}),
         },
       });
 
@@ -420,7 +423,11 @@ export class VendorOrdersService {
         await this.prisma.$transaction(async (tx) => {
           await tx.order.update({
             where: { id: order.id },
-            data: { status: 'ACCEPTED', estimated_ready_at }
+            data: { 
+              status: 'ACCEPTED', 
+              estimated_ready_at,
+              ...(eta_mins ? { eta_minutes: eta_mins } : {}),
+            }
           });
           await tx.orderStatusHistory.create({
             data: { order_id: order.id, to_status: 'ACCEPTED' }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bhojan_frontend/vendor_app/core/widgets/realtime_connection_banner.dart';
 import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
@@ -59,6 +60,7 @@ class VendorOrdersNotifier
     extends StateNotifier<AsyncValue<VendorOrdersState>> {
   final Ref _ref;
   Timer? _undoTimer;
+  Timer? _autoRefreshTimer;
   StreamSubscription<VendorSocketMessage>? _socketSub;
 
   String? _lastActionOrderId;
@@ -83,6 +85,24 @@ class VendorOrdersNotifier
       );
     });
     _connectSocket();
+    _startAutoRefresh();
+  }
+
+  void _startAutoRefresh() {
+    _autoRefreshTimer?.cancel();
+    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 8), (_) async {
+      if (!state.hasValue) return;
+      // Only poll if socket is disconnected — avoid duplicate refreshes
+      final status = state.value!.connectionStatus;
+      if (status == RealtimeStatus.offline || status == RealtimeStatus.reconnecting) {
+        try {
+          final orders = await _ref.read(vendorOrderServiceProvider).listOrders();
+          if (state.hasValue) {
+            state = AsyncValue.data(state.value!.copyWith(orders: orders));
+          }
+        } catch (_) {}
+      }
+    });
   }
 
   Future<Map<String, dynamic>> _safeGetCapacity() async {
@@ -164,6 +184,10 @@ class VendorOrdersNotifier
 
   // ── Public helpers ────────────────────────────────────────────
 
+  Future<void> refresh() async {
+    await _loadInitial();
+  }
+
   void clearNewOrderFlag() {
     if (state.hasValue) {
       state = AsyncValue.data(state.value!.copyWith(hasNewOrder: false));
@@ -240,6 +264,21 @@ class VendorOrdersNotifier
       _updateOrderStatus(id, OpsOrderStatus.accepted, etaMins: etaMins);
   void rejectOrder(String id, {String? reason}) =>
       _updateOrderStatus(id, OpsOrderStatus.rejected, reason: reason ?? 'Rejected by vendor');
+
+  Future<bool> rejectOrderWithFeedback(String id, {String? reason}) async {
+    try {
+      await _ref.read(vendorOrderServiceProvider).updateStatus(
+        id,
+        status: 'REJECTED',
+        reason: reason ?? 'Rejected by vendor',
+      );
+      _updateOrderStatus(id, OpsOrderStatus.rejected, local: true);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   void startPreparing(String id) => _updateOrderStatus(id, OpsOrderStatus.preparing);
   void markReady(String id) => _updateOrderStatus(id, OpsOrderStatus.ready);
   void completeOrder(String id) => _updateOrderStatus(id, OpsOrderStatus.completed);
@@ -252,6 +291,7 @@ class VendorOrdersNotifier
     bool local = false,
     int? etaMins,
     String? reason,
+    BuildContext? context,
   }) {
     if (!state.hasValue) return;
     final currentState = state.value!;
@@ -282,6 +322,11 @@ class VendorOrdersNotifier
                   : o)
               .toList();
           state = AsyncValue.data(state.value!.copyWith(orders: reverted));
+        }
+        if (context != null && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Action failed. Please try again.'), backgroundColor: Colors.red),
+          );
         }
       });
     }
@@ -425,6 +470,7 @@ class VendorOrdersNotifier
   @override
   void dispose() {
     _undoTimer?.cancel();
+    _autoRefreshTimer?.cancel();
     _socketSub?.cancel();
     super.dispose();
   }

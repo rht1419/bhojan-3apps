@@ -9,6 +9,8 @@ import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/models/vendor_order_model.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/providers/vendor_orders_provider.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/widgets/vendor_capacity_widget.dart';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/services.dart';
 
 class VendorOrdersScreen extends ConsumerStatefulWidget {
   const VendorOrdersScreen({super.key});
@@ -32,13 +34,42 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
   
   int _previousItemCount = 0;
 
+  final AudioPlayer _audioPlayer = AudioPlayer();
+  bool _audioReady = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initAudio();
+  }
+
+  Future<void> _initAudio() async {
+    try {
+      await _audioPlayer.setSource(AssetSource('sounds/new_order.mp3'));
+      await _audioPlayer.setVolume(1.0);
+      await _audioPlayer.setReleaseMode(ReleaseMode.stop);
+      _audioReady = true;
+    } catch (_) {
+      _audioReady = false;
+    }
+  }
+
   @override
   void dispose() {
+    _audioPlayer.dispose();
     super.dispose();
   }
 
   void _playNewOrderSound() async {
-    // Simulated sound play without external package
+    try {
+      HapticFeedback.heavyImpact();
+      if (_audioReady) {
+        await _audioPlayer.stop();
+        await _audioPlayer.resume();
+      }
+    } catch (_) {
+      // Silently ignore — audio may be blocked by browser/OS policy
+    }
   }
 
   @override
@@ -112,10 +143,7 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
         if (_showFilters) _buildFilterRow(),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: () async {
-              // Simulate refresh
-              await Future.delayed(const Duration(seconds: 1));
-            },
+            onRefresh: () => ref.read(vendorOrdersProvider.notifier).refresh(),
             child: filteredOrders.isEmpty
               ? _buildEmptyState()
               : ListView.builder(
@@ -133,11 +161,25 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
                       status: order.status,
                       orderType: order.orderType,
                       onOpen: () => context.push('/vendor/orders/${order.id}'),
+                      customerName: order.customerName,
+                      itemSummary: order.items.map((i) => '${i.name} x${i.quantity}').toList(),
+                      specialNotes: order.specialNotes,
                       onAccept: order.status == OpsOrderStatus.placed
                           ? () => ref.read(vendorOrdersProvider.notifier).acceptOrder(order.id)
                           : null,
                       onReject: order.status == OpsOrderStatus.placed
-                          ? () => ref.read(vendorOrdersProvider.notifier).rejectOrder(order.id)
+                          ? () async {
+                              final ok = await ref.read(vendorOrdersProvider.notifier)
+                                  .rejectOrderWithFeedback(order.id);
+                              if (!ok && context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Failed to reject order. Please try again.'),
+                                    backgroundColor: Colors.red,
+                                  ),
+                                );
+                              }
+                            }
                           : null,
                     );
                   },

@@ -15,6 +15,7 @@ enum OrderStatus {
   ready,
   completed,
   cancelled,
+  rejected,
 }
 
 class OrderTrackerState {
@@ -28,6 +29,7 @@ class OrderTrackerState {
   final int? etaMins;
   final DeliveryType deliveryType;
   final String? deliveryAddress;
+  final double totalAmount;
 
   OrderTrackerState({
     required this.orderId,
@@ -40,12 +42,13 @@ class OrderTrackerState {
     this.etaMins,
     this.deliveryType = DeliveryType.dineIn,
     this.deliveryAddress,
+    required this.totalAmount,
   });
 
   double get subtotal => items.fold(0, (sum, item) => sum + item.totalPrice);
   double get tax => subtotal * 0.05;
   double get platformFee => 2.99;
-  double get grandTotal => subtotal + tax + platformFee;
+  double get grandTotal => totalAmount > 0 ? totalAmount : subtotal + tax + platformFee;
 
   OrderTrackerState copyWith({
     String? orderId,
@@ -58,6 +61,7 @@ class OrderTrackerState {
     int? etaMins,
     DeliveryType? deliveryType,
     String? deliveryAddress,
+    double? totalAmount,
   }) {
     return OrderTrackerState(
       orderId: orderId ?? this.orderId,
@@ -70,6 +74,7 @@ class OrderTrackerState {
       etaMins: etaMins ?? this.etaMins,
       deliveryType: deliveryType ?? this.deliveryType,
       deliveryAddress: deliveryAddress ?? this.deliveryAddress,
+      totalAmount: totalAmount ?? this.totalAmount,
     );
   }
 }

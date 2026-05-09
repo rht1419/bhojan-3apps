@@ -64,6 +64,7 @@ export class OrdersService {
           quantity: item.quantity,
           subtotal: itemSubtotal,
           addons: item.addons || undefined,
+          notes: (item as any).notes ?? undefined,
         });
       }
 
@@ -112,7 +113,7 @@ export class OrdersService {
           payment_status: (wallet_amount_used === total_amount) ? 'PAID' : 'PENDING',
           payment_method: dto.payment_method,
           wallet_amount_used,
-          notes: dto.notes ? JSON.stringify(dto.notes) : undefined,
+          notes: dto.notes ?? undefined,
           scheduled_for: dto.scheduled_for ? new Date(dto.scheduled_for) : undefined,
           items: {
             create: orderItemsInput
@@ -155,7 +156,7 @@ export class OrdersService {
     });
 
     // 7. Emit new_order via ordersGateway to vendor room
-    this.ordersGateway.server.to(`vendor_${order.vendor_id}`).emit('new_order', order);
+    this.ordersGateway.server.to(`vendor:${order.vendor_id}`).emit('new_order', order);
     
     // 8. Enqueue order-dispatch + communication-email
     await this.dispatchQueue.add('dispatch', {
@@ -405,7 +406,11 @@ export class OrdersService {
       }
 
       // Emit order_cancelled to vendor room
-      this.ordersGateway.server.to(`vendor_${order.vendor_id}`).emit('order_cancelled', cancelledOrder);
+      this.ordersGateway.server.to(`vendor:${order.vendor_id}`).emit('order_cancelled', {
+        order_id: id,
+        order_number: cancelledOrder.order_number,
+        cancel_reason: cancelledOrder.cancel_reason
+      });
 
       return cancelledOrder;
     });
@@ -417,6 +422,7 @@ export class OrdersService {
       where: { id },
       select: {
         id: true,
+        user_id: true,
         order_number: true,
         status: true,
         eta_minutes: true,
@@ -425,6 +431,20 @@ export class OrdersService {
         accepted_at: true,
         ready_at: true,
         completed_at: true,
+        total_amount: true,
+        delivery_type: true,
+        delivery_address: true,
+        vendor: { select: { business_name: true } },
+        items: {
+          select: {
+            id: true,
+            name: true,
+            quantity: true,
+            unit_price: true,
+            subtotal: true,
+            addons: true,
+          }
+        },
         status_history: {
           orderBy: { changed_at: 'desc' }
         }
@@ -435,8 +455,7 @@ export class OrdersService {
     
     // In a real scenario, we check if it belongs to user, but track order might just be a public-ish link.
     // Assuming we still need user validation based on endpoint:
-    const fullOrder = await this.prisma.order.findUnique({ where: { id }});
-    if (fullOrder && fullOrder.user_id !== userId) {
+    if (order.user_id !== userId) {
       throw new ForbiddenException('Access denied');
     }
 

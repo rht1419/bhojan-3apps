@@ -25,6 +25,9 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen> with Single
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(ordersProvider.notifier).refresh();
+    });
   }
 
   @override
@@ -377,6 +380,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen> with Single
       case OrderStatus.accepted: return Colors.blue;
       case OrderStatus.placed: return Colors.orange;
       case OrderStatus.cancelled: return Colors.red;
+      case OrderStatus.rejected: return Colors.red;
     }
   }
 
@@ -388,6 +392,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen> with Single
       case OrderStatus.accepted: return 'Accepted';
       case OrderStatus.placed: return 'Placed';
       case OrderStatus.cancelled: return 'Cancelled';
+      case OrderStatus.rejected: return 'Rejected';
     }
   }
 }

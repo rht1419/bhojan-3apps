@@ -39,6 +39,8 @@ OrderStatus orderStatusFromString(String? raw) {
       return OrderStatus.completed;
     case 'cancelled':
       return OrderStatus.cancelled;
+    case 'rejected':
+      return OrderStatus.rejected;
     default:
       return OrderStatus.placed;
   }

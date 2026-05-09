@@ -144,6 +144,7 @@ class OrderService {
       etaMins: etaMins,
       deliveryType: deliveryTypeFromString(data['delivery_type'] as String?),
       deliveryAddress: data['delivery_address'] as String?,
+      totalAmount: _asNum(data['total_amount'])?.toDouble() ?? 0.0,
     );
   }
 
@@ -161,6 +162,8 @@ class OrderService {
         return OrderStatus.completed;
       case 'cancelled':
         return OrderStatus.cancelled;
+      case 'rejected':
+        return OrderStatus.rejected;
       default:
         return OrderStatus.placed;
     }

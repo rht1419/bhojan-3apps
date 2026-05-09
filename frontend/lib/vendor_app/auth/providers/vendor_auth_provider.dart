@@ -87,7 +87,7 @@ class VendorAuthNotifier extends StateNotifier<VendorAuthState> {
       final profile = await _service.getProfile();
       state = state.copyWith(status: VendorAuthStatus.authenticated, profile: profile);
     } catch (_) {
-      await _storage.clearAll();
+      await _storage.clearAuthSession();
       state = const VendorAuthState(status: VendorAuthStatus.unauthenticated);
     }
   }
@@ -283,7 +283,7 @@ class VendorAuthNotifier extends StateNotifier<VendorAuthState> {
     } catch (_) {
       // Proceed with local cleanup even if server fails.
     }
-    await _storage.clearAll();
+    await _storage.clearAuthSession();
     state = const VendorAuthState(status: VendorAuthStatus.unauthenticated);
   }
 }

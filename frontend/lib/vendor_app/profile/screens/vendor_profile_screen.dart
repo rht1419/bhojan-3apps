@@ -319,11 +319,9 @@ class VendorProfileScreen extends ConsumerWidget {
 
             // ── Logout ────────────────────────────────────────────
             TextButton.icon(
-              onPressed: () async {
-                await ref
-                    .read(vendorAuthNotifierProvider.notifier)
-                    .logout();
-                if (context.mounted) context.go('/vendor/welcome');
+              onPressed: () {
+                context.go('/vendor/welcome');
+                ref.read(vendorAuthNotifierProvider.notifier).logout();
               },
               icon: const Icon(Icons.logout, color: AppColors.error),
               label: Text('LOGOUT',
