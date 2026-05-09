@@ -87,7 +87,8 @@ class OrderTrackerNotifier
 
     // Stop polling/subscription once terminal
     if (newStatus == OrderStatus.completed ||
-        newStatus == OrderStatus.cancelled) {
+        newStatus == OrderStatus.cancelled ||
+        newStatus == OrderStatus.rejected) {
       _realtimeSub?.cancel();
       _pollTimer?.cancel();
     }
@@ -95,7 +96,7 @@ class OrderTrackerNotifier
 
   void _startFallbackPoll() {
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
+    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
       if (!state.hasValue) return;
       try {
         final updated =
@@ -109,19 +110,17 @@ class OrderTrackerNotifier
     });
   }
 
-  Future<void> cancelOrder({String? reason}) async {
-    if (!state.hasValue) return;
+  Future<bool> cancelOrder({String? reason}) async {
+    if (!state.hasValue) return false;
     final current = state.value!;
     if (current.currentStatus != OrderStatus.placed &&
-        current.currentStatus != OrderStatus.accepted) { return; }
-
+        current.currentStatus != OrderStatus.accepted) {
+      return false;
+    }
     try {
-      await ref
-          .read(orderServiceProvider)
-          .cancelOrder(_orderId, reason: reason);
+      await ref.read(orderServiceProvider).cancelOrder(_orderId, reason: reason);
       _realtimeSub?.cancel();
       _pollTimer?.cancel();
-
       final updatedTimeline =
           Map<OrderStatus, DateTime>.from(current.timeline)
             ..[OrderStatus.cancelled] = DateTime.now();
@@ -129,11 +128,9 @@ class OrderTrackerNotifier
         currentStatus: OrderStatus.cancelled,
         timeline: updatedTimeline,
       ));
-    } catch (e) {
-      // Surface the error to the UI without losing current state
-      state = AsyncError(e, StackTrace.current);
-      await Future.delayed(const Duration(milliseconds: 100));
-      state = AsyncData(current);
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -175,6 +172,8 @@ class OrderTrackerNotifier
         return OrderStatus.completed;
       case 'cancelled':
         return OrderStatus.cancelled;
+      case 'rejected':
+        return OrderStatus.rejected;
       default:
         return OrderStatus.placed;
     }

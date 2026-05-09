@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bhojan_frontend/vendor_app/core/widgets/realtime_connection_banner.dart';
 import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
@@ -164,6 +165,10 @@ class VendorOrdersNotifier
 
   // ── Public helpers ────────────────────────────────────────────
 
+  Future<void> refresh() async {
+    await _loadInitial();
+  }
+
   void clearNewOrderFlag() {
     if (state.hasValue) {
       state = AsyncValue.data(state.value!.copyWith(hasNewOrder: false));
@@ -240,6 +245,21 @@ class VendorOrdersNotifier
       _updateOrderStatus(id, OpsOrderStatus.accepted, etaMins: etaMins);
   void rejectOrder(String id, {String? reason}) =>
       _updateOrderStatus(id, OpsOrderStatus.rejected, reason: reason ?? 'Rejected by vendor');
+
+  Future<bool> rejectOrderWithFeedback(String id, {String? reason}) async {
+    try {
+      await _ref.read(vendorOrderServiceProvider).updateStatus(
+        id,
+        status: 'REJECTED',
+        reason: reason ?? 'Rejected by vendor',
+      );
+      _updateOrderStatus(id, OpsOrderStatus.rejected, local: true);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   void startPreparing(String id) => _updateOrderStatus(id, OpsOrderStatus.preparing);
   void markReady(String id) => _updateOrderStatus(id, OpsOrderStatus.ready);
   void completeOrder(String id) => _updateOrderStatus(id, OpsOrderStatus.completed);
@@ -252,6 +272,7 @@ class VendorOrdersNotifier
     bool local = false,
     int? etaMins,
     String? reason,
+    BuildContext? context,
   }) {
     if (!state.hasValue) return;
     final currentState = state.value!;
@@ -282,6 +303,11 @@ class VendorOrdersNotifier
                   : o)
               .toList();
           state = AsyncValue.data(state.value!.copyWith(orders: reverted));
+        }
+        if (context != null && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Action failed. Please try again.'), backgroundColor: Colors.red),
+          );
         }
       });
     }

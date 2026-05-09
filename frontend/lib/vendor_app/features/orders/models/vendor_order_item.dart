@@ -5,6 +5,7 @@ class VendorOrderItem {
   final double price;
   final String? variant;
   final List<String> addons;
+  final String? notes;
 
   VendorOrderItem({
     required this.id,
@@ -13,6 +14,7 @@ class VendorOrderItem {
     required this.price,
     this.variant,
     this.addons = const [],
+    this.notes,
   });
 
   double get lineTotal => quantity * price;
@@ -41,6 +43,7 @@ class VendorOrderItem {
           _asNum(json['price'])?.toDouble() ?? 0.0,
       variant: json['variant_name'] as String?,
       addons: addons,
+      notes: (json['notes'] ?? json['instructions'] ?? json['special_instructions']) as String?,
     );
   }
 }

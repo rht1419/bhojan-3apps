@@ -1201,6 +1201,7 @@ model CartItem {
   unit_price  Decimal      @db.Decimal(10, 2)
   subtotal    Decimal      @db.Decimal(10, 2)
   addons      Json?
+  notes       String?
   added_at    DateTime     @default(now())
   updated_at  DateTime     @updatedAt
   cart        CartSession   @relation(fields: [cart_id], references: [id], onDelete: Cascade)
@@ -1343,6 +1344,7 @@ model OrderItem {
   quantity    Int          @default(1)
   subtotal    Decimal      @db.Decimal(10, 2)
   addons      Json?
+  notes       String?
   order       Order        @relation(fields: [order_id], references: [id], onDelete: Cascade)
   item        MenuItem     @relation(fields: [item_id], references: [id])
   variant     ItemVariant? @relation(fields: [variant_id], references: [id])

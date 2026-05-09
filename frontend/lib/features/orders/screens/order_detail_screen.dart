@@ -166,7 +166,7 @@ class OrderDetailScreen extends ConsumerWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (state.currentStatus == OrderStatus.placed || state.currentStatus == OrderStatus.accepted) ...[
+              if (state.currentStatus == OrderStatus.placed) ...[
                 Row(
                   children: [
                     Expanded(
@@ -198,7 +198,9 @@ class OrderDetailScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
               ],
-              if (state.currentStatus != OrderStatus.completed && state.currentStatus != OrderStatus.cancelled)
+              if (state.currentStatus != OrderStatus.completed &&
+                  state.currentStatus != OrderStatus.cancelled &&
+                  state.currentStatus != OrderStatus.rejected)
                 SizedBox(
                   width: double.infinity,
                   height: 52,
@@ -237,11 +239,28 @@ class OrderDetailScreen extends ConsumerWidget {
   void _showCancelModal(BuildContext context, WidgetRef ref) {
     showDialog(
       context: context,
-      builder: (context) => CancelOrderModal(
+      builder: (dialogContext) => CancelOrderModal(
         onConfirm: (reason) async {
-          await ref
+          final success = await ref
               .read(orderTrackerProvider(orderId).notifier)
               .cancelOrder(reason: reason);
+          if (!context.mounted) return;
+          if (success) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Order cancelled. Refund will be processed if applicable.'),
+                backgroundColor: Colors.green,
+              ),
+            );
+            context.go('/orders');
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Failed to cancel order. Please try again.'),
+                backgroundColor: Colors.red,
+              ),
+            );
+          }
         },
       ),
     );
@@ -293,6 +312,7 @@ class OrderDetailScreen extends ConsumerWidget {
       case OrderStatus.ready: return AppColors.primary;
       case OrderStatus.completed: return AppColors.primary;
       case OrderStatus.cancelled: return Colors.red;
+      case OrderStatus.rejected: return Colors.red;
     }
   }
 }

@@ -41,19 +41,34 @@ class CartItem {
     final up = (json['unit_price'] as num?)?.toDouble() ??
         (json['base_price'] as num?)?.toDouble() ?? 0.0;
 
+    final parsedVariant = variantData != null
+        ? Variant.fromJson(variantData)
+        : (json['variant_name'] != null || json['variant_id'] != null)
+            ? Variant(
+                id: json['variant_id'] as String? ?? '',
+                name: json['variant_name'] as String? ?? '',
+                price: (json['variant_price'] as num?)?.toDouble() ?? 0.0,
+              )
+            : null;
+
     return CartItem(
       id: json['id'] as String,
       menuId: (json['menu_item_id'] ?? json['menuId'] ?? '') as String,
-      name: json['name'] as String? ?? '',
+      name: (json['name'] ?? json['item_name'] ?? '') as String,
       basePrice: (json['base_price'] as num?)?.toDouble() ?? up,
       unitPrice: up,
       subtotal: (json['subtotal'] as num?)?.toDouble() ?? up * qty,
       quantity: qty,
       image: json['image_url'] as String?,
       isVeg: json['is_veg'] as bool? ?? true,
-      instructions: json['notes'] as String?,
-      selectedVariant: variantData != null ? Variant.fromJson(variantData) : null,
-      variantName: variantData?['name'] as String?,
+      instructions: (json['notes'] ?? json['instructions'] ?? json['special_instructions']) as String?,
+      selectedVariant: parsedVariant,
+      variantName: parsedVariant?.name ?? variantData?['name'] as String?,
+      selectedAddOns: addonData.map((a) => AddOn(
+        id: a['id'] as String? ?? '',
+        name: (a['name'] ?? a['addon_name']) as String? ?? '',
+        price: (a['price'] as num?)?.toDouble() ?? 0.0,
+      )).toList(),
       addons: addonData,
     );
   }

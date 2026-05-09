@@ -66,12 +66,13 @@ export class CartService {
       });
     } else {
       cartItem = await this.prisma.cartItem.create({
-        data: {
-          cart_id: session.id, user_id: userId, vendor_id: dto.vendor_id, tenant_id: dto.tenant_id,
-          item_id: dto.menu_item_id, variant_id: dto.variant_id ?? null,
-          quantity: dto.quantity, unit_price: unitPrice, subtotal,
-          addons: addonsData.length ? addonsData : undefined,
-        },
+          data: {
+            cart_id: session.id, user_id: userId, vendor_id: dto.vendor_id, tenant_id: dto.tenant_id,
+            item_id: dto.menu_item_id, variant_id: dto.variant_id ?? null,
+            quantity: dto.quantity, unit_price: unitPrice, subtotal,
+            addons: addonsData.length ? addonsData : undefined,
+            notes: dto.notes ?? undefined,
+          },
       });
     }
 
@@ -187,6 +188,7 @@ export class CartService {
         unit_price: Number(ci.unit_price),
         subtotal: Number(ci.subtotal),
         addons: ci.addons ?? [],
+        notes: ci.notes ?? null,
       })),
       subtotal: session.items.reduce((sum, ci) => sum + Number(ci.subtotal), 0),
       item_count: session.items.reduce((sum, ci) => sum + ci.quantity, 0),

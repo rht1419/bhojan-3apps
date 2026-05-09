@@ -15,6 +15,9 @@ class OrderCardCompact extends StatelessWidget {
   final bool? isSelected;
   final ValueChanged<bool?>? onSelected;
   final String? errorMessage;
+  final String? customerName;
+  final List<String>? itemSummary;
+  final String? specialNotes;
 
   const OrderCardCompact({
     super.key,
@@ -30,6 +33,9 @@ class OrderCardCompact extends StatelessWidget {
     this.isSelected,
     this.onSelected,
     this.errorMessage,
+    this.customerName,
+    this.itemSummary,
+    this.specialNotes,
   });
 
   @override
@@ -135,6 +141,47 @@ class OrderCardCompact extends StatelessWidget {
                     _buildInfoCol(Icons.payments_outlined, '₹${amount.toStringAsFixed(2)}', 'Total'),
                   ],
                 ),
+                if (customerName != null) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Icon(Icons.person_outline, size: 16, color: Colors.grey.shade500),
+                      const SizedBox(width: 4),
+                      Text(customerName!, style: GoogleFonts.manrope(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey.shade800)),
+                    ],
+                  ),
+                ],
+                if (itemSummary != null && itemSummary!.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    itemSummary!.join(', '),
+                    style: GoogleFonts.manrope(fontSize: 12, color: Colors.grey.shade600),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+                if (specialNotes != null && specialNotes!.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.note_alt_outlined, size: 14, color: Colors.orange.shade700),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          specialNotes!,
+                          style: GoogleFonts.manrope(
+                            fontSize: 12,
+                            color: Colors.orange.shade800,
+                            fontStyle: FontStyle.italic,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 if (onAccept != null || onReject != null) ...[
                   const SizedBox(height: 12),
                   const Divider(height: 1),

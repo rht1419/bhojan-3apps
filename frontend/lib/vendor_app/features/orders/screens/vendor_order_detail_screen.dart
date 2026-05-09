@@ -122,7 +122,8 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
           final items = order.items;
           final subtotal = order.subtotal > 0 ? order.subtotal : items.fold(0.0, (sum, i) => sum + i.lineTotal);
           final taxes = order.taxes > 0 ? order.taxes : subtotal * 0.05;
-          final deliveryFee = order.deliveryFee > 0 ? order.deliveryFee : 40.0;
+          final isDelivery = order.deliveryType != 'DINE_IN' && order.deliveryType != 'TAKEAWAY';
+          final deliveryFee = isDelivery ? (order.deliveryFee > 0 ? order.deliveryFee : 40.0) : 0.0;
           final total = subtotal + taxes + deliveryFee;
 
           return Column(
@@ -276,6 +277,20 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
                         Text(item.variant!, style: GoogleFonts.manrope(fontSize: 12, color: Colors.grey.shade600)),
                       if (item.addons.isNotEmpty)
                         Text('+ ${item.addons.join(', ')}', style: GoogleFonts.manrope(fontSize: 12, color: Colors.grey.shade600)),
+                      if (item.notes != null && item.notes!.isNotEmpty)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.note_alt_outlined, size: 12, color: Colors.orange.shade700),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                item.notes!,
+                                style: GoogleFonts.manrope(fontSize: 12, color: Colors.orange.shade800, fontStyle: FontStyle.italic),
+                              ),
+                            ),
+                          ],
+                        ),
                     ],
                   ),
                 ),
@@ -305,7 +320,7 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
           const SizedBox(height: 8),
           _buildChargeRow('Taxes', taxes),
           const SizedBox(height: 8),
-          _buildChargeRow('Delivery Fee', deliveryFee),
+          if (deliveryFee > 0) _buildChargeRow('Delivery Fee', deliveryFee),
           const Divider(height: 24),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

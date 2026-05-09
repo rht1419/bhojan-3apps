@@ -159,14 +159,30 @@ class CheckoutScreen extends ConsumerWidget {
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
                                             Text(item.name, style: AppTextStyles.bodyLarge),
+                                            if (item.selectedVariant != null)
+                                              Padding(
+                                                padding: const EdgeInsets.only(top: 2.0),
+                                                child: Text(
+                                                  item.selectedVariant!.name,
+                                                  style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500, fontSize: 12),
+                                                ),
+                                              ),
+                                            if (item.selectedAddOns.isNotEmpty)
+                                              Padding(
+                                                padding: const EdgeInsets.only(top: 2.0),
+                                                child: Text(
+                                                  '+ ${item.selectedAddOns.map((a) => a.name).join(', ')}',
+                                                  style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500, fontSize: 12),
+                                                ),
+                                              ),
                                             if (item.instructions != null && item.instructions!.isNotEmpty)
                                               Padding(
                                                 padding: const EdgeInsets.only(top: 2.0),
                                                 child: Text(
-                                                  item.instructions!,
-                                                  style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500, fontSize: 12),
+                                                  '📝 ${item.instructions!}',
+                                                  style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500, fontSize: 12, fontStyle: FontStyle.italic),
                                                 ),
-                                              )
+                                              ),
                                           ],
                                         ),
                                       ),

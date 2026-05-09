@@ -112,10 +112,7 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
         if (_showFilters) _buildFilterRow(),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: () async {
-              // Simulate refresh
-              await Future.delayed(const Duration(seconds: 1));
-            },
+            onRefresh: () => ref.read(vendorOrdersProvider.notifier).refresh(),
             child: filteredOrders.isEmpty
               ? _buildEmptyState()
               : ListView.builder(
@@ -133,11 +130,25 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
                       status: order.status,
                       orderType: order.orderType,
                       onOpen: () => context.push('/vendor/orders/${order.id}'),
+                      customerName: order.customerName,
+                      itemSummary: order.items.map((i) => '${i.name} x${i.quantity}').toList(),
+                      specialNotes: order.specialNotes,
                       onAccept: order.status == OpsOrderStatus.placed
                           ? () => ref.read(vendorOrdersProvider.notifier).acceptOrder(order.id)
                           : null,
                       onReject: order.status == OpsOrderStatus.placed
-                          ? () => ref.read(vendorOrdersProvider.notifier).rejectOrder(order.id)
+                          ? () async {
+                              final ok = await ref.read(vendorOrdersProvider.notifier)
+                                  .rejectOrderWithFeedback(order.id);
+                              if (!ok && context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Failed to reject order. Please try again.'),
+                                    backgroundColor: Colors.red,
+                                  ),
+                                );
+                              }
+                            }
                           : null,
                     );
                   },

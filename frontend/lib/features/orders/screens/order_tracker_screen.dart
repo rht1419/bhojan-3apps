@@ -58,6 +58,72 @@ class OrderTrackerScreen extends ConsumerWidget {
   }
 
   Widget _buildContent(BuildContext context, OrderTrackerState state) {
+    // Show terminal-failure banner for rejected/cancelled orders
+    if (state.currentStatus == OrderStatus.rejected ||
+        state.currentStatus == OrderStatus.cancelled) {
+      final isRejected = state.currentStatus == OrderStatus.rejected;
+      return Column(
+        children: [
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        isRejected ? Icons.cancel_outlined : Icons.block_outlined,
+                        size: 64,
+                        color: Colors.red.shade400,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    Text(
+                      isRejected ? 'Order Rejected' : 'Order Cancelled',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.red.shade700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      isRejected
+                          ? 'The vendor was unable to accept your order. A refund will be processed if payment was made.'
+                          : 'This order has been cancelled. A refund will be processed if payment was made.',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.manrope(
+                        fontSize: 15,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+                    ElevatedButton(
+                      onPressed: () => context.go('/home'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF004D2C),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(40)),
+                      ),
+                      child: Text('Browse Menu', style: GoogleFonts.manrope(fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Normal tracking UI for active orders
     return Column(
       children: [
         Expanded(
@@ -414,6 +480,7 @@ class OrderTrackerScreen extends ConsumerWidget {
       case OrderStatus.ready: return 0.8;
       case OrderStatus.completed: return 1.0;
       case OrderStatus.cancelled: return 0.0;
+      case OrderStatus.rejected: return 0.0;
     }
   }
 
