@@ -39,6 +39,8 @@ class OrderTrackerNotifier
   }
 
   void _subscribeRealtime() {
+    // Keep polling as a reliability fallback even when realtime is connected.
+    _startFallbackPoll();
     try {
       _realtimeSub = Supabase.instance.client
           .from('orders')
@@ -142,7 +144,9 @@ class OrderTrackerNotifier
     if (!state.hasValue) return false;
     final current = state.value!;
     if (current.currentStatus != OrderStatus.placed &&
-        current.currentStatus != OrderStatus.accepted) {
+        current.currentStatus != OrderStatus.accepted &&
+        current.currentStatus != OrderStatus.preparing &&
+        current.currentStatus != OrderStatus.ready) {
       return false;
     }
     try {

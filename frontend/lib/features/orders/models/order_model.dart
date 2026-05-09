@@ -36,6 +36,9 @@ OrderStatus orderStatusFromString(String? raw) {
     case 'ready':
       return OrderStatus.ready;
     case 'completed':
+    case 'delivered':
+    case 'collected':
+    case 'picked_up':
       return OrderStatus.completed;
     case 'cancelled':
       return OrderStatus.cancelled;
@@ -63,6 +66,52 @@ double _progressForStatus(OrderStatus status) {
   }
 }
 
+int _totalUnitsFromItems(List<dynamic>? items) {
+  if (items == null) return 0;
+  var s = 0;
+  for (final raw in items) {
+    if (raw is Map) s += _asNum(raw['quantity'])?.toInt() ?? 1;
+  }
+  return s;
+}
+
+String? _itemsPreviewLineFromItems(List<dynamic>? items) {
+  if (items == null || items.isEmpty) return null;
+  final parts = <String>[];
+  for (final raw in items) {
+    if (raw is! Map) continue;
+    final m = Map<String, dynamic>.from(raw);
+    final qty = _asNum(m['quantity'])?.toInt() ?? 1;
+    final menu = m['menu_item'] is Map
+        ? Map<String, dynamic>.from(m['menu_item'] as Map)
+        : null;
+    final item = m['item'] is Map
+        ? Map<String, dynamic>.from(m['item'] as Map)
+        : null;
+    String name = '';
+    for (final c in [
+      m['name'],
+      m['item_name'],
+      m['title'],
+      menu?['name'],
+      menu?['item_name'],
+      item?['name'],
+      item?['item_name'],
+    ]) {
+      if (c is String && c.trim().isNotEmpty) {
+        name = c.trim();
+        break;
+      }
+    }
+    if (name.isEmpty) name = 'Item';
+    parts.add('$qty× $name');
+  }
+  if (parts.isEmpty) return null;
+  if (parts.length == 1) return parts.first;
+  if (parts.length == 2) return parts.join(', ');
+  return '${parts[0]}, ${parts[1]} + ${parts.length - 2} more';
+}
+
 class OrderSummary {
   final String orderId;
   final String orderNumber; // e.g. BHO-847291
@@ -70,6 +119,7 @@ class OrderSummary {
   final String vendorLogoUrl;
   final DateTime placedAt; // was orderTime
   final int itemCount;
+  final String primaryItemName;
   final double totalAmount;
   final OrderStatus status;
   final OrderCategory category;
@@ -77,6 +127,9 @@ class OrderSummary {
   final String? deliveryAddress;
   final bool hasRating;
   final String? type; // INSTANT | PRE_ORDER | BULK | RECURRING
+  final String? vendorProfileId;
+  final String? tenantId;
+  final String? itemsPreviewLine;
 
   double get progress => _progressForStatus(status);
 
@@ -87,6 +140,7 @@ class OrderSummary {
     this.vendorLogoUrl = '',
     required this.placedAt,
     required this.itemCount,
+    this.primaryItemName = '',
     required this.totalAmount,
     required this.status,
     required this.category,
@@ -94,6 +148,9 @@ class OrderSummary {
     this.deliveryAddress,
     this.hasRating = false,
     this.type,
+    this.vendorProfileId,
+    this.tenantId,
+    this.itemsPreviewLine,
   });
 
   // Keep legacy alias so existing screens don't break
@@ -105,20 +162,59 @@ class OrderSummary {
         status == OrderStatus.accepted ||
         status == OrderStatus.preparing ||
         status == OrderStatus.ready;
+    final items = (json['items'] as List?) ?? const [];
+    final units = _totalUnitsFromItems(items);
+    final previewLine = _itemsPreviewLineFromItems(items);
+    String firstItemName = '';
+    if (items.isNotEmpty && items.first is Map) {
+      final first = Map<String, dynamic>.from(items.first as Map);
+      final menu = first['menu_item'] is Map
+          ? Map<String, dynamic>.from(first['menu_item'] as Map)
+          : null;
+      final item = first['item'] is Map
+          ? Map<String, dynamic>.from(first['item'] as Map)
+          : null;
+      final candidates = [
+        first['name'],
+        first['item_name'],
+        first['title'],
+        menu?['name'],
+        menu?['item_name'],
+        item?['name'],
+        item?['item_name'],
+      ];
+      for (final c in candidates) {
+        if (c is String && c.trim().isNotEmpty) {
+          firstItemName = c.trim();
+          break;
+        }
+      }
+    }
+
+    final hasRating = (json['has_rating'] as bool?) ??
+        (json['is_rated'] as bool?) ??
+        (json['rated'] as bool?) ??
+        (json['rating_id'] != null) ||
+        (json['rating'] != null);
 
     return OrderSummary(
       orderId: json['id'] as String? ?? '',
       orderNumber: json['order_number'] as String? ?? '',
       vendorName: (json['vendor']?['business_name'] ??
+              json['vendor']?['name'] ??
               json['vendor_name'] ??
+              json['vendor_business_name'] ??
               '') as String,
       vendorLogoUrl: json['vendor']?['logo_url'] as String? ?? '',
       placedAt: json['placed_at'] != null
           ? DateTime.parse(json['placed_at'] as String)
           : DateTime.now(),
-      itemCount: _asNum(json['items_count'])?.toInt() ??
-          _asNum(json['item_count'])?.toInt() ??
-          ((json['items'] as List?)?.length ?? 0),
+      itemCount: units > 0
+          ? units
+          : (_asNum(json['items_count'])?.toInt() ??
+              _asNum(json['item_count'])?.toInt() ??
+              items.length),
+      primaryItemName: firstItemName,
       totalAmount: _asNum(json['grand_total'])?.toDouble() ??
           _asNum(json['total_amount'])?.toDouble() ??
           0.0,
@@ -127,8 +223,11 @@ class OrderSummary {
       deliveryType:
           deliveryTypeFromString(json['delivery_type'] as String?),
       deliveryAddress: json['delivery_address'] as String?,
-      hasRating: json['has_rating'] as bool? ?? false,
+      hasRating: hasRating,
       type: json['type'] as String?,
+      vendorProfileId: json['vendor_id'] as String?,
+      tenantId: json['tenant_id'] as String?,
+      itemsPreviewLine: previewLine,
     );
   }
 }
@@ -143,6 +242,7 @@ class OrderDetail extends OrderSummary {
   final String? notes;
   final DateTime? scheduledFor;
   final List<OrderStatusHistoryEntry> statusHistory;
+  final String? rejectionReason;
 
   OrderDetail({
     required super.orderId,
@@ -151,6 +251,7 @@ class OrderDetail extends OrderSummary {
     super.vendorLogoUrl,
     required super.placedAt,
     required super.itemCount,
+    super.primaryItemName,
     required super.totalAmount,
     required super.status,
     required super.category,
@@ -158,6 +259,9 @@ class OrderDetail extends OrderSummary {
     super.deliveryAddress,
     super.hasRating,
     super.type,
+    super.vendorProfileId,
+    super.tenantId,
+    super.itemsPreviewLine,
     this.items = const [],
     this.subtotal = 0.0,
     this.tax = 0.0,
@@ -166,13 +270,41 @@ class OrderDetail extends OrderSummary {
     this.notes,
     this.scheduledFor,
     this.statusHistory = const [],
+    this.rejectionReason,
   });
 
   factory OrderDetail.fromJson(Map<String, dynamic> json) {
     final base = OrderSummary.fromJson(json);
-    final rawItems = (json['items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    final rawItemsList = (json['items'] as List?) ??
+        (json['order_items'] as List?) ??
+        (json['line_items'] as List?) ??
+        const [];
+    final rawItems = rawItemsList
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
     final rawHistory =
         (json['status_history'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    final mappedItems = rawItems.map(OrderDetailItem.fromJson).toList();
+    final subtotal = _asNum(json['subtotal'])?.toDouble() ??
+        mappedItems.fold<double>(0, (sum, item) => sum + item.subtotal);
+    final tax = _asNum(json['tax'] ?? json['tax_amount'])?.toDouble() ?? 0.0;
+    final grandTotal =
+        _asNum(json['grand_total'] ?? json['total_amount'])?.toDouble() ??
+            (subtotal + tax);
+
+    String? rejectionReason;
+    for (final entry in rawHistory) {
+      final toStatus = (entry['to_status'] ?? entry['status']) as String?;
+      if (toStatus?.toUpperCase() == 'REJECTED') {
+        final meta = entry['metadata'];
+        if (meta is Map) {
+          rejectionReason =
+              meta['notes'] as String? ?? meta['reason'] as String?;
+        }
+        break;
+      }
+    }
 
     return OrderDetail(
       orderId: base.orderId,
@@ -181,6 +313,7 @@ class OrderDetail extends OrderSummary {
       vendorLogoUrl: base.vendorLogoUrl,
       placedAt: base.placedAt,
       itemCount: base.itemCount,
+      primaryItemName: base.primaryItemName,
       totalAmount: base.totalAmount,
       status: base.status,
       category: base.category,
@@ -188,12 +321,13 @@ class OrderDetail extends OrderSummary {
       deliveryAddress: base.deliveryAddress,
       hasRating: base.hasRating,
       type: base.type,
-      items: rawItems.map(OrderDetailItem.fromJson).toList(),
-      subtotal: _asNum(json['subtotal'])?.toDouble() ?? 0.0,
-      tax: _asNum(json['tax'] ?? json['tax_amount'])?.toDouble() ?? 0.0,
-      grandTotal:
-          _asNum(json['grand_total'] ?? json['total_amount'])?.toDouble() ??
-              0.0,
+      vendorProfileId: base.vendorProfileId,
+      tenantId: base.tenantId,
+      itemsPreviewLine: base.itemsPreviewLine,
+      items: mappedItems,
+      subtotal: subtotal,
+      tax: tax,
+      grandTotal: grandTotal,
       paymentMethod: json['payment_method'] as String? ?? 'CASH',
       notes: json['notes'] is String
           ? json['notes'] as String
@@ -204,12 +338,14 @@ class OrderDetail extends OrderSummary {
           ? DateTime.tryParse(json['scheduled_for'] as String)
           : null,
       statusHistory: rawHistory.map(OrderStatusHistoryEntry.fromJson).toList(),
+      rejectionReason: rejectionReason,
     );
   }
 }
 
 class OrderDetailItem {
   final String id;
+  final String? menuItemId;
   final String name;
   final int quantity;
   final double unitPrice;
@@ -219,6 +355,7 @@ class OrderDetailItem {
 
   OrderDetailItem({
     required this.id,
+    this.menuItemId,
     required this.name,
     required this.quantity,
     required this.unitPrice,
@@ -230,9 +367,31 @@ class OrderDetailItem {
   factory OrderDetailItem.fromJson(Map<String, dynamic> json) {
     final qty = _asNum(json['quantity'])?.toInt() ?? 1;
     final up = _asNum(json['unit_price'])?.toDouble() ?? 0.0;
+    final menuItem = json['menu_item'] is Map<String, dynamic>
+        ? json['menu_item'] as Map<String, dynamic>
+        : null;
+    final item = json['item'] is Map<String, dynamic>
+        ? json['item'] as Map<String, dynamic>
+        : null;
+    String name = '';
+    for (final c in [
+      json['name'],
+      json['item_name'],
+      json['title'],
+      menuItem?['name'],
+      menuItem?['item_name'],
+      item?['name'],
+      item?['item_name'],
+    ]) {
+      if (c is String && c.trim().isNotEmpty) {
+        name = c.trim();
+        break;
+      }
+    }
     return OrderDetailItem(
       id: json['id'] as String? ?? '',
-      name: json['name'] as String? ?? '',
+      menuItemId: json['item_id'] as String? ?? json['menu_item_id'] as String?,
+      name: name,
       quantity: qty,
       unitPrice: up,
       subtotal: _asNum(json['subtotal'])?.toDouble() ?? up * qty,

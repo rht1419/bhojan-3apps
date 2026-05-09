@@ -49,10 +49,10 @@ export class RecurringOrdersService {
       where: { vendor_id: vendor.id },
       select: { accepts_pre_orders: true },
     });
-    if (settings?.accepts_pre_orders === false) {
+    if (settings !== null && settings.accepts_pre_orders === false) {
       throw new BadRequestException({
         code: 'PRE_ORDERS_DISABLED',
-        message: 'Vendor does not accept pre-orders.',
+        message: 'Vendor does not accept scheduled or recurring orders.',
       });
     }
 

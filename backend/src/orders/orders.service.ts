@@ -3,6 +3,7 @@ import { InjectQueue } from '@nestjs/bull';
 import type { Queue } from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OrdersGateway } from './gateways/orders.gateway.js';
+import { RatingsService } from '../ratings/services/ratings.service.js';
 import { PlaceOrderDto } from './dto/place-order.dto.js';
 import { EditOrderDto } from './dto/edit-order.dto.js';
 import { CancelOrderDto } from './dto/cancel-order.dto.js';
@@ -14,6 +15,7 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ordersGateway: OrdersGateway,
+    private readonly ratingsService: RatingsService,
     @InjectQueue('order-dispatch') private readonly dispatchQueue: Queue,
     @InjectQueue('communication-email') private readonly emailQueue: Queue,
     @InjectQueue('refund-processing') private readonly refundQueue: Queue,
@@ -417,44 +419,29 @@ export class OrdersService {
   }
 
   async trackOrder(userId: string, id: string) {
-    // EP-113
+    // EP-113 — include vendor, line items, and delivery fields for consumer apps
     const order = await this.prisma.order.findUnique({
       where: { id },
-      select: {
-        id: true,
-        user_id: true,
-        order_number: true,
-        status: true,
-        eta_minutes: true,
-        estimated_ready_at: true,
-        placed_at: true,
-        accepted_at: true,
-        ready_at: true,
-        completed_at: true,
-        total_amount: true,
-        delivery_type: true,
-        delivery_address: true,
-        vendor: { select: { business_name: true } },
+      include: {
+        vendor: { select: { id: true, business_name: true, logo_url: true } },
         items: {
           select: {
             id: true,
+            item_id: true,
             name: true,
-            quantity: true,
             unit_price: true,
+            quantity: true,
             subtotal: true,
             addons: true,
-          }
+          },
         },
         status_history: {
-          orderBy: { changed_at: 'desc' }
-        }
-      }
+          orderBy: { changed_at: 'asc' },
+        },
+      },
     });
 
     if (!order) throw new NotFoundException('Order not found');
-    
-    // In a real scenario, we check if it belongs to user, but track order might just be a public-ish link.
-    // Assuming we still need user validation based on endpoint:
     if (order.user_id !== userId) {
       throw new ForbiddenException('Access denied');
     }
@@ -487,6 +474,8 @@ export class OrdersService {
         review: dto.review,
       }
     });
+
+    await this.ratingsService.refreshCachesAfterRating(userId, order.vendor_id);
 
     return rating;
   }

@@ -126,6 +126,17 @@ class ApiEndpoints {
   static String orderTrack(String id) => '/orders/$id/track'; // EP-113 GET
   static String orderRate(String id) => '/orders/$id/rate'; // EP-114 POST
 
+  // ── Module 3 · User Notifications (EP-143 → EP-147) ─────────────
+  static const String notifications = '/notifications'; // EP-144 GET
+  static const String notificationsRegisterDevice =
+      '/notifications/register-device'; // EP-143 POST
+  static String notificationMarkRead(String id) =>
+      '/notifications/$id/read'; // EP-145 PATCH
+  static const String notificationsMarkAllRead =
+      '/notifications/read-all'; // EP-146 PATCH
+  static const String notificationPreferences =
+      '/notifications/preferences'; // EP-147 GET/PATCH
+
   // ── Module 3 · Recurring Orders (EP-116 → EP-122) ─────────────
   static const String recurringOrdersList = '/recurring-orders'; // EP-116 GET
   static const String recurringOrderCreate = '/recurring-orders'; // EP-116 POST

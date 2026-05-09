@@ -32,6 +32,7 @@ class OrderTrackerState {
   final double totalAmount;
   final String? rejectionReason;
   final bool hasBeenEdited;
+  final DateTime? placedAt;
 
   OrderTrackerState({
     required this.orderId,
@@ -47,6 +48,7 @@ class OrderTrackerState {
     required this.totalAmount,
     this.rejectionReason,
     this.hasBeenEdited = false,
+    this.placedAt,
   });
 
   double get subtotal => items.fold(0, (sum, item) => sum + item.totalPrice);
@@ -68,6 +70,7 @@ class OrderTrackerState {
     double? totalAmount,
     String? rejectionReason,
     bool? hasBeenEdited,
+    DateTime? placedAt,
   }) {
     return OrderTrackerState(
       orderId: orderId ?? this.orderId,
@@ -83,6 +86,7 @@ class OrderTrackerState {
       totalAmount: totalAmount ?? this.totalAmount,
       rejectionReason: rejectionReason ?? this.rejectionReason,
       hasBeenEdited: hasBeenEdited ?? this.hasBeenEdited,
+      placedAt: placedAt ?? this.placedAt,
     );
   }
 }
@@ -104,10 +108,31 @@ class OrderItem {
 
   double get totalPrice => unitPrice * quantity;
 
+  static String _firstNonEmptyString(List<dynamic> values, {String fallback = ''}) {
+    for (final value in values) {
+      if (value is String && value.trim().isNotEmpty) return value.trim();
+    }
+    return fallback;
+  }
+
   factory OrderItem.fromJson(Map<String, dynamic> json) {
+    final menuItemData = json['menu_item'] is Map<String, dynamic>
+        ? json['menu_item'] as Map<String, dynamic>
+        : null;
+    final itemData = json['item'] is Map<String, dynamic>
+        ? json['item'] as Map<String, dynamic>
+        : null;
     return OrderItem(
       id: json['id'] as String? ?? '',
-      name: json['name'] as String? ?? '',
+      name: _firstNonEmptyString([
+        json['name'],
+        json['item_name'],
+        json['title'],
+        menuItemData?['name'],
+        menuItemData?['item_name'],
+        itemData?['name'],
+        itemData?['item_name'],
+      ], fallback: 'Item'),
       quantity: _asNum(json['quantity'])?.toInt() ?? 1,
       unitPrice: _asNum(json['unit_price'])?.toDouble() ?? 0.0,
       instructions: json['notes'] as String?,

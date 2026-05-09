@@ -5,7 +5,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/bhojan_error_state.dart';
 import '../../../core/widgets/bhojan_skeleton_block.dart';
 import '../models/order_tracker_model.dart';
@@ -79,6 +78,7 @@ class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
           onRetry: () => ref.invalidate(orderTrackerProvider(widget.orderId)),
         ),
       ),
+      bottomNavigationBar: _buildBottomNav(context),
     );
   }
 
@@ -216,7 +216,7 @@ class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.03),
+                      color: Colors.black.withValues(alpha: 0.03),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -253,6 +253,10 @@ class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
   }
 
   Widget _buildETACard(OrderTrackerState state) {
+    final etaLabel = switch (state.deliveryType) {
+      DeliveryType.deskDelivery => 'ESTIMATED DELIVERY',
+      _ => 'ESTIMATED READY',
+    };
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -262,7 +266,7 @@ class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
       child: Column(
         children: [
           Text(
-            'ESTIMATED DELIVERY',
+            etaLabel,
             style: GoogleFonts.manrope(
               fontSize: 12,
               fontWeight: FontWeight.w700,
@@ -279,20 +283,43 @@ class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
               color: const Color(0xFF004D2C),
             ),
           ),
+          const SizedBox(height: 4),
+          Text(
+            DateFormat('EEE, MMM d, yyyy').format(state.estimatedReadyTime),
+            style: GoogleFonts.manrope(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: Colors.grey.shade600,
+            ),
+          ),
+          if (state.placedAt != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Ordered ${DateFormat('EEE, MMM d • h:mm a').format(state.placedAt!)}',
+              style: GoogleFonts.manrope(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: Colors.grey.shade700,
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const Icon(Icons.access_time, size: 16, color: Color(0xFF004D2C)),
               const SizedBox(width: 8),
-              Text(
-                state.etaMins != null
-                    ? 'Ready in ~${state.etaMins} mins'
-                    : 'Arriving soon',
-                style: GoogleFonts.manrope(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF004D2C),
+              Flexible(
+                child: Text(
+                  state.etaMins != null
+                      ? 'Ready in ~${state.etaMins} mins'
+                      : 'Arriving soon',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.manrope(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xFF004D2C),
+                  ),
                 ),
               ),
             ],
@@ -316,7 +343,7 @@ class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: const Color(0xFFF2F4EE).withOpacity(0.5),
+        color: const Color(0xFFF2F4EE).withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
@@ -420,12 +447,35 @@ class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
     );
   }
 
+  Widget _buildBottomNav(BuildContext context) {
+    return BottomNavigationBar(
+      currentIndex: 1,
+      onTap: (index) {
+        if (index == 0) context.go('/home');
+        if (index == 2) context.push('/favourites');
+        if (index == 3) context.push('/profile');
+      },
+      type: BottomNavigationBarType.fixed,
+      selectedItemColor: AppColors.primary,
+      unselectedItemColor: Colors.grey.shade400,
+      items: const [
+        BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: 'EXPLORE'),
+        BottomNavigationBarItem(icon: Icon(Icons.receipt_long_rounded), label: 'ORDERS'),
+        BottomNavigationBarItem(icon: Icon(Icons.favorite_rounded), label: 'SAVED'),
+        BottomNavigationBarItem(icon: Icon(Icons.person_outline_rounded), label: 'PROFILE'),
+      ],
+    );
+  }
+
   Widget _buildTimeline(OrderTrackerState state) {
+    final readySubtitle = state.currentStatus == OrderStatus.preparing
+        ? 'Target ready around ${DateFormat('h:mm a').format(state.estimatedReadyTime)}'
+        : null;
     final steps = [
       _StatusStep(
         status: OrderStatus.placed,
         title: 'Order Placed',
-        time: state.timeline[OrderStatus.placed],
+        time: state.timeline[OrderStatus.placed] ?? state.placedAt,
         icon: Icons.check_circle_outline,
       ),
       _StatusStep(
@@ -437,17 +487,20 @@ class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
       _StatusStep(
         status: OrderStatus.preparing,
         title: 'Preparing your food',
-        subtitle: 'Expected to be ready by 12:25 PM',
+        time: state.timeline[OrderStatus.preparing],
+        subtitle: readySubtitle,
         icon: Icons.restaurant_outlined,
       ),
       _StatusStep(
         status: OrderStatus.ready,
         title: 'Ready for Pickup/Delivery',
+        time: state.timeline[OrderStatus.ready],
         icon: Icons.inventory_2_outlined,
       ),
       _StatusStep(
         status: OrderStatus.completed,
         title: 'Completed',
+        time: state.timeline[OrderStatus.completed],
         icon: Icons.home_outlined,
       ),
     ];
@@ -484,7 +537,7 @@ class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
                   Container(
                     width: 2,
                     height: 40,
-                    color: isCompleted ? const Color(0xFF90F7C2).withOpacity(0.5) : Colors.grey.shade200,
+                    color: isCompleted ? const Color(0xFF90F7C2).withValues(alpha: 0.5) : Colors.grey.shade200,
                   ),
               ],
             ),
@@ -506,7 +559,7 @@ class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
                     if (step.time != null) ...[
                       const SizedBox(height: 4),
                       Text(
-                        DateFormat('h:mm a').format(step.time!),
+                        DateFormat('EEE, MMM d • h:mm a').format(step.time!),
                         style: GoogleFonts.manrope(
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
@@ -563,12 +616,12 @@ class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
   Widget _buildSkeleton() {
     return ListView(
       padding: const EdgeInsets.all(20),
-      children: [
-        const BhojanSkeletonBlock(height: 180, width: double.infinity, borderRadius: 20),
-        const SizedBox(height: 24),
-        const BhojanSkeletonBlock(height: 350, width: double.infinity, borderRadius: 20),
-        const SizedBox(height: 24),
-        const BhojanSkeletonBlock(height: 150, width: double.infinity, borderRadius: 20),
+      children: const [
+        BhojanSkeletonBlock(height: 180, width: double.infinity, borderRadius: 20),
+        SizedBox(height: 24),
+        BhojanSkeletonBlock(height: 350, width: double.infinity, borderRadius: 20),
+        SizedBox(height: 24),
+        BhojanSkeletonBlock(height: 150, width: double.infinity, borderRadius: 20),
       ],
     );
   }

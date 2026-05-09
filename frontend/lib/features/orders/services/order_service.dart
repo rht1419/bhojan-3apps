@@ -101,8 +101,7 @@ class OrderService {
   }) async {
     await _client.post(ApiEndpoints.orderRate(orderId), data: {
       'rating': rating,
-      if (review != null) 'review': review,
-      if (imageUrl != null) 'image_url': imageUrl,
+      if (review != null && review.isNotEmpty) 'review': review,
     });
   }
 
@@ -125,7 +124,11 @@ class OrderService {
         (entry['status'] ?? entry['to_status']) as String?,
       );
       final t = entry['changed_at'] as String?;
-      if (t != null) timeline[s] = DateTime.parse(t);
+      if (t != null) {
+        final parsed = DateTime.parse(t);
+        final prev = timeline[s];
+        if (prev == null || parsed.isAfter(prev)) timeline[s] = parsed;
+      }
     }
 
     String? rejectionReason;
@@ -145,7 +148,11 @@ class OrderService {
         ? DateTime.parse(data['estimated_ready_at'] as String)
         : data['ready_at'] != null
             ? DateTime.parse(data['ready_at'] as String)
-        : DateTime.now().add(Duration(minutes: etaMins ?? 30));
+            : DateTime.now().add(Duration(minutes: etaMins ?? 30));
+
+    final placedAt = data['placed_at'] != null
+        ? DateTime.parse(data['placed_at'] as String)
+        : null;
 
     return OrderTrackerState(
       orderId: orderId,
@@ -161,6 +168,7 @@ class OrderService {
       deliveryAddress: data['delivery_address'] as String?,
       totalAmount: _asNum(data['total_amount'])?.toDouble() ?? 0.0,
       rejectionReason: rejectionReason,
+      placedAt: placedAt,
     );
   }
 
@@ -175,6 +183,9 @@ class OrderService {
       case 'ready':
         return OrderStatus.ready;
       case 'completed':
+      case 'delivered':
+      case 'collected':
+      case 'picked_up':
         return OrderStatus.completed;
       case 'cancelled':
         return OrderStatus.cancelled;

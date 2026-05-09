@@ -3,6 +3,7 @@ import {
     Logger,
     NotFoundException,
     BadRequestException,
+    ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
@@ -24,15 +25,25 @@ export class RatingsService {
     // ── EP-68: Submit rating (upsert) ─────────────────────────────────────────
 
     async submitRating(userId: string, orderId: string, dto: CreateRatingDto) {
-        const vendorProfileId = dto.vendor_profile_id;
-        if (!vendorProfileId) {
+        const order = await this.prisma.order.findUnique({
+            where: { id: orderId },
+            select: { user_id: true, vendor_id: true, status: true },
+        });
+        if (!order) {
+            throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found.' });
+        }
+        if (order.user_id !== userId) {
+            throw new ForbiddenException({ code: 'ACCESS_DENIED', message: 'Cannot rate this order.' });
+        }
+        if (order.status !== 'COMPLETED') {
             throw new BadRequestException({
-                code: 'VALIDATION_ERROR',
-                message: 'vendor_profile_id is required.',
+                code: 'ORDER_NOT_COMPLETED',
+                message: 'Only completed orders can be rated.',
             });
         }
 
-        // Verify vendor exists
+        const vendorProfileId = dto.vendor_profile_id ?? order.vendor_id;
+
         const vendor = await this.prisma.vendorProfile.findUnique({
             where: { id: vendorProfileId },
             select: { id: true },
@@ -41,7 +52,6 @@ export class RatingsService {
             throw new NotFoundException({ code: 'VENDOR_NOT_FOUND', message: 'Vendor not found.' });
         }
 
-        // Upsert: create or update rating for this user + order combo
         const rating = await this.prisma.vendorRating.upsert({
             where: {
                 order_id: orderId,
@@ -59,8 +69,8 @@ export class RatingsService {
             },
         });
 
-        // Recompute vendor avg_rating + rating_count
         await this.recomputeVendorRating(vendorProfileId);
+        await this.redis.del(`ratings:user:${userId}`);
 
         return { success: true, rating_id: rating.id };
     }
@@ -76,6 +86,9 @@ export class RatingsService {
         });
         if (!existing) {
             throw new NotFoundException({ code: 'RATING_NOT_FOUND', message: 'No rating found for this order.' });
+        }
+        if (existing.user_id !== userId) {
+            throw new ForbiddenException({ code: 'ACCESS_DENIED', message: 'Cannot edit this rating.' });
         }
 
         if (incomingVendorId && existing.vendor_id !== incomingVendorId) {
@@ -93,8 +106,8 @@ export class RatingsService {
             },
         });
 
-        // Recompute vendor avg_rating + rating_count
         await this.recomputeVendorRating(existing.vendor_id);
+        await this.redis.del(`ratings:user:${userId}`);
 
         return { success: true };
     }
@@ -139,6 +152,12 @@ export class RatingsService {
         await this.redis.set(cacheKey, JSON.stringify(result), RATINGS_CACHE_TTL);
 
         return result;
+    }
+
+    /** Invalidate user ratings cache and refresh vendor aggregates (e.g. after EP-114 rate). */
+    async refreshCachesAfterRating(userId: string, vendorId: string) {
+        await this.recomputeVendorRating(vendorId);
+        await this.redis.del(`ratings:user:${userId}`);
     }
 
     // ── EP-71: Vendor's own rating summary ────────────────────────────────────

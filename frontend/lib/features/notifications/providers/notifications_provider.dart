@@ -1,7 +1,8 @@
-import 'package:bhojan_frontend/core/api/api_client.dart';
-import 'package:bhojan_frontend/core/api/api_endpoints.dart';
 import 'package:bhojan_frontend/features/auth/providers/auth_provider.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../services/notification_service.dart';
 
 enum NotificationCategory { orders, offers, system }
 
@@ -54,9 +55,9 @@ class BhojanNotification {
   }
 }
 
-final notificationsProvider = StateNotifierProvider<NotificationsNotifier, AsyncValue<List<BhojanNotification>>>((ref) {
-  final apiClient = ref.watch(apiClientProvider);
-  return NotificationsNotifier(apiClient);
+final notificationsProvider =
+    StateNotifierProvider<NotificationsNotifier, AsyncValue<List<BhojanNotification>>>((ref) {
+  return NotificationsNotifier(ref);
 });
 
 final unreadNotificationsCountProvider = Provider<int>((ref) {
@@ -69,56 +70,97 @@ final unreadNotificationsCountProvider = Provider<int>((ref) {
 });
 
 class NotificationsNotifier extends StateNotifier<AsyncValue<List<BhojanNotification>>> {
-  final ApiClient _apiClient;
-  NotificationsNotifier(this._apiClient) : super(const AsyncValue.loading()) {
+  final Ref _ref;
+
+  NotificationsNotifier(this._ref) : super(const AsyncValue.loading()) {
     load();
   }
 
-  Future<void> load() async {
+  Future<void> load() async => _load();
+
+  Future<void> _load() async {
+    state = const AsyncValue.loading();
     try {
-      state = const AsyncValue.loading();
-      final response = await _apiClient.get('/notifications');
-      if (response.data['success'] == true) {
-        final List rows = response.data['data']['data'] ?? [];
-        state = AsyncValue.data(rows.map((json) => BhojanNotification.fromJson(json)).toList());
+      final response = await _ref.read(notificationServiceProvider).list(limit: 50);
+      state = AsyncValue.data(response.items.map(_mapToModel).toList());
+    } on DioException catch (e, st) {
+      final code = e.response?.statusCode;
+      if (code == 401 || code == 403) {
+        state = AsyncValue.error(
+          'Notifications are not available for this account.',
+          st,
+        );
+        return;
       }
+      state = AsyncValue.error(
+        e.response?.data?['message']?.toString() ?? e.message ?? 'Failed to load notifications.',
+        st,
+      );
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }
   }
 
   Future<void> markAsRead(String id) async {
+    final previous = state;
+    if (state.hasValue) {
+      state = AsyncValue.data(
+        state.value!.map((n) => n.id == id ? n.copyWith(isRead: true) : n).toList(),
+      );
+    }
     try {
-      await _apiClient.patch('/notifications/$id/read');
-      if (state.hasValue) {
-        state = AsyncValue.data(
-          state.value!.map((n) => n.id == id ? n.copyWith(isRead: true) : n).toList()
-        );
-      }
-    } catch (e) {
-      // Silent error for UI
+      await _ref.read(notificationServiceProvider).markRead(id);
+    } catch (_) {
+      state = previous;
     }
   }
 
   Future<void> markBroadcastOpened(String broadcastId) async {
     try {
-      // This is the CTR tracking endpoint
-      await _apiClient.patch('/notifications/broadcasts/$broadcastId/opened');
-    } catch (e) {
-      // Analytics error should not block UI
-    }
+      await _ref.read(apiClientProvider).patch('/notifications/broadcasts/$broadcastId/opened');
+    } catch (_) {}
   }
 
   Future<void> markAllAsRead() async {
-    try {
-      await _apiClient.patch('/notifications/read-all');
-      if (state.hasValue) {
-        state = AsyncValue.data(
-          state.value!.map((n) => n.copyWith(isRead: true)).toList()
-        );
-      }
-    } catch (e) {
-      // Silent error
+    final previous = state;
+    if (state.hasValue) {
+      state = AsyncValue.data(
+        state.value!.map((n) => n.copyWith(isRead: true)).toList(),
+      );
     }
+    try {
+      await _ref.read(notificationServiceProvider).markAllRead();
+    } catch (_) {
+      state = previous;
+    }
+  }
+
+  Future<void> refresh() => _load();
+
+  BhojanNotification _mapToModel(NotificationLogDto dto) {
+    final data = dto.data;
+    final deepLink = data != null && data['deep_link'] is String
+        ? data['deep_link'] as String
+        : (dto.type == 'ORDER_UPDATE' && data?['order_id'] is String)
+            ? '/orders/${data!['order_id']}/track'
+            : null;
+    return BhojanNotification(
+      id: dto.id,
+      title: dto.title,
+      body: dto.body,
+      timestamp: dto.sentAt,
+      category: _categoryFromType(dto.type),
+      isRead: dto.isRead,
+      deepLink: deepLink,
+    );
+  }
+
+  NotificationCategory _categoryFromType(String? type) {
+    final key = (type ?? '').toUpperCase();
+    if (key.contains('ORDER')) return NotificationCategory.orders;
+    if (key.contains('PROMO') || key.contains('OFFER') || key.contains('BROADCAST')) {
+      return NotificationCategory.offers;
+    }
+    return NotificationCategory.system;
   }
 }

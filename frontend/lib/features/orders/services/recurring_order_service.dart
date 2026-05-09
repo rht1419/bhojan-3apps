@@ -19,7 +19,10 @@ class RecurringOrderService {
       },
     );
     final body = res.data as Map<String, dynamic>;
-    final list = (body['data']?['data'] as List?) ?? [];
+    final payload = body['data'];
+    final list = payload is List
+        ? payload
+        : (payload is Map<String, dynamic> ? (payload['data'] as List?) : null) ?? [];
     return list
         .cast<Map<String, dynamic>>()
         .map(RecurringOrder.fromJson)
@@ -37,7 +40,19 @@ class RecurringOrderService {
   Future<RecurringOrder> create(Map<String, dynamic> data) async {
     final res = await _client.post(ApiEndpoints.recurringOrderCreate, data: data);
     final body = res.data as Map<String, dynamic>;
-    return RecurringOrder.fromJson(body['data'] as Map<String, dynamic>);
+    final raw = body['data'];
+    if (raw is Map<String, dynamic>) {
+      return RecurringOrder.fromJson(Map<String, dynamic>.from(raw));
+    }
+    final createdId = raw is String ? raw : body['recurring_order_id'];
+    return RecurringOrder.fromJson(<String, dynamic>{
+      'id': createdId,
+      'recurring_order_id': createdId,
+      'next_order_at': body['next_order_at'],
+      'is_active': body['is_active'] ?? true,
+      'days': data['days'],
+      'frequency_display': (data['frequency'] as String?) ?? 'Daily',
+    });
   }
 
   /// EP-118 PATCH /recurring-orders/:id

@@ -25,6 +25,13 @@ class VendorOrderItem {
     return null;
   }
 
+  static String _firstNonEmptyString(List<dynamic> values, {String fallback = ''}) {
+    for (final value in values) {
+      if (value is String && value.trim().isNotEmpty) return value.trim();
+    }
+    return fallback;
+  }
+
   factory VendorOrderItem.fromJson(Map<String, dynamic> json) {
     final rawAddons = (json['addons'] as List?) ?? const [];
     final addons = rawAddons
@@ -37,11 +44,26 @@ class VendorOrderItem {
         .toList();
     return VendorOrderItem(
       id: (json['id'] ?? json['order_item_id'] ?? '') as String,
-      name: json['name'] as String? ?? '',
+      name: _firstNonEmptyString([
+        json['name'],
+        json['item_name'],
+        json['title'],
+        (json['menu_item'] is Map<String, dynamic>)
+            ? (json['menu_item'] as Map<String, dynamic>)['name']
+            : null,
+        (json['menu_item'] is Map<String, dynamic>)
+            ? (json['menu_item'] as Map<String, dynamic>)['item_name']
+            : null,
+      ], fallback: 'Item'),
       quantity: _asNum(json['quantity'])?.toInt() ?? 1,
       price: _asNum(json['unit_price'])?.toDouble() ??
           _asNum(json['price'])?.toDouble() ?? 0.0,
-      variant: json['variant_name'] as String?,
+      variant: _firstNonEmptyString([
+        json['variant_name'],
+        (json['variant'] is Map<String, dynamic>)
+            ? (json['variant'] as Map<String, dynamic>)['name']
+            : null,
+      ]),
       addons: addons,
       notes: (json['notes'] ?? json['instructions'] ?? json['special_instructions']) as String?,
     );

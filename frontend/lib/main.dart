@@ -8,11 +8,12 @@ import 'core/config/app_config.dart';
 import 'core/config/app_env_loader.dart';
 import 'core/theme/app_theme.dart';
 import 'core/services/notification_service.dart';
+import 'features/notifications/providers/push_bootstrap_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await loadAppEnv();
-  
+
   // Initialize Firebase
   try {
     await Firebase.initializeApp();
@@ -30,7 +31,7 @@ Future<void> main() async {
     );
     AppConfig.supabaseClientInitialized = true;
   }
-  
+
   runApp(const ProviderScope(child: BhojanApp()));
 }
 
@@ -45,7 +46,6 @@ class _BhojanAppState extends ConsumerState<BhojanApp> {
   @override
   void initState() {
     super.initState();
-    // Start notification service
     Future.microtask(() {
       ref.read(notificationServiceProvider).initialize();
     });
@@ -53,6 +53,7 @@ class _BhojanAppState extends ConsumerState<BhojanApp> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(pushBootstrapProvider);
     final router = ref.watch(routerProvider);
 
     return MaterialApp.router(

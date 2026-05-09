@@ -7,9 +7,11 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/bhojan_app_bar.dart';
-import '../models/order_tracker_model.dart';
+import '../models/order_model.dart';
+import '../providers/order_detail_provider.dart';
 import '../providers/order_tracker_provider.dart';
-import '../widgets/edit_order_sheet.dart';
+import '../providers/orders_provider.dart';
+import '../services/order_service.dart';
 import '../widgets/cancel_order_modal.dart';
 
 class OrderDetailScreen extends ConsumerStatefulWidget {
@@ -26,17 +28,17 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final stateAsync = ref.watch(orderTrackerProvider(widget.orderId));
+    final stateAsync = ref.watch(orderDetailProvider(widget.orderId));
 
-    ref.listen(orderTrackerProvider(widget.orderId), (prev, next) {
+    ref.listen(orderDetailProvider(widget.orderId), (prev, next) {
       if (!next.hasValue) return;
-      final newTotal = next.value!.totalAmount;
+      final newTotal = next.value!.grandTotal;
       if (_lastKnownTotal != null &&
           (_lastKnownTotal! - newTotal).abs() > 0.01) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Your order was updated by the vendor. New total: ₹${newTotal.toStringAsFixed(2)}',
+              'Your order was updated. New total: ₹${newTotal.toStringAsFixed(2)}',
             ),
             backgroundColor: Colors.amber.shade700,
             duration: const Duration(seconds: 6),
@@ -57,40 +59,45 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     );
   }
 
-  Widget _buildContent(BuildContext context, OrderTrackerState state, WidgetRef ref) {
+  Widget _buildContent(BuildContext context, OrderDetail state, WidgetRef ref) {
     return Column(
       children: [
         Expanded(
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              // Header
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Order #${widget.orderId}', style: AppTextStyles.headlineSmall),
+                  Expanded(
+                    child: Text(
+                      'Order #${widget.orderId}',
+                      style: AppTextStyles.headlineSmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: _getStatusColor(state.currentStatus).withOpacity(0.1),
+                      color: _getStatusColor(state.status).withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Text(
-                      state.currentStatus.name.toUpperCase(),
-                      style: AppTextStyles.labelMedium.copyWith(color: _getStatusColor(state.currentStatus)),
+                      state.status.name.toUpperCase(),
+                      style: AppTextStyles.labelMedium.copyWith(color: _getStatusColor(state.status)),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 8),
               Text(
-                DateFormat('MMM dd, yyyy • h:mm a').format(state.timeline[OrderStatus.placed] ?? DateTime.now()),
+                DateFormat('MMM dd, yyyy • h:mm a').format(state.placedAt),
                 style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600),
               ),
               const SizedBox(height: 24),
 
-              // Rejection reason banner — shown only for rejected orders
-              if (state.currentStatus == OrderStatus.rejected) ...[
+              if (state.status == OrderStatus.rejected) ...[
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
@@ -132,7 +139,6 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                 const SizedBox(height: 16),
               ],
 
-              // Vendor Block
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -144,7 +150,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                   children: [
                     Container(
                       padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: AppColors.neutral, shape: BoxShape.circle),
+                      decoration: const BoxDecoration(color: AppColors.neutral, shape: BoxShape.circle),
                       child: const Icon(Icons.storefront, color: AppColors.primary),
                     ),
                     const SizedBox(width: 16),
@@ -152,9 +158,15 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(state.vendorName, style: AppTextStyles.labelLarge.copyWith(fontSize: 16)),
+                          Text(
+                            state.vendorName.isNotEmpty ? state.vendorName : 'Vendor',
+                            style: AppTextStyles.labelLarge.copyWith(fontSize: 16),
+                          ),
                           const SizedBox(height: 4),
-                          Text('Pickup at Counter', style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600)),
+                          Text(
+                            'Pickup at ${state.vendorName.isNotEmpty ? state.vendorName : 'Counter'}',
+                            style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600),
+                          ),
                         ],
                       ),
                     ),
@@ -163,7 +175,6 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
               ),
               const SizedBox(height: 24),
 
-              // Items List
               Text('Items', style: AppTextStyles.headlineSmall.copyWith(fontSize: 18)),
               const SizedBox(height: 12),
               Container(
@@ -177,14 +188,18 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                   children: state.items.map((item) {
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 12.0),
-                      child: _buildItemRow('${item.quantity}x', item.name, item.totalPrice, note: item.instructions),
+                      child: _buildItemRow(
+                        '${item.quantity}x',
+                        item.name.isNotEmpty ? item.name : 'Item',
+                        item.subtotal,
+                        note: item.notes,
+                      ),
                     );
                   }).toList(),
                 ),
               ),
               const SizedBox(height: 24),
 
-              // Charges Breakdown
               Text('Summary', style: AppTextStyles.headlineSmall.copyWith(fontSize: 18)),
               const SizedBox(height: 12),
               Container(
@@ -198,7 +213,12 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                   children: [
                     _buildPricingRow('Subtotal', state.subtotal),
                     const SizedBox(height: 8),
-                    _buildPricingRow('Platform Fee', state.platformFee),
+                    _buildPricingRow(
+                      'Platform Fee',
+                      (state.grandTotal - state.subtotal - state.tax)
+                          .clamp(0.0, double.infinity)
+                          .toDouble(),
+                    ),
                     const SizedBox(height: 8),
                     _buildPricingRow('Taxes', state.tax),
                     const Padding(
@@ -209,7 +229,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text('Total', style: AppTextStyles.headlineSmall.copyWith(fontSize: 18)),
-                        Text('₹${state.grandTotal.toStringAsFixed(2)}', style: AppTextStyles.headlineSmall.copyWith(fontSize: 18)),
+                        Text('₹${state.grandTotal.toStringAsFixed(2)}',
+                            style: AppTextStyles.headlineSmall.copyWith(fontSize: 18)),
                       ],
                     ),
                   ],
@@ -219,37 +240,28 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
             ],
           ),
         ),
-        
-        // Footer Actions
         Container(
           padding: EdgeInsets.only(
-            left: 16, right: 16, top: 16, bottom: MediaQuery.of(context).padding.bottom + 16
+            left: 16,
+            right: 16,
+            top: 16,
+            bottom: MediaQuery.of(context).padding.bottom + 16,
           ),
           decoration: BoxDecoration(
             color: Colors.white,
             boxShadow: [
-              BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, -4)),
+              BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, -4)),
             ],
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (state.currentStatus == OrderStatus.placed) ...[
+              if (state.status == OrderStatus.placed ||
+                  state.status == OrderStatus.accepted ||
+                  state.status == OrderStatus.preparing ||
+                  state.status == OrderStatus.ready) ...[
                 Row(
                   children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => _showEditSheet(context),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.primary,
-                          side: const BorderSide(color: AppColors.primary),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        child: const Text('Edit Order'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => _showCancelModal(context, ref),
@@ -266,16 +278,16 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                 ),
                 const SizedBox(height: 12),
               ],
-              if (state.currentStatus != OrderStatus.completed &&
-                  state.currentStatus != OrderStatus.cancelled &&
-                  state.currentStatus != OrderStatus.rejected)
+              if (state.status != OrderStatus.completed &&
+                  state.status != OrderStatus.cancelled &&
+                  state.status != OrderStatus.rejected)
                 SizedBox(
                   width: double.infinity,
                   height: 52,
                   child: ElevatedButton(
                     onPressed: () {
                       if (context.canPop()) {
-                        context.pop(); // Go back to tracker if it's in stack
+                        context.pop();
                       } else {
                         context.pushReplacement('/orders/${widget.orderId}/track');
                       }
@@ -285,7 +297,10 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       elevation: 0,
                     ),
-                    child: Text('Track Order', style: AppTextStyles.labelLarge.copyWith(color: Colors.white, fontSize: 16)),
+                    child: Text(
+                      'Track Order',
+                      style: AppTextStyles.labelLarge.copyWith(color: Colors.white, fontSize: 16),
+                    ),
                   ),
                 ),
             ],
@@ -295,39 +310,26 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     );
   }
 
-  void _showEditSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => EditOrderSheet(orderId: widget.orderId),
-    );
-  }
-
   void _showCancelModal(BuildContext context, WidgetRef ref) {
     showDialog(
       context: context,
-      builder: (dialogContext) => CancelOrderModal(
+      builder: (dialogCtx) => CancelOrderModal(
         onConfirm: (reason) async {
-          final success = await ref
-              .read(orderTrackerProvider(widget.orderId).notifier)
-              .cancelOrder(reason: reason);
-          if (!context.mounted) return;
-          if (success) {
+          try {
+            await ref.read(orderServiceProvider).cancelOrder(widget.orderId, reason: reason);
+            ref.invalidate(orderDetailProvider(widget.orderId));
+            ref.invalidate(ordersProvider);
+            ref.invalidate(orderTrackerProvider(widget.orderId));
+            if (!context.mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Order cancelled. Refund will be processed if applicable.'),
-                backgroundColor: Colors.green,
-              ),
+              const SnackBar(content: Text('Order cancelled')),
             );
-            context.go('/orders');
-          } else {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Failed to cancel order. Please try again.'),
-                backgroundColor: Colors.red,
-              ),
-            );
+          } catch (e) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Could not cancel order: $e')),
+              );
+            }
           }
         },
       ),
@@ -374,13 +376,20 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
 
   Color _getStatusColor(OrderStatus status) {
     switch (status) {
-      case OrderStatus.placed: return Colors.blue;
-      case OrderStatus.accepted: return Colors.indigo;
-      case OrderStatus.preparing: return Colors.orange;
-      case OrderStatus.ready: return AppColors.primary;
-      case OrderStatus.completed: return AppColors.primary;
-      case OrderStatus.cancelled: return Colors.red;
-      case OrderStatus.rejected: return Colors.red;
+      case OrderStatus.placed:
+        return Colors.blue;
+      case OrderStatus.accepted:
+        return Colors.indigo;
+      case OrderStatus.preparing:
+        return Colors.orange;
+      case OrderStatus.ready:
+        return AppColors.primary;
+      case OrderStatus.completed:
+        return AppColors.primary;
+      case OrderStatus.cancelled:
+        return Colors.red;
+      case OrderStatus.rejected:
+        return Colors.red;
     }
   }
 }

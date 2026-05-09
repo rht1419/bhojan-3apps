@@ -20,7 +20,7 @@ import type { JwtPayload } from '../auth/services/jwt.service.js';
 
 @Controller('recurring-orders')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Role.USER)
+@Roles(Role.USER, Role.GUEST)
 export class RecurringOrdersController {
   constructor(private readonly recurringOrdersService: RecurringOrdersService) {}
 

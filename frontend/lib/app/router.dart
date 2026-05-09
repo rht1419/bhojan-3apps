@@ -104,7 +104,7 @@ import '../admin_app/discovery/screens/admin_tenant_discovery_screen.dart';
 
 /// Routes that unauthenticated users are allowed to visit.
 const _publicPrefixes = [
-  '/welcome', '/carousel', '/login', '/register', '/tenant-select',
+  '/welcome', '/carousel', '/login-otp', '/login-password', '/register', '/tenant-select',
   '/sign-up-type', '/verify-otp', '/forgot-password',
   '/sso', '/sso-loading', '/sso-callback', '/sso-error',
   // Location selection (accessible after auth)

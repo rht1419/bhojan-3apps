@@ -69,8 +69,17 @@ class VendorOrderModel {
   }
 
   factory VendorOrderModel.fromJson(Map<String, dynamic> json) {
-    final rawItems =
-        (json['items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    final dynamicItems = (json['items'] as List?) ??
+        (json['order_items'] as List?) ??
+        (json['line_items'] as List?) ??
+        (json['data'] is Map<String, dynamic>
+            ? ((json['data'] as Map<String, dynamic>)['items'] as List?)
+            : null) ??
+        const [];
+    final rawItems = dynamicItems
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
     final rawTags =
         (json['dietary_tags'] as List?)?.cast<String>() ?? [];
     final statusStr = (json['status'] as String?)?.toLowerCase() ?? 'placed';

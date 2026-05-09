@@ -547,7 +547,16 @@ class RealDiscoveryService implements DiscoveryServiceInterface {
   Future<List<UserRatingModel>> getMyRatings() async {
     final response = await _apiClient.dio.get(ApiEndpoints.myOrderRatings);
     final data = _unwrapData(response.data);
-    final list = data is List ? data : <dynamic>[];
+    final List<dynamic> list;
+    if (data is List) {
+      list = data;
+    } else if (data is Map<String, dynamic> && data['data'] is List) {
+      list = data['data'] as List<dynamic>;
+    } else if (data is Map<String, dynamic> && data['items'] is List) {
+      list = data['items'] as List<dynamic>;
+    } else {
+      list = <dynamic>[];
+    }
     return list
         .map((j) => UserRatingModel.fromJson(j as Map<String, dynamic>))
         .toList();

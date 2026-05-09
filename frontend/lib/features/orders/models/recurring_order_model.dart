@@ -26,13 +26,19 @@ class RecurringOrder {
   });
 
   factory RecurringOrder.fromJson(Map<String, dynamic> json) {
-    final weekdays = (json['weekdays'] as List?)?.cast<int>() ?? [];
+    final rawDays = (json['weekdays'] ?? json['days']) as List?;
+    final weekdays = rawDays == null
+        ? <int>[]
+        : rawDays
+            .map((e) => e is int ? e : int.tryParse('$e'))
+            .whereType<int>()
+            .toList();
     final nextAt = json['next_order_at'] != null
-        ? DateTime.tryParse(json['next_order_at'] as String)
+        ? DateTime.tryParse('${json['next_order_at']}')
         : null;
 
     return RecurringOrder(
-      id: json['id'] as String,
+      id: (json['id'] ?? json['recurring_order_id'] ?? '') as String,
       vendorId: (json['vendor_id'] ?? '') as String,
       vendorName:
           (json['vendor']?['business_name'] ?? json['vendor_name'] ?? '') as String,

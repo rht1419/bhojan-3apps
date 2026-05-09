@@ -126,6 +126,40 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
         }
         return;
       }
+
+      // CART-02 guard: one active vendor cart at a time.
+      final existingCart = ref.read(cartProvider).value;
+      if (existingCart != null &&
+          existingCart.items.isNotEmpty &&
+          existingCart.vendorId != vid) {
+        final shouldReplace = await showDialog<bool>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text('Replace existing cart?'),
+                content: Text(
+                  'Your cart has items from ${existingCart.vendorName}. '
+                  'Do you want to clear it and add this item instead?',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(false),
+                    child: const Text('Cancel'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () => Navigator.of(context).pop(true),
+                    child: const Text('Replace cart'),
+                  ),
+                ],
+              ),
+            ) ??
+            false;
+        if (!shouldReplace) {
+          if (mounted) setState(() => _isSubmitting = false);
+          return;
+        }
+        await ref.read(cartProvider.notifier).clearCart();
+      }
+
       final safeVariantId =
           (_selectedVariant != null && _uuidRx.hasMatch(_selectedVariant!.id))
               ? _selectedVariant!.id

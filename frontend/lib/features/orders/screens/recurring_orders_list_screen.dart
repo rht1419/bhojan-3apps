@@ -21,7 +21,16 @@ class RecurringOrdersListScreen extends ConsumerWidget {
       body: state.when(
         data: (orders) => _buildList(context, ref, orders),
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, __) => Center(child: Text('Error: $e')),
+        error: (e, __) => Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(
+              e.toString(),
+              textAlign: TextAlign.center,
+              style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade700),
+            ),
+          ),
+        ),
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => context.push('/recurring-setup'),

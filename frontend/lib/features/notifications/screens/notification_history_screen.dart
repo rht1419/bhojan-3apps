@@ -6,7 +6,6 @@ import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
-import '../../../core/widgets/bhojan_app_bar.dart';
 import '../providers/notifications_provider.dart';
 
 class NotificationHistoryScreen extends ConsumerStatefulWidget {
@@ -65,7 +64,16 @@ class _NotificationHistoryScreenState extends ConsumerState<NotificationHistoryS
             child: state.when(
               data: (notifications) => _buildList(notifications),
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, __) => Center(child: Text('Error: $e')),
+              error: (e, __) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(
+                    e.toString(),
+                    textAlign: TextAlign.center,
+                    style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade700),
+                  ),
+                ),
+              ),
             ),
           ),
         ],
@@ -156,8 +164,8 @@ class _NotificationHistoryScreenState extends ConsumerState<NotificationHistoryS
         decoration: BoxDecoration(
           color: n.isRead ? Colors.transparent : Colors.white,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: n.isRead ? Colors.grey.shade200 : AppColors.primary.withOpacity(0.1)),
-          boxShadow: n.isRead ? [] : [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10)],
+          border: Border.all(color: n.isRead ? Colors.grey.shade200 : AppColors.primary.withValues(alpha: 0.1)),
+          boxShadow: n.isRead ? [] : [BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 10)],
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -165,7 +173,7 @@ class _NotificationHistoryScreenState extends ConsumerState<NotificationHistoryS
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: _getCategoryColor(n.category).withOpacity(0.1),
+                color: _getCategoryColor(n.category).withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(_getCategoryIcon(n.category), size: 20, color: _getCategoryColor(n.category)),

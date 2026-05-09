@@ -164,6 +164,7 @@ export class CartService {
     const session = await this.prisma.cartSession.findFirst({
       where: { user_id: userId, vendor_id: vendorId, status: 'ACTIVE' },
       include: {
+        vendor: { select: { id: true, business_name: true } },
         items: {
           include: { item: { select: { id: true, name: true, image_url: true } }, variant: { select: { id: true, name: true } } },
           orderBy: { added_at: 'asc' },
@@ -176,6 +177,11 @@ export class CartService {
     const result = {
       cart_id: session.id,
       vendor_id: session.vendor_id,
+      tenant_id: session.tenant_id,
+      vendor_name: session.vendor?.business_name ?? '',
+      vendor: session.vendor
+        ? { id: session.vendor.id, business_name: session.vendor.business_name }
+        : undefined,
       status: session.status,
       items: session.items.map(ci => ({
         id: ci.id,

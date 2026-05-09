@@ -21,7 +21,7 @@ import { Role } from '@prisma/client';
 
 @Controller('orders')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Role.USER)
+@Roles(Role.USER, Role.GUEST)
 export class RatingsController {
     constructor(private ratings: RatingsService) { }
 

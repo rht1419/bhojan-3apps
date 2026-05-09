@@ -34,8 +34,21 @@ class CartItem {
 
   double get totalPrice => unitPrice * quantity;
 
+  static String _firstNonEmptyString(List<dynamic> values, {String fallback = ''}) {
+    for (final value in values) {
+      if (value is String && value.trim().isNotEmpty) return value.trim();
+    }
+    return fallback;
+  }
+
   factory CartItem.fromJson(Map<String, dynamic> json) {
     final variantData = json['variant'] as Map<String, dynamic>?;
+    final menuItemData = json['menu_item'] is Map<String, dynamic>
+        ? json['menu_item'] as Map<String, dynamic>
+        : null;
+    final itemData = json['item'] is Map<String, dynamic>
+        ? json['item'] as Map<String, dynamic>
+        : null;
     final addonData = (json['addons'] as List?)?.cast<Map<String, dynamic>>() ?? [];
     final qty = (json['quantity'] as num?)?.toInt() ?? 1;
     final up = (json['unit_price'] as num?)?.toDouble() ??
@@ -53,8 +66,19 @@ class CartItem {
 
     return CartItem(
       id: json['id'] as String,
-      menuId: (json['menu_item_id'] ?? json['menuId'] ?? '') as String,
-      name: (json['name'] ?? json['item_name'] ?? '') as String,
+      menuId: (json['menu_item_id'] ?? json['item_id'] ?? json['menuId'] ?? '') as String,
+      name: _firstNonEmptyString([
+        json['name'],
+        json['item_name'],
+        json['title'],
+        menuItemData?['name'],
+        menuItemData?['item_name'],
+        menuItemData?['title'],
+        itemData?['name'],
+        itemData?['item_name'],
+        itemData?['title'],
+        json['product_name'],
+      ], fallback: 'Item'),
       basePrice: (json['base_price'] as num?)?.toDouble() ?? up,
       unitPrice: up,
       subtotal: (json['subtotal'] as num?)?.toDouble() ?? up * qty,
@@ -63,7 +87,11 @@ class CartItem {
       isVeg: json['is_veg'] as bool? ?? true,
       instructions: (json['notes'] ?? json['instructions'] ?? json['special_instructions']) as String?,
       selectedVariant: parsedVariant,
-      variantName: parsedVariant?.name ?? variantData?['name'] as String?,
+      variantName: parsedVariant?.name ??
+          _firstNonEmptyString([
+            json['variant_name'],
+            variantData?['name'],
+          ]),
       selectedAddOns: addonData.map((a) => AddOn(
         id: a['id'] as String? ?? '',
         name: (a['name'] ?? a['addon_name']) as String? ?? '',
@@ -176,8 +204,9 @@ class Cart {
       vendorName: (json['vendor_name'] ??
               vendorInfo?['business_name'] ??
               vendorInfo?['name'] ??
+              vendorInfo?['title'] ??
               '') as String,
-      tenantId: json['tenant_id'] as String? ?? '',
+      tenantId: (json['tenant_id'] as String?) ?? '',
       isVendorOpen: json['is_vendor_open'] as bool? ?? true,
       vendorHint: json['vendor_hint'] as String? ?? '',
       items: rawItems.map(CartItem.fromJson).toList(),

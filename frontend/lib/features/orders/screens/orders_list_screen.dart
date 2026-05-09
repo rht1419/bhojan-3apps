@@ -3,13 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'dart:async';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
-import '../../../core/widgets/bhojan_app_bar.dart';
+import '../../cart/services/cart_service.dart';
 import '../models/order_model.dart';
-import '../models/order_tracker_model.dart';
 import '../providers/orders_provider.dart';
+import '../services/order_service.dart';
 
 class OrdersListScreen extends ConsumerStatefulWidget {
   const OrdersListScreen({super.key});
@@ -18,22 +19,61 @@ class OrdersListScreen extends ConsumerStatefulWidget {
   ConsumerState<OrdersListScreen> createState() => _OrdersListScreenState();
 }
 
-class _OrdersListScreenState extends ConsumerState<OrdersListScreen> with SingleTickerProviderStateMixin {
+class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late TabController _tabController;
+  int _rating = 5;
+  final TextEditingController _reviewController = TextEditingController();
+  Timer? _autoRefreshTimer;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    WidgetsBinding.instance.addObserver(this);
+    _tabController = TabController(length: 2, vsync: this);
+    _tabController.addListener(_onTabChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(ordersProvider.notifier).refresh();
+      _restartAutoRefresh();
     });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _autoRefreshTimer?.cancel();
+    _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
+    _reviewController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _restartAutoRefresh();
+      ref.read(ordersProvider.notifier).refresh();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      _autoRefreshTimer?.cancel();
+    }
+  }
+
+  void _onTabChanged() {
+    if (!_tabController.indexIsChanging) {
+      _restartAutoRefresh();
+    }
+  }
+
+  void _restartAutoRefresh() {
+    _autoRefreshTimer?.cancel();
+    // Active orders need near-real-time updates; past orders can stay manual.
+    if (_tabController.index != 0) return;
+    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 12), (_) {
+      if (!mounted) return;
+      ref.read(ordersProvider.notifier).refresh();
+    });
   }
 
   @override
@@ -93,7 +133,6 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen> with Single
               tabs: const [
                 Tab(text: 'Active'),
                 Tab(text: 'Past'),
-                Tab(text: 'Upcoming'),
               ],
               indicatorSize: TabBarIndicatorSize.tab,
               dividerColor: Colors.transparent,
@@ -111,8 +150,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen> with Single
                 data: (orders) {
                   final filteredOrders = orders.where((o) {
                     if (_tabController.index == 0) return o.category == OrderCategory.active;
-                    if (_tabController.index == 1) return o.category == OrderCategory.past;
-                    return o.category == OrderCategory.upcoming;
+                    return o.category == OrderCategory.past;
                   }).toList();
 
                   if (filteredOrders.isEmpty) {
@@ -147,7 +185,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen> with Single
         color: Colors.white,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: Colors.black.withValues(alpha: 0.04),
             blurRadius: 12,
             offset: const Offset(0, -2),
           ),
@@ -229,9 +267,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen> with Single
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: order.status == OrderStatus.preparing 
-                        ? const Color(0xFFD1FAE5) 
-                        : _getStatusColor(order.status).withOpacity(0.1),
+                    color: _getStatusColor(order.status).withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
@@ -243,18 +279,14 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen> with Single
                           height: 6,
                           margin: const EdgeInsets.only(right: 6),
                           decoration: BoxDecoration(
-                            color: order.status == OrderStatus.preparing 
-                                ? const Color(0xFF059669) 
-                                : _getStatusColor(order.status),
+                            color: _getStatusColor(order.status),
                             shape: BoxShape.circle,
                           ),
                         ),
                       Text(
                         _getStatusText(order.status),
                         style: AppTextStyles.labelMedium.copyWith(
-                          color: order.status == OrderStatus.preparing 
-                              ? const Color(0xFF059669) 
-                              : _getStatusColor(order.status),
+                          color: _getStatusColor(order.status),
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
@@ -275,7 +307,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen> with Single
             ),
             const SizedBox(height: 2),
             Text(
-              DateFormat('EEEE, h:mm a').format(order.orderTime),
+              DateFormat('EEE, MMM d, yyyy • h:mm a').format(order.orderTime),
               style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500, fontSize: 13),
             ),
             const Padding(
@@ -286,11 +318,17 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen> with Single
               children: [
                 const Icon(Icons.restaurant, size: 16, color: Colors.grey),
                 const SizedBox(width: 8),
-                Text(
-                  '${order.itemCount} Items',
-                  style: AppTextStyles.bodyLarge.copyWith(color: Colors.grey.shade700),
+                Expanded(
+                  child: Text(
+                    order.itemsPreviewLine ??
+                        (order.primaryItemName.isNotEmpty
+                            ? '${order.itemCount}× ${order.primaryItemName}'
+                            : '${order.itemCount} items'),
+                    style: AppTextStyles.bodyLarge.copyWith(color: Colors.grey.shade700),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                const Spacer(),
                 Text(
                   '₹${order.totalAmount.toStringAsFixed(2)}',
                   style: GoogleFonts.plusJakartaSans(
@@ -301,7 +339,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen> with Single
                 ),
               ],
             ),
-            if (order.category == OrderCategory.active && order.progress != null) ...[
+            if (order.category == OrderCategory.active) ...[
               const SizedBox(height: 16),
               ClipRRect(
                 borderRadius: BorderRadius.circular(4),
@@ -313,37 +351,173 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen> with Single
                 ),
               ),
               const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Preparing', style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade500, fontSize: 10)),
-                  Text('On the way', style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary, fontSize: 10, fontWeight: FontWeight.w600)),
-                  Text('Delivered', style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade500, fontSize: 10)),
-                ],
-              ),
-            ],
-            if (order.category == OrderCategory.past) ...[
-              const SizedBox(height: 16),
+              _buildTripLabels(order),
+              const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerRight,
                 child: SizedBox(
                   height: 36,
-                  child: OutlinedButton(
-                    onPressed: () {},
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.primary,
-                      side: const BorderSide(color: AppColors.primary),
+                  child: ElevatedButton(
+                    onPressed: () => context.push('/orders/${order.orderId}/track'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                     ),
-                    child: Text('Reorder', style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary)),
+                    child: Text(
+                      'Track Order',
+                      style: AppTextStyles.labelMedium.copyWith(color: Colors.white),
+                    ),
                   ),
                 ),
+              ),
+            ],
+            if (order.category == OrderCategory.past) ...[
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (order.status == OrderStatus.completed && !order.hasRating)
+                    SizedBox(
+                      height: 36,
+                      child: OutlinedButton(
+                        onPressed: () => _showReviewSheet(order),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.orange.shade700,
+                          side: BorderSide(color: Colors.orange.shade700),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                        ),
+                        child: Text('Rate', style: AppTextStyles.labelMedium.copyWith(color: Colors.orange.shade700)),
+                      ),
+                    ),
+                  if (order.status == OrderStatus.completed && order.hasRating)
+                    Container(
+                      height: 36,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.green.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.green.withValues(alpha: 0.35)),
+                      ),
+                      child: Text(
+                        'Reviewed',
+                        style: AppTextStyles.labelMedium.copyWith(color: Colors.green.shade700),
+                      ),
+                    ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    height: 36,
+                    child: OutlinedButton(
+                      onPressed: () => _reorder(context, ref, order),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        side: const BorderSide(color: AppColors.primary),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                      ),
+                      child: Text('Reorder', style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary)),
+                    ),
+                  ),
+                ],
               ),
             ],
           ],
         ),
       ),
+    );
+  }
+
+  Future<void> _showReviewSheet(OrderSummary order) async {
+    _rating = 5;
+    _reviewController.clear();
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 16,
+                right: 16,
+                top: 16,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Rate ${order.vendorName}', style: AppTextStyles.headlineSmall.copyWith(fontSize: 18)),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: List.generate(5, (idx) {
+                      final star = idx + 1;
+                      return IconButton(
+                        onPressed: () => setModalState(() => _rating = star),
+                        icon: Icon(
+                          _rating >= star ? Icons.star : Icons.star_border,
+                          color: _rating >= star ? Colors.amber : Colors.grey,
+                        ),
+                      );
+                    }),
+                  ),
+                  TextField(
+                    controller: _reviewController,
+                    minLines: 2,
+                    maxLines: 4,
+                    maxLength: 500,
+                    decoration: const InputDecoration(
+                      labelText: 'Write review (optional)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          child: const Text('Back'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () async {
+                            try {
+                              await ref.read(ordersProvider.notifier).rateOrder(
+                                    order.orderId,
+                                    rating: _rating,
+                                    review: _reviewController.text.trim().isEmpty
+                                        ? null
+                                        : _reviewController.text.trim(),
+                                  );
+                              if (!mounted || !ctx.mounted) return;
+                              Navigator.of(ctx).pop();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Review submitted')),
+                              );
+                            } catch (e) {
+                              if (!mounted || !ctx.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Could not submit: $e')),
+                              );
+                            }
+                          },
+                          style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+                          child: const Text('Submit'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -370,6 +544,94 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen> with Single
         ),
       ),
     );
+  }
+
+  int _tripLabelIndex(OrderStatus s) {
+    switch (s) {
+      case OrderStatus.placed:
+        return 0;
+      case OrderStatus.accepted:
+      case OrderStatus.preparing:
+        return 1;
+      case OrderStatus.ready:
+      case OrderStatus.completed:
+        return 2;
+      case OrderStatus.cancelled:
+      case OrderStatus.rejected:
+        return 0;
+    }
+  }
+
+  Widget _buildTripLabels(OrderSummary order) {
+    const labels = ['Placed', 'Preparing', 'Ready'];
+    final idx = _tripLabelIndex(order.status);
+    return Row(
+      children: List.generate(3, (i) {
+        final active = i <= idx;
+        return Expanded(
+          child: Text(
+            labels[i],
+            textAlign: i == 0
+                ? TextAlign.left
+                : i == 2
+                    ? TextAlign.right
+                    : TextAlign.center,
+            style: AppTextStyles.labelMedium.copyWith(
+              color: active ? AppColors.primary : Colors.grey.shade500,
+              fontSize: 10,
+              fontWeight: i == idx ? FontWeight.w800 : FontWeight.w500,
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  Future<void> _reorder(BuildContext context, WidgetRef ref, OrderSummary order) async {
+    try {
+      final detail = await ref.read(orderServiceProvider).getOrder(order.orderId);
+      final vendorId = detail.vendorProfileId ?? '';
+      final tenantId = detail.tenantId ?? '';
+      if (vendorId.isEmpty || tenantId.isEmpty) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Cannot reorder: missing vendor information for this order.')),
+          );
+        }
+        return;
+      }
+      final cart = ref.read(cartServiceProvider);
+      try {
+        await cart.clearCart(vendorId);
+      } catch (_) {}
+      var added = 0;
+      for (final line in detail.items) {
+        final menuId = line.menuItemId;
+        if (menuId == null || menuId.isEmpty) continue;
+        await cart.addItem(
+          vendorId: vendorId,
+          tenantId: tenantId,
+          menuItemId: menuId,
+          quantity: line.quantity,
+        );
+        added++;
+      }
+      if (added == 0) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not rebuild cart: menu items unavailable.')),
+          );
+        }
+        return;
+      }
+      if (context.mounted) context.push('/cart');
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Reorder failed: $e')),
+        );
+      }
+    }
   }
 
   Color _getStatusColor(OrderStatus status) {

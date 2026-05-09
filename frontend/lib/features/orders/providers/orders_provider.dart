@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../discovery/services/discovery_service.dart';
 import '../models/order_model.dart';
 import '../services/order_service.dart';
 
@@ -16,9 +17,41 @@ class OrdersNotifier extends StateNotifier<AsyncValue<List<OrderSummary>>> {
 
   Future<void> _loadOrders({String? status}) async {
     state = const AsyncValue.loading();
-    state = await AsyncValue.guard(
-      () => _ref.read(orderServiceProvider).listOrders(status: status),
-    );
+    state = await AsyncValue.guard(() async {
+      final orders = await _ref.read(orderServiceProvider).listOrders(status: status);
+      // Backend may omit has_rating in some list payloads; reconcile with my ratings.
+      try {
+        final myRatings = await _ref.read(discoveryServiceProvider).getMyRatings();
+        final ratedOrderIds = myRatings.map((r) => r.orderId).toSet();
+        return orders
+            .map(
+              (o) => ratedOrderIds.contains(o.orderId)
+                  ? OrderSummary(
+                      orderId: o.orderId,
+                      orderNumber: o.orderNumber,
+                      vendorName: o.vendorName,
+                      vendorLogoUrl: o.vendorLogoUrl,
+                      placedAt: o.placedAt,
+                      itemCount: o.itemCount,
+                      primaryItemName: o.primaryItemName,
+                      totalAmount: o.totalAmount,
+                      status: o.status,
+                      category: o.category,
+                      deliveryType: o.deliveryType,
+                      deliveryAddress: o.deliveryAddress,
+                      hasRating: true,
+                      type: o.type,
+                      vendorProfileId: o.vendorProfileId,
+                      tenantId: o.tenantId,
+                      itemsPreviewLine: o.itemsPreviewLine,
+                    )
+                  : o,
+            )
+            .toList();
+      } catch (_) {
+        return orders;
+      }
+    });
   }
 
   Future<void> refresh() => _loadOrders();
@@ -39,6 +72,7 @@ class OrdersNotifier extends StateNotifier<AsyncValue<List<OrderSummary>>> {
               vendorLogoUrl: o.vendorLogoUrl,
               placedAt: o.placedAt,
               itemCount: o.itemCount,
+              primaryItemName: o.primaryItemName,
               totalAmount: o.totalAmount,
               status: OrderStatus.cancelled,
               category: OrderCategory.past,
@@ -46,6 +80,9 @@ class OrdersNotifier extends StateNotifier<AsyncValue<List<OrderSummary>>> {
               deliveryAddress: o.deliveryAddress,
               hasRating: o.hasRating,
               type: o.type,
+              vendorProfileId: o.vendorProfileId,
+              tenantId: o.tenantId,
+              itemsPreviewLine: o.itemsPreviewLine,
             );
           }
           return o;
@@ -77,6 +114,7 @@ class OrdersNotifier extends StateNotifier<AsyncValue<List<OrderSummary>>> {
             vendorLogoUrl: o.vendorLogoUrl,
             placedAt: o.placedAt,
             itemCount: o.itemCount,
+            primaryItemName: o.primaryItemName,
             totalAmount: o.totalAmount,
             status: o.status,
             category: o.category,
@@ -84,6 +122,9 @@ class OrdersNotifier extends StateNotifier<AsyncValue<List<OrderSummary>>> {
             deliveryAddress: o.deliveryAddress,
             hasRating: true,
             type: o.type,
+            vendorProfileId: o.vendorProfileId,
+            tenantId: o.tenantId,
+            itemsPreviewLine: o.itemsPreviewLine,
           );
         }
         return o;

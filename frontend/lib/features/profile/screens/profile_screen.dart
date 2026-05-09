@@ -207,18 +207,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 12),
 
           OutlinedButton.icon(
-            onPressed: () => context.push('/rate-order'),
-            icon: const Icon(Icons.star_rate_rounded, color: AppColors.primary),
-            label: const Text('Rate an Order'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(double.infinity, 50),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          OutlinedButton.icon(
             onPressed: () => context.push('/my-reviews'),
             icon: const Icon(Icons.reviews_outlined, color: AppColors.primary),
             label: const Text('My Reviews'),

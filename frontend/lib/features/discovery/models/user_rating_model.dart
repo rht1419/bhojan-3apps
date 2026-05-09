@@ -16,11 +16,37 @@ class UserRatingModel {
   });
 
   factory UserRatingModel.fromJson(Map<String, dynamic> json) {
+    final order = json['order'] is Map<String, dynamic>
+        ? json['order'] as Map<String, dynamic>
+        : null;
+    final vendor = json['vendor'] is Map<String, dynamic>
+        ? json['vendor'] as Map<String, dynamic>
+        : null;
+    final orderVendor = order?['vendor'];
+    final vendorFromOrder = orderVendor is Map<String, dynamic>
+        ? orderVendor
+        : null;
+    String vendorName = '';
+    for (final v in [
+      json['vendor_name'],
+      vendor?['business_name'],
+      vendor?['name'],
+      vendorFromOrder?['business_name'],
+      vendorFromOrder?['name'],
+    ]) {
+      if (v is String && v.trim().isNotEmpty) {
+        vendorName = v.trim();
+        break;
+      }
+    }
+
     return UserRatingModel(
-      ratingId: json['rating_id'] as String? ?? '',
-      orderId: json['order_id'] as String? ?? '',
-      vendorName: json['vendor_name'] as String? ?? '',
-      rating: json['rating'] as int? ?? 0,
+      ratingId: (json['rating_id'] ?? json['id'] ?? '') as String,
+      orderId: (json['order_id'] ?? order?['id'] ?? '') as String,
+      vendorName: vendorName,
+      rating: (json['rating'] is num)
+          ? (json['rating'] as num).round()
+          : int.tryParse('${json['rating']}') ?? 0,
       review: json['review'] as String?,
       createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
