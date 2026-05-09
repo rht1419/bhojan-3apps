@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/widgets/ops_app_bar.dart';
 import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
 import '../../../core/widgets/confirm_action_dialog.dart';
+import 'package:bhojan_frontend/vendor_app/features/orders/widgets/reject_order_modal.dart';
 import '../models/vendor_order_model.dart';
 import '../models/vendor_order_item.dart';
 import '../providers/vendor_orders_provider.dart';
@@ -56,24 +57,32 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
   }
 
   Future<void> _handleReject(BuildContext context, String orderId) async {
-    final confirm = await showDialog<bool>(
+    showModalBottomSheet(
       context: context,
-      builder: (ctx) => const ConfirmActionDialog(
-        title: 'Reject Order?',
-        content: 'Are you sure you want to reject this order? This action cannot be undone and will trigger an automatic refund.',
-        confirmLabel: 'Reject',
-        confirmColor: Colors.red,
+      isScrollControlled: true,
+      useRootNavigator: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => RejectOrderModal(
+        onConfirm: (reason) async {
+          final ok = await ref
+              .read(vendorOrdersProvider.notifier)
+              .rejectOrderWithFeedback(orderId, reason: reason);
+          if (mounted) {
+            if (ok) {
+              _showRefundSnackbar(context);
+              context.pop();
+            } else {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Failed to reject order. Please try again.'),
+                  backgroundColor: Colors.red,
+                ),
+              );
+            }
+          }
+        },
       ),
     );
-
-    if (confirm == true && mounted) {
-      ref.read(vendorOrdersProvider.notifier).rejectOrder(
-        orderId,
-        reason: 'Rejected by vendor',
-      );
-      _showRefundSnackbar(context);
-      context.pop();
-    }
   }
 
   Future<void> _handleCancel(BuildContext context, String orderId) async {

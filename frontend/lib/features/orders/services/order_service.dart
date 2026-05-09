@@ -125,6 +125,18 @@ class OrderService {
       if (t != null) timeline[s] = DateTime.parse(t);
     }
 
+    String? rejectionReason;
+    for (final entry in history) {
+      final toStatus = (entry['to_status'] ?? entry['status']) as String?;
+      if (toStatus?.toUpperCase() == 'REJECTED') {
+        final meta = entry['metadata'];
+        if (meta is Map) {
+          rejectionReason = meta['notes'] as String? ?? meta['reason'] as String?;
+        }
+        break;
+      }
+    }
+
     final etaMins = _asNum(data['eta_mins'] ?? data['eta_minutes'])?.toInt();
     final estimatedReady = data['estimated_ready_at'] != null
         ? DateTime.parse(data['estimated_ready_at'] as String)
@@ -145,6 +157,7 @@ class OrderService {
       deliveryType: deliveryTypeFromString(data['delivery_type'] as String?),
       deliveryAddress: data['delivery_address'] as String?,
       totalAmount: _asNum(data['total_amount'])?.toDouble() ?? 0.0,
+      rejectionReason: rejectionReason,
     );
   }
 

@@ -103,6 +103,33 @@ class OrderTrackerScreen extends ConsumerWidget {
                         color: Colors.grey.shade600,
                       ),
                     ),
+                    if (isRejected && state.rejectionReason != null) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: Colors.red.shade50,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.red.shade200),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.info_outline, size: 18, color: Colors.red.shade400),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Reason: ${state.rejectionReason}',
+                                style: GoogleFonts.manrope(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.red.shade700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 32),
                     ElevatedButton(
                       onPressed: () => context.go('/home'),
@@ -212,7 +239,9 @@ class OrderTrackerScreen extends ConsumerWidget {
               const Icon(Icons.access_time, size: 16, color: Color(0xFF004D2C)),
               const SizedBox(width: 8),
               Text(
-                'Arriving in 15-20 mins',
+                state.etaMins != null
+                    ? 'Ready in ~${state.etaMins} mins'
+                    : 'Arriving soon',
                 style: GoogleFonts.manrope(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,

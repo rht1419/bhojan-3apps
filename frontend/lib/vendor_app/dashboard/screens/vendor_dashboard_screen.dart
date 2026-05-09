@@ -8,6 +8,7 @@ import '../../menu/providers/vendor_menu_provider.dart';
 import '../../features/orders/providers/vendor_orders_provider.dart';
 import '../../features/orders/models/vendor_order_model.dart';
 import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
+import 'package:bhojan_frontend/vendor_app/features/orders/widgets/reject_order_modal.dart';
 
 class VendorDashboardScreen extends ConsumerWidget {
   const VendorDashboardScreen({super.key});
@@ -146,7 +147,29 @@ class VendorDashboardScreen extends ConsumerWidget {
                       o.status.name.toUpperCase(), 
                       _getStatusColor(o.status), 
                       onAccept: o.status == OpsOrderStatus.placed ? () => ref.read(vendorOrdersProvider.notifier).acceptOrder(o.id) : null,
-                      onReject: o.status == OpsOrderStatus.placed ? () => ref.read(vendorOrdersProvider.notifier).rejectOrder(o.id) : null,
+                      onReject: o.status == OpsOrderStatus.placed
+                          ? () => showModalBottomSheet(
+                              context: context,
+                              isScrollControlled: true,
+                              useRootNavigator: true,
+                              backgroundColor: Colors.transparent,
+                              builder: (_) => RejectOrderModal(
+                                onConfirm: (reason) async {
+                                  final ok = await ref
+                                      .read(vendorOrdersProvider.notifier)
+                                      .rejectOrderWithFeedback(o.id, reason: reason);
+                                  if (!ok && context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Failed to reject order. Please try again.'),
+                                        backgroundColor: Colors.red,
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                            )
+                          : null,
                     ),
                   );
                 }).toList();

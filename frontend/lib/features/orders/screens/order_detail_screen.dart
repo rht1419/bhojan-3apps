@@ -64,6 +64,49 @@ class OrderDetailScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 24),
 
+              // Rejection reason banner — shown only for rejected orders
+              if (state.currentStatus == OrderStatus.rejected) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade50,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.red.shade200),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.cancel_outlined, color: Colors.red.shade600, size: 20),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Order Rejected',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.red.shade700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        state.rejectionReason != null
+                            ? 'Reason: ${state.rejectionReason}'
+                            : 'The vendor was unable to accept your order.',
+                        style: GoogleFonts.manrope(
+                          fontSize: 13,
+                          color: Colors.red.shade700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+
               // Vendor Block
               Container(
                 padding: const EdgeInsets.all(16),

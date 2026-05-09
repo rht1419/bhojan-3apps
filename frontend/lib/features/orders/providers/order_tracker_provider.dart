@@ -91,6 +91,12 @@ class OrderTrackerNotifier
         newStatus == OrderStatus.rejected) {
       _realtimeSub?.cancel();
       _pollTimer?.cancel();
+      // For rejected orders, fetch full state to get the rejection reason from history
+      if (newStatus == OrderStatus.rejected) {
+        ref.read(orderServiceProvider).trackOrder(_orderId).then((s) {
+          state = AsyncData(s);
+        }).catchError((_) {});
+      }
     }
   }
 

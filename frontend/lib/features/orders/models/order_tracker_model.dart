@@ -30,6 +30,7 @@ class OrderTrackerState {
   final DeliveryType deliveryType;
   final String? deliveryAddress;
   final double totalAmount;
+  final String? rejectionReason;
 
   OrderTrackerState({
     required this.orderId,
@@ -43,6 +44,7 @@ class OrderTrackerState {
     this.deliveryType = DeliveryType.dineIn,
     this.deliveryAddress,
     required this.totalAmount,
+    this.rejectionReason,
   });
 
   double get subtotal => items.fold(0, (sum, item) => sum + item.totalPrice);
@@ -62,6 +64,7 @@ class OrderTrackerState {
     DeliveryType? deliveryType,
     String? deliveryAddress,
     double? totalAmount,
+    String? rejectionReason,
   }) {
     return OrderTrackerState(
       orderId: orderId ?? this.orderId,
@@ -75,6 +78,7 @@ class OrderTrackerState {
       deliveryType: deliveryType ?? this.deliveryType,
       deliveryAddress: deliveryAddress ?? this.deliveryAddress,
       totalAmount: totalAmount ?? this.totalAmount,
+      rejectionReason: rejectionReason ?? this.rejectionReason,
     );
   }
 }

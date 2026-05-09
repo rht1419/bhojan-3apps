@@ -8,6 +8,7 @@ import 'package:bhojan_frontend/vendor_app/core/widgets/order_card_compact.dart'
 import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/models/vendor_order_model.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/providers/vendor_orders_provider.dart';
+import 'package:bhojan_frontend/vendor_app/features/orders/widgets/reject_order_modal.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/widgets/vendor_capacity_widget.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
@@ -168,18 +169,7 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
                           ? () => ref.read(vendorOrdersProvider.notifier).acceptOrder(order.id)
                           : null,
                       onReject: order.status == OpsOrderStatus.placed
-                          ? () async {
-                              final ok = await ref.read(vendorOrdersProvider.notifier)
-                                  .rejectOrderWithFeedback(order.id);
-                              if (!ok && context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Failed to reject order. Please try again.'),
-                                    backgroundColor: Colors.red,
-                                  ),
-                                );
-                              }
-                            }
+                          ? () => _showRejectModal(context, ref, order.id)
                           : null,
                     );
                   },
@@ -285,6 +275,30 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
           const SizedBox(height: 16),
           Text('No orders found', style: GoogleFonts.manrope(color: Colors.grey.shade600)),
         ],
+      ),
+    );
+  }
+
+  void _showRejectModal(BuildContext context, WidgetRef ref, String orderId) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useRootNavigator: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => RejectOrderModal(
+        onConfirm: (reason) async {
+          final ok = await ref
+              .read(vendorOrdersProvider.notifier)
+              .rejectOrderWithFeedback(orderId, reason: reason);
+          if (!ok && context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Failed to reject order. Please try again.'),
+                backgroundColor: Colors.red,
+              ),
+            );
+          }
+        },
       ),
     );
   }
