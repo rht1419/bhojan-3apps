@@ -60,6 +60,7 @@ class VendorOrdersNotifier
     extends StateNotifier<AsyncValue<VendorOrdersState>> {
   final Ref _ref;
   Timer? _undoTimer;
+  Timer? _autoRefreshTimer;
   StreamSubscription<VendorSocketMessage>? _socketSub;
 
   String? _lastActionOrderId;
@@ -84,6 +85,24 @@ class VendorOrdersNotifier
       );
     });
     _connectSocket();
+    _startAutoRefresh();
+  }
+
+  void _startAutoRefresh() {
+    _autoRefreshTimer?.cancel();
+    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 8), (_) async {
+      if (!state.hasValue) return;
+      // Only poll if socket is disconnected — avoid duplicate refreshes
+      final status = state.value!.connectionStatus;
+      if (status == RealtimeStatus.offline || status == RealtimeStatus.reconnecting) {
+        try {
+          final orders = await _ref.read(vendorOrderServiceProvider).listOrders();
+          if (state.hasValue) {
+            state = AsyncValue.data(state.value!.copyWith(orders: orders));
+          }
+        } catch (_) {}
+      }
+    });
   }
 
   Future<Map<String, dynamic>> _safeGetCapacity() async {
@@ -451,6 +470,7 @@ class VendorOrdersNotifier
   @override
   void dispose() {
     _undoTimer?.cancel();
+    _autoRefreshTimer?.cancel();
     _socketSub?.cancel();
     super.dispose();
   }

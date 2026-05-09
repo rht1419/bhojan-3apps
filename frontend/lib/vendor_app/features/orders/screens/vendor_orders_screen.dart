@@ -9,6 +9,8 @@ import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/models/vendor_order_model.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/providers/vendor_orders_provider.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/widgets/vendor_capacity_widget.dart';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/services.dart';
 
 class VendorOrdersScreen extends ConsumerStatefulWidget {
   const VendorOrdersScreen({super.key});
@@ -32,13 +34,42 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
   
   int _previousItemCount = 0;
 
+  final AudioPlayer _audioPlayer = AudioPlayer();
+  bool _audioReady = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initAudio();
+  }
+
+  Future<void> _initAudio() async {
+    try {
+      await _audioPlayer.setSource(AssetSource('sounds/new_order.mp3'));
+      await _audioPlayer.setVolume(1.0);
+      await _audioPlayer.setReleaseMode(ReleaseMode.stop);
+      _audioReady = true;
+    } catch (_) {
+      _audioReady = false;
+    }
+  }
+
   @override
   void dispose() {
+    _audioPlayer.dispose();
     super.dispose();
   }
 
   void _playNewOrderSound() async {
-    // Simulated sound play without external package
+    try {
+      HapticFeedback.heavyImpact();
+      if (_audioReady) {
+        await _audioPlayer.stop();
+        await _audioPlayer.resume();
+      }
+    } catch (_) {
+      // Silently ignore — audio may be blocked by browser/OS policy
+    }
   }
 
   @override
