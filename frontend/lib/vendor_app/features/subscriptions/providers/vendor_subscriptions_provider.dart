@@ -1,100 +1,94 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:bhojan_frontend/vendor_app/features/subscriptions/models/vendor_subscription_model.dart';
+
+import '../../../auth/providers/vendor_auth_provider.dart';
+import '../models/vendor_subscription_model.dart';
+import '../services/vendor_subscriptions_api_service.dart';
+
+final vendorSubscriptionsApiProvider =
+    Provider<VendorSubscriptionsApiService>((ref) {
+  return VendorSubscriptionsApiService(ref.watch(vendorApiClientProvider));
+});
 
 class VendorSubscriptionsState {
   final List<VendorSubscriptionModel> subscriptions;
   final bool isLoading;
+  final String? errorMessage;
 
   VendorSubscriptionsState({
     required this.subscriptions,
     this.isLoading = false,
+    this.errorMessage,
   });
 
   VendorSubscriptionsState copyWith({
     List<VendorSubscriptionModel>? subscriptions,
     bool? isLoading,
+    String? errorMessage,
+    bool clearError = false,
   }) {
     return VendorSubscriptionsState(
       subscriptions: subscriptions ?? this.subscriptions,
       isLoading: isLoading ?? this.isLoading,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
 }
 
-class VendorSubscriptionsNotifier extends StateNotifier<VendorSubscriptionsState> {
-  VendorSubscriptionsNotifier() : super(VendorSubscriptionsState(subscriptions: [])) {
-    _loadMockSubscriptions();
+class VendorSubscriptionsNotifier
+    extends StateNotifier<VendorSubscriptionsState> {
+  VendorSubscriptionsNotifier(this._api)
+      : super(VendorSubscriptionsState(subscriptions: [])) {
+    loadSubscriptions();
   }
 
-  void _loadMockSubscriptions() {
-    state = state.copyWith(isLoading: true);
-    
-    // Simulated EP-128
-    final mocks = [
-      VendorSubscriptionModel(
-        id: 'SUB-101',
-        userAlias: 'John D.',
-        frequency: 'Daily',
-        nextRun: DateTime.now().add(const Duration(hours: 14)),
-        status: SubscriptionStatus.active,
-        items: ['Mini Meals', 'Butter Milk'],
-        dailyAmount: 120,
-      ),
-      VendorSubscriptionModel(
-        id: 'SUB-102',
-        userAlias: 'Sarah K.',
-        frequency: 'Weekdays',
-        nextRun: DateTime.now().add(const Duration(hours: 18)),
-        status: SubscriptionStatus.active,
-        items: ['Executive Thali'],
-        dailyAmount: 180,
-      ),
-      VendorSubscriptionModel(
-        id: 'SUB-103',
-        userAlias: 'Mike R.',
-        frequency: 'Daily',
-        nextRun: DateTime.now().add(const Duration(days: 1)),
-        status: SubscriptionStatus.paused,
-        items: ['Standard Thali'],
-        dailyAmount: 150,
-        pauseReason: 'Customer on vacation',
-      ),
-    ];
+  final VendorSubscriptionsApiService _api;
 
-    state = state.copyWith(subscriptions: mocks, isLoading: false);
+  Future<void> loadSubscriptions() async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final rows = await _api.listSubscriptions();
+      final list = rows.map(VendorSubscriptionModel.fromApiJson).toList();
+      state = state.copyWith(subscriptions: list, isLoading: false);
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+    }
   }
 
-  Future<void> pauseSubscription(String id, String reason) async {
-    // Simulated EP-129
-    state = state.copyWith(isLoading: true);
-    await Future.delayed(const Duration(milliseconds: 800));
-    
-    final updated = state.subscriptions.map((s) {
-      if (s.id == id) {
-        return s.copyWith(status: SubscriptionStatus.paused, pauseReason: reason);
-      }
-      return s;
-    }).toList();
-
-    state = state.copyWith(subscriptions: updated, isLoading: false);
+  Future<bool> pauseSubscription(String id, String reason) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      await _api.pauseSubscription(id, reason: reason);
+      await loadSubscriptions();
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+      return false;
+    }
   }
 
-  Future<void> resumeSubscription(String id) async {
-    // Simulated EP-130
-    state = state.copyWith(isLoading: true);
-    await Future.delayed(const Duration(milliseconds: 800));
-    
-    final updated = state.subscriptions.map((s) {
-      if (s.id == id) {
-        return s.copyWith(status: SubscriptionStatus.active, pauseReason: null);
-      }
-      return s;
-    }).toList();
-
-    state = state.copyWith(subscriptions: updated, isLoading: false);
+  Future<bool> resumeSubscription(String id) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      await _api.resumeSubscription(id);
+      await loadSubscriptions();
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+      return false;
+    }
   }
 }
 
-final vendorSubscriptionsProvider = StateNotifierProvider<VendorSubscriptionsNotifier, VendorSubscriptionsState>((ref) {
-  return VendorSubscriptionsNotifier();
+final vendorSubscriptionsProvider = StateNotifierProvider<
+    VendorSubscriptionsNotifier, VendorSubscriptionsState>((ref) {
+  return VendorSubscriptionsNotifier(ref.watch(vendorSubscriptionsApiProvider));
 });

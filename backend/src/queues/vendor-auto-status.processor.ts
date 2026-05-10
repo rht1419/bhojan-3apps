@@ -3,9 +3,12 @@ import { InjectQueue } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import type { Job } from 'bull';
 import type { Queue } from 'bull';
+import { AppType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorGateway } from '../vendor/gateways/vendor.gateway.js';
 import { OrdersGateway } from '../orders/gateways/orders.gateway.js';
+import { FcmService } from '../notifications/fcm.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 export interface VendorAutoStatusJob {
   type: 'AUTO_REJECT' | 'PAUSE_RESUME';
@@ -19,9 +22,11 @@ export class VendorAutoStatusProcessor {
 
   constructor(
     private readonly prisma: PrismaService,
-    @InjectQueue('refund-processing') private readonly refundQueue: Queue,
-    private readonly vendorGateway: VendorGateway,
     private readonly ordersGateway: OrdersGateway,
+    private readonly vendorGateway: VendorGateway,
+    private readonly fcmService: FcmService,
+    private readonly notificationsService: NotificationsService,
+    @InjectQueue('refund-processing') private readonly refundQueue: Queue,
   ) {}
 
   @Process('auto-status')
@@ -65,25 +70,35 @@ export class VendorAutoStatusProcessor {
           title: 'Order Not Accepted',
           body: 'Your order could not be accepted by the vendor. A refund will be processed shortly.',
           type: 'ORDER_AUTO_REJECTED',
+          data: { deep_link: `/orders/${orderId}/track` },
         },
       });
 
-      // Notify vendor socket — order disappears from kitchen screen
       this.vendorGateway.emitOrderStatusChanged(order.vendor_id, {
         order_id: orderId,
         order_number: order.order_number,
         status: 'REJECTED',
       });
 
-      // Notify user socket — tracker updates
-      this.ordersGateway.emitOrderRejected(orderId, {
-        order_id: orderId,
-        status: 'REJECTED',
-        reject_reason: 'Auto-rejected: vendor did not respond in time',
-        refund_initiated: order.payment_status === 'PAID',
-      });
+      const prefs = await this.notificationsService.getPushPreferenceFlags(order.user_id);
+      const userTokens = (
+        await this.prisma.deviceToken.findMany({
+          where: { user_id: order.user_id, app_type: AppType.USER },
+          select: { fcm_token: true },
+        })
+      ).map((t) => t.fcm_token);
+      if (userTokens.length > 0 && prefs.push_order_updates) {
+        await this.fcmService.sendToTokens(userTokens, {
+          title: 'Order Not Accepted',
+          body: 'Your order could not be accepted in time. A refund will be processed if applicable.',
+          data: {
+            order_id: orderId,
+            type: 'ORDER_AUTO_REJECTED',
+            deep_link: `/orders/${orderId}/track`,
+          },
+        });
+      }
 
-      // Create Refund record
       const refund = await this.prisma.refund.create({
         data: {
           order_id: orderId,
@@ -95,10 +110,17 @@ export class VendorAutoStatusProcessor {
         },
       });
 
-      // Enqueue refund processing
       await this.refundQueue.add('process-refund', {
         refund_id: refund.id,
       });
+
+      this.ordersGateway.emitOrderRejected(orderId, {
+        order_id: orderId,
+        status: 'REJECTED',
+        reject_reason: 'Auto-rejected: vendor did not respond in time',
+        refund_initiated: order.payment_status === 'PAID',
+      });
+      this.ordersGateway.emitMyOrdersRefresh(order.user_id);
       this.logger.log(`Auto-rejected order ${orderId} (vendor timeout)`);
     } else if (job.data.type === 'PAUSE_RESUME') {
       const vendorProfileId = job.data.vendor_profile_id;

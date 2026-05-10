@@ -14,6 +14,8 @@ import { InjectQueue } from '@nestjs/bull';
 import type { Queue } from 'bull';
 import { OrdersGateway } from '../../orders/gateways/orders.gateway.js';
 import { VendorGateway } from '../gateways/vendor.gateway.js';
+import { FcmService } from '../../notifications/fcm.service.js';
+import { NotificationsService } from '../../notifications/notifications.service.js';
 
 @Injectable()
 export class VendorOrdersService {
@@ -25,6 +27,8 @@ export class VendorOrdersService {
     @InjectQueue('vendor-auto-status') private readonly autoStatusQueue: Queue,
     private readonly ordersGateway: OrdersGateway,
     private readonly vendorGateway: VendorGateway,
+    private readonly notificationsService: NotificationsService,
+    private readonly fcmService: FcmService,
   ) {}
 
   private async getVendorProfile(userId: string) {
@@ -357,6 +361,22 @@ export class VendorOrdersService {
         data: { deep_link: `/orders/${id}/track` },
       },
     });
+
+    this.ordersGateway.emitMyOrdersRefresh(order.user_id);
+
+    const prefs = await this.notificationsService.getPushPreferenceFlags(order.user_id);
+    const tokens = await this.notificationsService.getConsumerFcmTokens(order.user_id);
+    if (tokens.length > 0 && prefs.push_order_updates) {
+      await this.fcmService.sendToTokens(tokens, {
+        title: 'Order Updated by Vendor',
+        body: `Your order #${order.order_number} was updated. New total: ₹${updatedOrder.total_amount}`,
+        data: {
+          order_id: id,
+          type: 'ORDER_EDIT',
+          deep_link: `/orders/${id}/track`,
+        },
+      });
+    }
 
     await this.redis.keys(`vendor_orders:${vendor.id}:*`).then(keys => {
       if (keys.length) this.redis.del(...keys);

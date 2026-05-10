@@ -5,7 +5,11 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateRecurringOrderDto } from './dto/create-recurring-order.dto.js';
 import { UpdateRecurringOrderDto } from './dto/update-recurring-order.dto.js';
 import { PauseRecurringOrderDto } from './dto/pause-recurring-order.dto.js';
-import { RecurringFrequency } from '@prisma/client';
+import { Prisma, RecurringFrequency } from '@prisma/client';
+import {
+  resolveRecurringSnapshotLines,
+  toPersistedSnapshotItems,
+} from './recurring-snapshot-lines.js';
 
 function computeNextOrderAt(frequency: RecurringFrequency, from: Date): Date {
   const next = new Date(from);
@@ -23,6 +27,15 @@ function computeNextOrderAt(frequency: RecurringFrequency, from: Date): Date {
     case 'WEEKLY':
       next.setDate(next.getDate() + 7);
       break;
+  }
+  return next;
+}
+
+/** Next run strictly after `now`, preserving time-of-day from anchor. */
+function nextOccurrenceAfterNow(frequency: RecurringFrequency, anchor: Date): Date {
+  let next = anchor.getTime() > Date.now() ? new Date(anchor) : computeNextOrderAt(frequency, anchor);
+  for (let i = 0; i < 370 && next.getTime() <= Date.now(); i++) {
+    next = computeNextOrderAt(frequency, next);
   }
   return next;
 }
@@ -57,11 +70,34 @@ export class RecurringOrdersService {
     }
 
     const tenantId = vendor.tenant_mappings[0]?.tenant_id ?? dto.tenant_id;
-    const nextOrderAt = computeNextOrderAt(dto.frequency, new Date(dto.start_date));
+    const anchor = dto.first_run_at
+      ? new Date(dto.first_run_at)
+      : new Date(dto.start_date);
+    const nextOrderAt = dto.first_run_at
+      ? nextOccurrenceAfterNow(dto.frequency, anchor)
+      : computeNextOrderAt(dto.frequency, anchor);
 
     const deliveryAddress = dto.delivery_address
       ? JSON.stringify(dto.delivery_address)
       : undefined;
+
+    const resolvedLines = await resolveRecurringSnapshotLines(
+      this.prisma,
+      vendor.id,
+      dto.items as unknown[],
+    );
+    if (resolvedLines.length === 0) {
+      throw new BadRequestException({
+        code: 'RECURRING_NO_ITEMS',
+        message: 'Add at least one valid menu item to this recurring order.',
+      });
+    }
+    if (resolvedLines.length !== dto.items.length) {
+      throw new BadRequestException({
+        code: 'RECURRING_ITEM_INVALID',
+        message: 'One or more menu items are invalid, unavailable, or do not belong to this vendor.',
+      });
+    }
 
     const record = await this.prisma.recurringOrder.create({
       data: {
@@ -71,7 +107,10 @@ export class RecurringOrdersService {
         slot_id: dto.delivery_time_slot,
         frequency: dto.frequency,
         days: dto.days,
-        cart_snapshot: { items: dto.items, notes: dto.notes },
+        cart_snapshot: {
+          items: toPersistedSnapshotItems(resolvedLines),
+          notes: dto.notes ?? null,
+        } as Prisma.InputJsonValue,
         delivery_type: dto.delivery_type,
         delivery_address: deliveryAddress,
         start_date: new Date(dto.start_date),
@@ -95,7 +134,10 @@ export class RecurringOrdersService {
   async list(userId: string) {
     return this.prisma.recurringOrder.findMany({
       where: { user_id: userId },
-      include: { pauses: { where: { resumed_at: null } } },
+      include: {
+        vendor: { select: { id: true, business_name: true } },
+        pauses: { where: { resumed_at: null } },
+      },
       orderBy: { created_at: 'desc' },
     });
   }
@@ -103,7 +145,10 @@ export class RecurringOrdersService {
   async get(userId: string, id: string) {
     const record = await this.prisma.recurringOrder.findUnique({
       where: { id },
-      include: { pauses: true },
+      include: {
+        vendor: { select: { id: true, business_name: true } },
+        pauses: true,
+      },
     });
     if (!record) {
       throw new NotFoundException({
@@ -274,7 +319,8 @@ export class RecurringOrdersService {
       data: { resumed_at: new Date() },
     });
 
-    const nextOrderAt = computeNextOrderAt(record.frequency, new Date());
+    const base = record.next_order_at ?? new Date();
+    const nextOrderAt = nextOccurrenceAfterNow(record.frequency, base);
     await this.prisma.recurringOrder.update({
       where: { id },
       data: { next_order_at: nextOrderAt },

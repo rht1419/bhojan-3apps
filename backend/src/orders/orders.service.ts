@@ -1,4 +1,11 @@
-import { Injectable, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+  ForbiddenException,
+  Inject,
+  forwardRef,
+} from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import type { Queue } from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -9,12 +16,15 @@ import { EditOrderDto } from './dto/edit-order.dto.js';
 import { CancelOrderDto } from './dto/cancel-order.dto.js';
 import { RateOrderDto } from './dto/rate-order.dto.js';
 import { Prisma } from '@prisma/client';
+import { VendorGateway } from '../vendor/gateways/vendor.gateway.js';
 
 @Injectable()
 export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ordersGateway: OrdersGateway,
+    @Inject(forwardRef(() => VendorGateway))
+    private readonly vendorGateway: VendorGateway,
     private readonly ratingsService: RatingsService,
     @InjectQueue('order-dispatch') private readonly dispatchQueue: Queue,
     @InjectQueue('communication-email') private readonly emailQueue: Queue,
@@ -197,9 +207,9 @@ export class OrdersService {
       return newOrder;
     });
 
-    // 7. Emit new_order via ordersGateway to vendor room
-    this.ordersGateway.server.to(`vendor:${order.vendor_id}`).emit('new_order', order);
-    
+    // 7. Vendor /orders namespace does not share rooms with /vendor — new_order is emitted
+    //    from OrderDispatchProcessor via VendorGateway after enqueue below.
+
     // 8. Enqueue order-dispatch + communication-email
     await this.dispatchQueue.add('dispatch', {
       order_id: order.id,
@@ -365,7 +375,7 @@ export class OrdersService {
 
   async editOrder(userId: string, id: string, dto: EditOrderDto) {
     // EP-111
-    return this.prisma.$transaction(async (tx) => {
+    const vendorId = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({
         where: { id },
         include: { items: true }
@@ -392,16 +402,25 @@ export class OrdersService {
       // Update order note or items as per dto...
       // (Full reconciliation logic left simple for now based on DTO)
 
-      // Emit order_edited to vendor room
-      this.ordersGateway.server.to(`vendor_${order.vendor_id}`).emit('order_edited', order);
-
-      return { message: 'Order edited successfully', orderId: id };
+      return order.vendor_id;
     });
+
+    const meta = await this.prisma.order.findUnique({
+      where: { id },
+      select: { order_number: true },
+    });
+    this.vendorGateway.emitOrderEdited(vendorId, {
+      order_id: id,
+      order_number: meta?.order_number ?? id,
+    });
+    this.ordersGateway.emitOrderEdited(id, { order_id: id });
+
+    return { message: 'Order edited successfully', orderId: id };
   }
 
   async cancelOrder(userId: string, id: string, dto: CancelOrderDto) {
     // EP-112
-    return this.prisma.$transaction(async (tx) => {
+    const cancelledOrder = await this.prisma.$transaction(async (tx) => {
       const cancelReason =
         dto.reason && dto.reason.trim().length >= 3
           ? dto.reason.trim()
@@ -411,12 +430,11 @@ export class OrdersService {
 
       if (!order) throw new NotFoundException('Order not found');
       if (order.user_id !== userId) throw new ForbiddenException('Access denied');
-      if (
-        order.status === 'COMPLETED' ||
-        order.status === 'CANCELLED' ||
-        order.status === 'REJECTED'
-      ) {
-        throw new BadRequestException('Order cannot be cancelled in its current status');
+      // User may cancel only before the kitchen starts work (not preparing / ready / done).
+      if (order.status !== 'PLACED' && order.status !== 'ACCEPTED') {
+        throw new BadRequestException(
+          'Order can only be cancelled before the kitchen starts preparing it.',
+        );
       }
 
       const cancelledOrder = await tx.order.update({
@@ -471,15 +489,22 @@ export class OrdersService {
         }
       }
 
-      // Emit order_cancelled to vendor room
-      this.ordersGateway.server.to(`vendor:${order.vendor_id}`).emit('order_cancelled', {
-        order_id: id,
-        order_number: cancelledOrder.order_number,
-        cancel_reason: cancelledOrder.cancel_reason
-      });
-
       return cancelledOrder;
     });
+
+    this.vendorGateway.emitOrderCancelled(cancelledOrder.vendor_id, {
+      order_id: id,
+      order_number: cancelledOrder.order_number,
+      cancel_reason: cancelledOrder.cancel_reason,
+    });
+    this.ordersGateway.emitOrderStatusUpdate(id, {
+      order_id: id,
+      status: 'CANCELLED',
+      cancel_reason: cancelledOrder.cancel_reason,
+    });
+    this.ordersGateway.emitMyOrdersRefresh(userId);
+
+    return cancelledOrder;
   }
 
   async trackOrder(userId: string, id: string) {

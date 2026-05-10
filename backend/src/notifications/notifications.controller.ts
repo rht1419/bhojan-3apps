@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { NotificationsService } from './notifications.service.js';
 import { RegisterDeviceDto } from './dto/register-device.dto.js';
 import { UpdateNotificationPrefDto } from './dto/update-notification-pref.dto.js';
@@ -31,6 +31,11 @@ export class NotificationsController {
   @Patch('read-all')
   markAllRead(@CurrentUser() user: JwtPayload) {
     return this.notificationsService.markAllRead(user.sub);
+  }
+
+  @Delete('clear-all')
+  clearAll(@CurrentUser() user: JwtPayload) {
+    return this.notificationsService.clearAllNotifications(user.sub);
   }
 
   // unread count

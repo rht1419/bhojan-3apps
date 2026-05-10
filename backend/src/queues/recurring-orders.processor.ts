@@ -6,6 +6,10 @@ import type { Queue } from 'bull';
 import { RecurringFrequency } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OrdersService } from '../orders/orders.service.js';
+import {
+  resolveRecurringSnapshotLines,
+  toCreateOrderLines,
+} from '../recurring-orders/recurring-snapshot-lines.js';
 
 export interface RecurringOrdersJob {
   recurring_order_id: string;
@@ -53,7 +57,8 @@ export class RecurringOrdersProcessor {
         select: { id: true },
       });
       if (openPause) {
-        const nextOrderAt = computeNextOrderAt(record.frequency, new Date());
+        const base = record.next_order_at ?? new Date();
+        const nextOrderAt = computeNextOrderAt(record.frequency, base);
         await this.prisma.recurringOrder.update({
           where: { id },
           data: { next_order_at: nextOrderAt },
@@ -78,7 +83,8 @@ export class RecurringOrdersProcessor {
         select: { id: true },
       });
       if (holiday) {
-        const nextOrderAt = computeNextOrderAt(record.frequency, new Date());
+        const base = record.next_order_at ?? new Date();
+        const nextOrderAt = computeNextOrderAt(record.frequency, base);
         await this.prisma.recurringOrder.update({
           where: { id },
           data: { next_order_at: nextOrderAt },
@@ -95,35 +101,26 @@ export class RecurringOrdersProcessor {
         items?: unknown[];
         notes?: unknown;
       };
-      const snapshotItems = Array.isArray(snapshot?.items)
-        ? snapshot.items
-            .filter(
-              (
-                item,
-              ): item is {
-                item_id: string;
-                variant_id?: string;
-                quantity: number;
-                unit_price: number;
-                subtotal: number;
-                addons?: unknown;
-              } =>
-                typeof item === 'object' &&
-                item !== null &&
-                typeof (item as { item_id?: unknown }).item_id === 'string' &&
-                typeof (item as { quantity?: unknown }).quantity === 'number' &&
-                typeof (item as { unit_price?: unknown }).unit_price === 'number' &&
-                typeof (item as { subtotal?: unknown }).subtotal === 'number',
-            )
-            .map((item) => ({
-              item_id: item.item_id,
-              variant_id: item.variant_id,
-              quantity: item.quantity,
-              unit_price: item.unit_price,
-              subtotal: item.subtotal,
-              addons: item.addons,
-            }))
-        : [];
+
+      if (!Array.isArray(snapshot?.items) || snapshot.items.length === 0) {
+        this.logger.warn(`Recurring order ${id}: cart_snapshot has no items; skipping materialisation`);
+        return;
+      }
+
+      const resolvedLines = await resolveRecurringSnapshotLines(
+        this.prisma,
+        record.vendor_id,
+        snapshot.items,
+        this.logger,
+      );
+      const snapshotItems = toCreateOrderLines(resolvedLines);
+      if (snapshotItems.length === 0) {
+        this.logger.error(
+          `Recurring order ${id}: could not resolve line items from snapshot (${snapshot.items.length} raw row(s))`,
+        );
+        throw new Error('RECURRING_SNAPSHOT_UNRESOLVED');
+      }
+
       await this.ordersService.createOrder({
         user_id: record.user_id,
         vendor_id: record.vendor_id,
@@ -138,7 +135,8 @@ export class RecurringOrdersProcessor {
       });
 
 
-      const nextOrderAt = computeNextOrderAt(record.frequency, new Date());
+      const base = record.next_order_at ?? new Date();
+      const nextOrderAt = computeNextOrderAt(record.frequency, base);
       await this.prisma.recurringOrder.update({
         where: { id },
         data: { next_order_at: nextOrderAt },

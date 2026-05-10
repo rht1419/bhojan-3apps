@@ -15,48 +15,95 @@ class OrdersNotifier extends StateNotifier<AsyncValue<List<OrderSummary>>> {
     _loadOrders();
   }
 
-  Future<void> _loadOrders({String? status}) async {
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
-      final orders = await _ref.read(orderServiceProvider).listOrders(status: status);
-      // Backend may omit has_rating in some list payloads; reconcile with my ratings.
-      try {
-        final myRatings = await _ref.read(discoveryServiceProvider).getMyRatings();
-        final ratedOrderIds = myRatings.map((r) => r.orderId).toSet();
-        return orders
-            .map(
-              (o) => ratedOrderIds.contains(o.orderId)
-                  ? OrderSummary(
-                      orderId: o.orderId,
-                      orderNumber: o.orderNumber,
-                      vendorName: o.vendorName,
-                      vendorLogoUrl: o.vendorLogoUrl,
-                      placedAt: o.placedAt,
-                      itemCount: o.itemCount,
-                      primaryItemName: o.primaryItemName,
-                      totalAmount: o.totalAmount,
-                      status: o.status,
-                      category: o.category,
-                      deliveryType: o.deliveryType,
-                      deliveryAddress: o.deliveryAddress,
-                      hasRating: true,
-                      type: o.type,
-                      vendorProfileId: o.vendorProfileId,
-                      tenantId: o.tenantId,
-                      itemsPreviewLine: o.itemsPreviewLine,
-                    )
-                  : o,
-            )
-            .toList();
-      } catch (_) {
-        return orders;
-      }
-    });
+  Future<void> _loadOrders({String? status, bool silent = false}) async {
+    final previous = state;
+    if (!silent || !previous.hasValue) {
+      state = const AsyncValue.loading();
+    }
+    try {
+      final orders =
+          await _ref.read(orderServiceProvider).listOrders(status: status);
+      final merged = silent && previous.hasValue
+          ? _reuseRatingsFromPrevious(orders, previous.value!)
+          : await _mergeRatingsFromDiscovery(orders);
+      state = AsyncValue.data(merged);
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
   }
 
-  Future<void> refresh() => _loadOrders();
+  Future<List<OrderSummary>> _mergeRatingsFromDiscovery(
+      List<OrderSummary> orders) async {
+    try {
+      final myRatings = await _ref.read(discoveryServiceProvider).getMyRatings();
+      final ratedOrderIds = myRatings.map((r) => r.orderId).toSet();
+      return orders
+          .map(
+            (o) => ratedOrderIds.contains(o.orderId)
+                ? OrderSummary(
+                    orderId: o.orderId,
+                    orderNumber: o.orderNumber,
+                    vendorName: o.vendorName,
+                    vendorLogoUrl: o.vendorLogoUrl,
+                    placedAt: o.placedAt,
+                    itemCount: o.itemCount,
+                    primaryItemName: o.primaryItemName,
+                    totalAmount: o.totalAmount,
+                    status: o.status,
+                    category: o.category,
+                    deliveryType: o.deliveryType,
+                    deliveryAddress: o.deliveryAddress,
+                    hasRating: true,
+                    type: o.type,
+                    vendorProfileId: o.vendorProfileId,
+                    tenantId: o.tenantId,
+                    itemsPreviewLine: o.itemsPreviewLine,
+                    rejectionReason: o.rejectionReason,
+                  )
+                : o,
+          )
+          .toList();
+    } catch (_) {
+      return orders;
+    }
+  }
 
-  Future<void> filterByStatus(String? status) => _loadOrders(status: status);
+  List<OrderSummary> _reuseRatingsFromPrevious(
+    List<OrderSummary> orders,
+    List<OrderSummary> previous,
+  ) {
+    final ratedIds =
+        previous.where((o) => o.hasRating).map((o) => o.orderId).toSet();
+    return orders.map((o) {
+      if (!ratedIds.contains(o.orderId)) return o;
+      return OrderSummary(
+        orderId: o.orderId,
+        orderNumber: o.orderNumber,
+        vendorName: o.vendorName,
+        vendorLogoUrl: o.vendorLogoUrl,
+        placedAt: o.placedAt,
+        itemCount: o.itemCount,
+        primaryItemName: o.primaryItemName,
+        totalAmount: o.totalAmount,
+        status: o.status,
+        category: o.category,
+        deliveryType: o.deliveryType,
+        deliveryAddress: o.deliveryAddress,
+        hasRating: true,
+        type: o.type,
+        vendorProfileId: o.vendorProfileId,
+        tenantId: o.tenantId,
+        itemsPreviewLine: o.itemsPreviewLine,
+        rejectionReason: o.rejectionReason,
+      );
+    }).toList();
+  }
+
+  Future<void> refresh({bool silent = false}) =>
+      _loadOrders(silent: silent);
+
+  Future<void> filterByStatus(String? status) =>
+      _loadOrders(status: status, silent: false);
 
   Future<void> cancelOrder(String orderId, {String? reason}) async {
     try {
@@ -83,6 +130,7 @@ class OrdersNotifier extends StateNotifier<AsyncValue<List<OrderSummary>>> {
               vendorProfileId: o.vendorProfileId,
               tenantId: o.tenantId,
               itemsPreviewLine: o.itemsPreviewLine,
+              rejectionReason: o.rejectionReason,
             );
           }
           return o;
@@ -125,6 +173,7 @@ class OrdersNotifier extends StateNotifier<AsyncValue<List<OrderSummary>>> {
             vendorProfileId: o.vendorProfileId,
             tenantId: o.tenantId,
             itemsPreviewLine: o.itemsPreviewLine,
+            rejectionReason: o.rejectionReason,
           );
         }
         return o;

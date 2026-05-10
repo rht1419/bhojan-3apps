@@ -148,10 +148,19 @@ class _RecurringOrderSetupScreenState extends ConsumerState<RecurringOrderSetupS
       return;
     }
 
+    final firstRunLocal = DateTime(
+      _startDate.year,
+      _startDate.month,
+      _startDate.day,
+      _selectedTime.hour,
+      _selectedTime.minute,
+    );
+
     final payload = <String, dynamic>{
       'vendor_profile_id': vendorId,
       'tenant_id': tenantId,
       'delivery_time_slot': null,
+      'first_run_at': firstRunLocal.toUtc().toIso8601String(),
       'items': selectedItems
           .map((i) => {
                 'menu_item_id': i.menuItemId,

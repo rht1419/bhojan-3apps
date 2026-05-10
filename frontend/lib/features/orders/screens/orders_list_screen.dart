@@ -5,8 +5,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'dart:async';
 
+import '../../../core/realtime/order_socket_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../cart/providers/cart_provider.dart';
 import '../../cart/services/cart_service.dart';
 import '../models/order_model.dart';
 import '../providers/orders_provider.dart';
@@ -25,6 +27,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
   int _rating = 5;
   final TextEditingController _reviewController = TextEditingController();
   Timer? _autoRefreshTimer;
+  StreamSubscription<OrderSocketMessage>? _ordersSocketSub;
 
   @override
   void initState() {
@@ -33,7 +36,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
     _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(_onTabChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(ordersProvider.notifier).refresh();
+      _connectOrdersSocket();
       _restartAutoRefresh();
     });
   }
@@ -41,6 +44,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _ordersSocketSub?.cancel();
     _autoRefreshTimer?.cancel();
     _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
@@ -52,7 +56,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _restartAutoRefresh();
-      ref.read(ordersProvider.notifier).refresh();
+      ref.read(ordersProvider.notifier).refresh(silent: true);
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
@@ -66,13 +70,25 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
     }
   }
 
+  void _connectOrdersSocket() {
+    final sock = ref.read(orderSocketServiceProvider);
+    sock.connect().then((_) => sock.joinMyOrders());
+    _ordersSocketSub?.cancel();
+    _ordersSocketSub = sock.events.listen((msg) {
+      if (msg.event == OrderSocketEvent.myOrdersRefresh) {
+        ref.read(ordersProvider.notifier).refresh(silent: true);
+      }
+    });
+  }
+
   void _restartAutoRefresh() {
     _autoRefreshTimer?.cancel();
-    // Active orders need near-real-time updates; past orders can stay manual.
+    // Active tab: websocket pushes updates; poll only when offline (fallback).
     if (_tabController.index != 0) return;
-    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 12), (_) {
+    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 45), (_) {
       if (!mounted) return;
-      ref.read(ordersProvider.notifier).refresh();
+      if (ref.read(orderSocketServiceProvider).isConnected) return;
+      ref.read(ordersProvider.notifier).refresh(silent: true);
     });
   }
 
@@ -144,7 +160,8 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
           
           Expanded(
             child: RefreshIndicator(
-              onRefresh: () => ref.read(ordersProvider.notifier).refresh(),
+              onRefresh: () =>
+                  ref.read(ordersProvider.notifier).refresh(silent: true),
               color: AppColors.primary,
               child: ordersState.when(
                 data: (orders) {
@@ -310,6 +327,20 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
               DateFormat('EEE, MMM d, yyyy • h:mm a').format(order.orderTime),
               style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500, fontSize: 13),
             ),
+            if (order.category == OrderCategory.past &&
+                order.status == OrderStatus.rejected &&
+                order.rejectionReason != null &&
+                order.rejectionReason!.trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                order.rejectionReason!.trim(),
+                style: AppTextStyles.bodyMedium.copyWith(
+                  color: Colors.red.shade700,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 12.0),
               child: Divider(height: 1),
@@ -417,7 +448,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                       ),
-                      child: Text('Reorder', style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary)),
+                      child: Text('Repeat order', style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary)),
                     ),
                   ),
                 ],
@@ -595,28 +626,35 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
       if (vendorId.isEmpty || tenantId.isEmpty) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Cannot reorder: missing vendor information for this order.')),
+            const SnackBar(content: Text('Cannot repeat order: missing vendor information for this order.')),
           );
         }
         return;
       }
-      final cart = ref.read(cartServiceProvider);
       try {
-        await cart.clearCart(vendorId);
+        await ref.read(cartServiceProvider).clearCart(vendorId);
       } catch (_) {}
-      var added = 0;
+
+      ref.read(cartVendorContextProvider.notifier).state =
+          (vendorId: vendorId, tenantId: tenantId);
+
+      final lines = <({
+        String menuItemId,
+        String? variantId,
+        int quantity,
+        String? notes,
+      })>[];
       for (final line in detail.items) {
         final menuId = line.menuItemId;
         if (menuId == null || menuId.isEmpty) continue;
-        await cart.addItem(
-          vendorId: vendorId,
-          tenantId: tenantId,
+        lines.add((
           menuItemId: menuId,
+          variantId: line.variantId,
           quantity: line.quantity,
-        );
-        added++;
+          notes: line.notes,
+        ));
       }
-      if (added == 0) {
+      if (lines.isEmpty) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Could not rebuild cart: menu items unavailable.')),
@@ -624,11 +662,29 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
         }
         return;
       }
+
+      try {
+        await ref.read(cartServiceProvider).addManyItemsThenFetch(
+              vendorId: vendorId,
+              tenantId: tenantId,
+              lines: lines,
+            );
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Repeat order failed: $e')),
+          );
+        }
+        return;
+      }
+
+      ref.invalidate(cartProvider);
+      await ref.read(cartProvider.future);
       if (context.mounted) context.push('/cart');
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Reorder failed: $e')),
+          SnackBar(content: Text('Repeat order failed: $e')),
         );
       }
     }
@@ -649,7 +705,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
   String _getStatusText(OrderStatus status) {
     switch (status) {
       case OrderStatus.preparing: return 'In Progress';
-      case OrderStatus.completed: return 'Delivered';
+      case OrderStatus.completed: return 'Completed';
       case OrderStatus.ready: return 'Ready';
       case OrderStatus.accepted: return 'Accepted';
       case OrderStatus.placed: return 'Placed';

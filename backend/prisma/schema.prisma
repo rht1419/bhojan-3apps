@@ -1555,6 +1555,7 @@ model UserNotificationPref {
 model VendorNotificationPref {
   id                      String        @id @default(uuid())
   vendor_id               String        @unique
+  push_enabled            Boolean       @default(true)
   sound_enabled           Boolean       @default(true)
   volume_level            Int           @default(80)
   repeat_interval_seconds Int           @default(30)

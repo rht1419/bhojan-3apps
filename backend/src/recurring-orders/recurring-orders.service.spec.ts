@@ -5,6 +5,8 @@ describe('RecurringOrdersService', () => {
   const prisma = {
     vendorProfile: { findUnique: jest.fn() },
     vendorSettings: { findUnique: jest.fn() },
+    menuItem: { findMany: jest.fn() },
+    itemAddon: { findMany: jest.fn() },
     recurringOrder: { create: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
     subscriptionPause: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
   };
@@ -48,6 +50,10 @@ describe('RecurringOrdersService', () => {
       tenant_mappings: [{ tenant_id: 'tenant-1' }],
     });
     prisma.vendorSettings.findUnique.mockResolvedValue({ vendor_id: 'vp-1', accepts_pre_orders: true });
+    prisma.menuItem.findMany.mockResolvedValue([
+      { id: 'item-1', name: 'Test Item', base_price: 10, variants: [] },
+    ]);
+    prisma.itemAddon.findMany.mockResolvedValue([]);
     prisma.recurringOrder.create.mockResolvedValue({
       id: 'ro-1',
       is_active: true,

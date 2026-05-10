@@ -19,6 +19,7 @@ import { AdminAssignVendorDto } from './dto/admin-assign-vendor.dto.js';
 import { AdminIssueRefundDto } from './dto/admin-issue-refund.dto.js';
 import type { JwtPayload } from '../../auth/services/jwt.service.js';
 import { RealtimeService } from '../../common/services/realtime.service.js';
+import { OrdersGateway } from '../../orders/gateways/orders.gateway.js';
 
 @Injectable()
 export class AdminOrdersService {
@@ -27,6 +28,7 @@ export class AdminOrdersService {
     private readonly prisma: PrismaService,
     @InjectQueue('refund-processing') private readonly refundQueue: Queue,
     private readonly realtime: RealtimeService,
+    private readonly ordersGateway: OrdersGateway,
   ) {}
 
   async listOrders(query: any) {
@@ -334,6 +336,19 @@ export class AdminOrdersService {
         status: updated.status,
         admin_id: actor.sub,
       });
+
+      if (dto.status === OrderStatus.CANCELLED) {
+        this.ordersGateway.emitOrderCancelledByAdmin(id, {
+          order_id: id,
+          status: 'CANCELLED',
+          reason,
+        });
+      } else {
+        this.ordersGateway.emitOrderStatusUpdate(id, {
+          order_id: id,
+          status: dto.status,
+        });
+      }
 
       return { success: true, status: updated.status };
     } catch (error: any) {

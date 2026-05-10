@@ -10,6 +10,8 @@ enum OrderSocketEvent {
   orderRejected,
   orderStatusUpdate,
   etaUpdated,
+  orderCancelledByAdmin,
+  myOrdersRefresh,
   connected,
   disconnected,
 }
@@ -26,6 +28,8 @@ class OrderSocketService {
 
   sio.Socket? _socket;
   bool _connected = false;
+  final Set<String> _joinedOrderIds = {};
+  bool _joinMyOrders = false;
 
   OrderSocketService(this._storage);
 
@@ -49,6 +53,12 @@ class OrderSocketService {
     _socket!.onConnect((_) {
       _connected = true;
       _emit(OrderSocketEvent.connected, {});
+      for (final id in _joinedOrderIds) {
+        _socket?.emit('join_order', {'order_id': id});
+      }
+      if (_joinMyOrders) {
+        _socket?.emit('join_my_orders', {});
+      }
     });
 
     _socket!.onDisconnect((_) async {
@@ -68,12 +78,23 @@ class OrderSocketService {
         _emit(OrderSocketEvent.orderRejected, _toMap(data)));
     _socket!.on('eta_updated', (data) =>
         _emit(OrderSocketEvent.etaUpdated, _toMap(data)));
+    _socket!.on('order_cancelled_by_admin', (data) =>
+        _emit(OrderSocketEvent.orderCancelledByAdmin, _toMap(data)));
+    _socket!.on('my_orders_refresh', (data) =>
+        _emit(OrderSocketEvent.myOrdersRefresh, _toMap(data)));
 
     _socket!.connect();
   }
 
   void joinOrder(String orderId) {
+    _joinedOrderIds.add(orderId);
     _socket?.emit('join_order', {'order_id': orderId});
+  }
+
+  /// Subscribe to server pushes when this user's order list should refresh.
+  void joinMyOrders() {
+    _joinMyOrders = true;
+    _socket?.emit('join_my_orders', {});
   }
 
   Future<void> reconnect() async {
@@ -91,6 +112,7 @@ class OrderSocketService {
   }
 
   void dispose() {
+    _joinedOrderIds.clear();
     disconnect();
     _controller.close();
   }

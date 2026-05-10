@@ -100,7 +100,10 @@ class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
                     const SizedBox(height: 12),
                     Text(
                       isRejected
-                          ? 'The vendor was unable to accept your order. A refund will be processed if payment was made.'
+                          ? (state.rejectionReason != null &&
+                                  state.rejectionReason!.trim().isNotEmpty
+                              ? '${state.rejectionReason!.trim()}\n\nIf you paid online, a refund will be processed shortly.'
+                              : 'The vendor did not accept this order in time. If you paid online, a refund will be processed shortly.')
                           : 'This order has been cancelled. A refund will be processed if payment was made.',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.manrope(
@@ -108,33 +111,6 @@ class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
                         color: Colors.grey.shade600,
                       ),
                     ),
-                    if (isRejected && state.rejectionReason != null) ...[
-                      const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: Colors.red.shade50,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.red.shade200),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(Icons.info_outline, size: 18, color: Colors.red.shade400),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Reason: ${state.rejectionReason}',
-                                style: GoogleFonts.manrope(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.red.shade700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
                     const SizedBox(height: 32),
                     ElevatedButton(
                       onPressed: () => context.go('/home'),
@@ -184,8 +160,10 @@ class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              // --- Estimated Delivery Card ---
-              _buildETACard(state),
+              if (state.currentStatus == OrderStatus.placed)
+                _buildWaitingForVendorCard()
+              else
+                _buildETACard(state),
               const SizedBox(height: 24),
               
               // --- Order Status Section ---
@@ -229,6 +207,40 @@ class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
         // --- Bottom Buttons ---
         _buildBottomButtons(context),
       ],
+    );
+  }
+
+  Widget _buildWaitingForVendorCard() {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade100,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Column(
+        children: [
+          Icon(Icons.schedule, size: 40, color: Colors.grey.shade600),
+          const SizedBox(height: 12),
+          Text(
+            'Waiting for the restaurant',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: const Color(0xFF004D2C),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'You’ll see the estimated ready time here as soon as the vendor accepts your order.',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.manrope(
+              fontSize: 14,
+              color: Colors.grey.shade700,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -292,7 +304,9 @@ class _OrderTrackerScreenState extends ConsumerState<OrderTrackerScreen> {
               Flexible(
                 child: Text(
                   state.etaMins != null
-                      ? 'Ready in ~${state.etaMins} mins'
+                      ? (state.etaMins == 0
+                          ? 'Ready now or very soon'
+                          : 'Ready in ~${state.etaMins} mins')
                       : 'Arriving soon',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.manrope(

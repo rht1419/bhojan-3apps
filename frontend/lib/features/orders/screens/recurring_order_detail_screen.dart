@@ -63,18 +63,18 @@ class RecurringOrderDetailScreen extends ConsumerWidget {
         _buildSectionTitle('Vendor'),
         const SizedBox(height: 12),
         _buildInfoCard([
-          _buildInfoRow(Icons.storefront, 'Restaurant', order.vendorName),
+          _buildInfoRow(
+            Icons.storefront,
+            'Name',
+            order.vendorName.trim().isEmpty ? '—' : order.vendorName,
+          ),
         ]),
         const SizedBox(height: 24),
 
         // --- Items ---
         _buildSectionTitle('Items'),
         const SizedBox(height: 12),
-        _buildInfoCard([
-          _buildItemRow('2x', 'Cold Pressed Green Juice', '₹22.00'),
-          const Divider(height: 24),
-          _buildItemRow('1x', 'Avocado Chicken Salad', '₹14.50'),
-        ]),
+        _buildInfoCard(_buildItemRows(order)),
         const SizedBox(height: 24),
 
         // --- Schedule ---
@@ -83,7 +83,11 @@ class RecurringOrderDetailScreen extends ConsumerWidget {
         _buildInfoCard([
           _buildInfoRow(Icons.repeat, 'Frequency', order.frequency),
           const Divider(height: 24),
-          _buildInfoRow(Icons.access_time, 'Pickup Time', '12:30 PM'),
+          _buildInfoRow(
+            Icons.access_time,
+            'Pickup Time',
+            RecurringOrder.formatPickupTime(order.nextOrderAt),
+          ),
           const Divider(height: 24),
           _buildInfoRow(Icons.calendar_today_outlined, 'Next Run', order.nextRun),
         ]),
@@ -141,6 +145,29 @@ class RecurringOrderDetailScreen extends ConsumerWidget {
         Text(value, style: AppTextStyles.labelLarge),
       ],
     );
+  }
+
+  List<Widget> _buildItemRows(RecurringOrder order) {
+    if (order.cartLines.isEmpty) {
+      return [
+        Text(
+          'Item names may appear as “Menu item” until the next order is placed. '
+          'Quantities match what you saved for this schedule.',
+          style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600, height: 1.45),
+        ),
+      ];
+    }
+    final out = <Widget>[];
+    for (var i = 0; i < order.cartLines.length; i++) {
+      final line = order.cartLines[i];
+      if (i > 0) out.add(const Divider(height: 24));
+      out.add(_buildItemRow(
+        '${line.quantity}×',
+        line.label,
+        line.priceLabel ?? '—',
+      ));
+    }
+    return out;
   }
 
   Widget _buildItemRow(String qty, String name, String price) {

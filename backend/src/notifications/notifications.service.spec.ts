@@ -3,8 +3,15 @@ import { NotificationsService } from './notifications.service';
 
 describe('NotificationsService', () => {
   const prisma = {
-    deviceToken: { upsert: jest.fn() },
-    notificationLog: { findUnique: jest.fn(), findMany: jest.fn(), count: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
+    deviceToken: { upsert: jest.fn(), findMany: jest.fn() },
+    notificationLog: {
+      findUnique: jest.fn(),
+      findMany: jest.fn(),
+      count: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+      deleteMany: jest.fn(),
+    },
     userNotificationPref: { findUnique: jest.fn(), upsert: jest.fn() },
   };
   const fcm = { sendToToken: jest.fn(), sendToTokens: jest.fn(), sendToTopic: jest.fn() };
@@ -109,6 +116,38 @@ describe('NotificationsService', () => {
       push_promotions: true,
       push_broadcasts: true,
       email_digest: false,
+    });
+  });
+
+  it('clearAllNotifications deletes all logs for user', async () => {
+    prisma.notificationLog.deleteMany.mockResolvedValue({ count: 12 });
+
+    await expect(service.clearAllNotifications('user-1')).resolves.toEqual({
+      success: true,
+      deleted: 12,
+    });
+    expect(prisma.notificationLog.deleteMany).toHaveBeenCalledWith({
+      where: { user_id: 'user-1' },
+    });
+  });
+
+  it('getPushPreferenceFlags returns defaults when row missing', async () => {
+    prisma.userNotificationPref.findUnique.mockResolvedValue(null);
+
+    await expect(service.getPushPreferenceFlags('user-1')).resolves.toEqual({
+      push_order_updates: true,
+      push_promotions: true,
+      push_broadcasts: true,
+    });
+  });
+
+  it('getConsumerFcmTokens returns USER tokens only', async () => {
+    prisma.deviceToken.findMany.mockResolvedValue([{ fcm_token: 't1' }, { fcm_token: 't2' }]);
+
+    await expect(service.getConsumerFcmTokens('user-1')).resolves.toEqual(['t1', 't2']);
+    expect(prisma.deviceToken.findMany).toHaveBeenCalledWith({
+      where: { user_id: 'user-1', app_type: 'USER' },
+      select: { fcm_token: true },
     });
   });
 

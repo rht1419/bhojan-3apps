@@ -1,6 +1,7 @@
 import { Processor, Process } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import type { Job } from 'bull';
+import { AppType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FcmService } from '../notifications/fcm.service.js';
 
@@ -39,16 +40,33 @@ export class NotificationFanoutProcessor {
       }
       // If target is 'ALL', where is empty (all users)
 
+      const vendorAudience = target === 'ALL_VENDORS';
+      const tokenAppType: AppType = vendorAudience ? AppType.VENDOR : AppType.USER;
+
       const users = await this.prisma.user.findMany({
         where,
         include: {
-          device_tokens: true,
+          device_tokens: {
+            where: { app_type: tokenAppType },
+          },
         },
       });
 
       if (users.length === 0) {
         this.logger.warn(`Campaign ${campaign_id} target ${target} resolved to 0 users.`);
         return;
+      }
+
+      const consumerIds = vendorAudience ? [] : users.map((u) => u.id);
+      const prefMap = new Map<string, boolean>();
+      if (consumerIds.length > 0) {
+        const prefs = await this.prisma.userNotificationPref.findMany({
+          where: { user_id: { in: consumerIds } },
+          select: { user_id: true, push_broadcasts: true },
+        });
+        for (const p of prefs) {
+          prefMap.set(p.user_id, p.push_broadcasts);
+        }
       }
 
       let totalSentOverall = 0;
@@ -59,11 +77,16 @@ export class NotificationFanoutProcessor {
 
         if (channel === 'PUSH') {
           targets = users
-            .filter(u => u.device_tokens.length > 0)
-            .flatMap(u => u.device_tokens.map(t => ({ 
-              user_id: u.id, 
-              fcm_token: t.fcm_token 
-            })));
+            .filter((u) => {
+              if (vendorAudience) return u.device_tokens.length > 0;
+              return (prefMap.get(u.id) ?? true) && u.device_tokens.length > 0;
+            })
+            .flatMap((u) =>
+              u.device_tokens.map((t) => ({
+                user_id: u.id,
+                fcm_token: t.fcm_token,
+              })),
+            );
         } else if (channel === 'EMAIL') {
           targets = users
             .filter(u => !!u.email)

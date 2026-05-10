@@ -3,6 +3,8 @@ import { InjectQueue } from '@nestjs/bull';
 import type { Queue } from 'bull';
 import { RecurringFrequency } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { FcmService } from '../../notifications/fcm.service.js';
+import { NotificationsService } from '../../notifications/notifications.service.js';
 
 function computeNextOrderAt(frequency: RecurringFrequency, from: Date): Date {
   const next = new Date(from);
@@ -26,6 +28,8 @@ export class VendorSubscriptionsService {
   constructor(
     private readonly prisma: PrismaService,
     @InjectQueue('recurring-orders') private readonly recurringQueue: Queue,
+    private readonly notificationsService: NotificationsService,
+    private readonly fcmService: FcmService,
   ) {}
 
   async listSubscriptions(userId: string) {
@@ -37,7 +41,7 @@ export class VendorSubscriptionsService {
       });
     }
     return this.prisma.recurringOrder.findMany({
-      where: { vendor_id: vendor.id, is_active: true },
+      where: { vendor_id: vendor.id },
       include: {
         user: { select: { id: true, full_name: true, email: true } },
         pauses: { where: { resumed_at: null } },
@@ -100,6 +104,15 @@ export class VendorSubscriptionsService {
         type: 'SUBSCRIPTION_PAUSED',
       },
     });
+    const prefs = await this.notificationsService.getPushPreferenceFlags(record.user_id);
+    const tokens = await this.notificationsService.getConsumerFcmTokens(record.user_id);
+    if (tokens.length > 0 && prefs.push_order_updates) {
+      await this.fcmService.sendToTokens(tokens, {
+        title: 'Subscription Paused',
+        body: `Your recurring order was paused. Reason: ${dto.reason ?? 'Not specified'}`,
+        data: { type: 'SUBSCRIPTION_PAUSED' },
+      });
+    }
     return { success: true };
   }
 
@@ -141,12 +154,18 @@ export class VendorSubscriptionsService {
       where: { id: openPause.id },
       data: { resumed_at: new Date() },
     });
-    const nextOrderAt = computeNextOrderAt(record.frequency, new Date());
+    const base = record.next_order_at ?? new Date();
+    let nextOrderAt =
+      base.getTime() > Date.now() ? base : computeNextOrderAt(record.frequency, base);
+    for (let i = 0; i < 370 && nextOrderAt.getTime() <= Date.now(); i++) {
+      nextOrderAt = computeNextOrderAt(record.frequency, nextOrderAt);
+    }
     await this.prisma.recurringOrder.update({
       where: { id },
       data: { is_active: true, next_order_at: nextOrderAt },
     });
     await this.recurringQueue.add(
+      'auto-place-order',
       { recurring_order_id: id },
       { delay: Math.max(0, nextOrderAt.getTime() - Date.now()), jobId: `recurring:${id}` },
     );
@@ -158,6 +177,15 @@ export class VendorSubscriptionsService {
         type: 'SUBSCRIPTION_RESUMED',
       },
     });
+    const prefsResume = await this.notificationsService.getPushPreferenceFlags(record.user_id);
+    const tokensResume = await this.notificationsService.getConsumerFcmTokens(record.user_id);
+    if (tokensResume.length > 0 && prefsResume.push_order_updates) {
+      await this.fcmService.sendToTokens(tokensResume, {
+        title: 'Subscription Resumed',
+        body: 'Your recurring order has been resumed by the vendor.',
+        data: { type: 'SUBSCRIPTION_RESUMED' },
+      });
+    }
     return { success: true };
   }
 }

@@ -137,6 +137,8 @@ class ApiEndpoints {
       '/notifications/$id/read'; // EP-145 PATCH
   static const String notificationsMarkAllRead =
       '/notifications/read-all'; // EP-146 PATCH
+  static const String notificationsClearAll =
+      '/notifications/clear-all'; // DELETE — clear inbox for current user
   static const String notificationPreferences =
       '/notifications/preferences'; // EP-147 GET/PATCH
 
@@ -180,6 +182,17 @@ class ApiEndpoints {
       '/vendor/settings/order-limits'; // EP-134 PATCH
   static const String vendorSettingsCapacity =
       '/vendor/settings/capacity'; // EP-135 PATCH
+  /// EP-149 GET · EP-150 PATCH — vendor order alert / notification preferences (NOTIF-V01)
+  static const String vendorSettingsNotifications =
+      '/vendor/settings/notifications';
+  /// EP-138 GET — recurring subscriptions visible to vendor
+  static const String vendorSubscriptions = '/vendor/subscriptions';
+  static String vendorSubscriptionPause(String id) =>
+      '/vendor/subscriptions/$id/pause'; // EP-139
+  static String vendorSubscriptionResume(String id) =>
+      '/vendor/subscriptions/$id/resume'; // EP-140
+  /// EP-148 POST — test push to registered vendor devices
+  static const String vendorNotificationsTest = '/vendor/notifications/test';
 
   // ── Admin App — Orders (EP-151 → EP-156) ────────────────────────
   static const String adminOrders = '/admin/orders'; // EP-151 GET

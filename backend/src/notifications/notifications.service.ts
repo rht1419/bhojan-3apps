@@ -5,6 +5,13 @@ import { FcmService } from './fcm.service.js';
 import { RegisterDeviceDto } from './dto/register-device.dto.js';
 import { UpdateNotificationPrefDto } from './dto/update-notification-pref.dto.js';
 
+/** Effective push toggles when deciding whether to send FCM (defaults match getPreferences). */
+export type UserPushPreferenceFlags = {
+  push_order_updates: boolean;
+  push_promotions: boolean;
+  push_broadcasts: boolean;
+};
+
 @Injectable()
 export class NotificationsService {
   constructor(
@@ -64,6 +71,39 @@ export class NotificationsService {
   async unreadCount(userId: string) {
     const count = await this.prisma.notificationLog.count({ where: { user_id: userId, is_read: false } });
     return { unread_count: count };
+  }
+
+  /** Used by workers before sending consumer FCM (defaults when no pref row). */
+  async getPushPreferenceFlags(userId: string): Promise<UserPushPreferenceFlags> {
+    const row = await this.prisma.userNotificationPref.findUnique({
+      where: { user_id: userId },
+      select: {
+        push_order_updates: true,
+        push_promotions: true,
+        push_broadcasts: true,
+      },
+    });
+    return {
+      push_order_updates: row?.push_order_updates ?? true,
+      push_promotions: row?.push_promotions ?? true,
+      push_broadcasts: row?.push_broadcasts ?? true,
+    };
+  }
+
+  /** FCM tokens for the consumer app only. */
+  async getConsumerFcmTokens(userId: string): Promise<string[]> {
+    const rows = await this.prisma.deviceToken.findMany({
+      where: { user_id: userId, app_type: AppType.USER },
+      select: { fcm_token: true },
+    });
+    return rows.map((r) => r.fcm_token);
+  }
+
+  async clearAllNotifications(userId: string) {
+    const result = await this.prisma.notificationLog.deleteMany({
+      where: { user_id: userId },
+    });
+    return { success: true, deleted: result.count };
   }
 
   async getPreferences(userId: string) {

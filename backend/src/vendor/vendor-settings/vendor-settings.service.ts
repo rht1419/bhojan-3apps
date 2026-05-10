@@ -104,20 +104,30 @@ export class VendorSettingsService {
   async getNotificationPrefs(userId: string) {
     const vendor = await this.resolveVendor(userId);
     const prefs = await this.prisma.vendorNotificationPref.findUnique({ where: { vendor_id: vendor.id } });
-    return prefs ?? {
-      sound_enabled: true, volume_level: 80, repeat_interval_seconds: 30,
-      new_order: true, order_cancelled: true, order_ready: true, low_stock: false, daily_summary: false,
-      push_enabled: true,
-    };
+    return (
+      prefs ?? {
+        push_enabled: true,
+        sound_enabled: true,
+        volume_level: 80,
+        repeat_interval_seconds: 30,
+        new_order: true,
+        order_cancelled: true,
+        order_ready: true,
+        low_stock: false,
+        daily_summary: false,
+      }
+    );
   }
 
   async updateNotificationPrefs(userId: string, dto: UpdateVendorNotificationPrefDto) {
     const vendor = await this.resolveVendor(userId);
-    const { push_enabled: _push_enabled, ...persistedDto } = dto;
+    const patch = Object.fromEntries(
+      Object.entries(dto).filter(([, v]) => v !== undefined),
+    ) as Record<string, unknown>;
     const prefs = await this.prisma.vendorNotificationPref.upsert({
       where: { vendor_id: vendor.id },
-      create: { vendor_id: vendor.id, ...persistedDto },
-      update: persistedDto,
+      create: { vendor_id: vendor.id, ...patch },
+      update: patch,
     });
     return prefs;
   }
