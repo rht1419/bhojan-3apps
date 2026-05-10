@@ -92,8 +92,15 @@ class VendorSocketService {
 
   Future<void> reconnect() async {
     final newToken = await _storage.read(key: 'access_token');
-    if (newToken == null) return;
-    _socket?.auth = {'token': newToken};
+    if (newToken == null) {
+      // Token not yet available — retry once after 3 seconds
+      await Future.delayed(const Duration(seconds: 3));
+      final retryToken = await _storage.read(key: 'access_token');
+      if (retryToken == null) return; // Still null — user likely logged out
+      _socket?.auth = {'token': retryToken};
+    } else {
+      _socket?.auth = {'token': newToken};
+    }
     _socket?.connect();
   }
 

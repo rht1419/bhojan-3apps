@@ -286,17 +286,19 @@ class VendorOrdersNotifier
   /// Advances an order to its next status. Returns an error string or null.
   String? advanceOrder(String id) {
     if (!state.hasValue) return 'State unavailable';
-    final order = state.value!.orders.firstWhere(
-      (o) => o.id == id,
-      orElse: () => throw StateError('not found'),
-    );
+    final matches = state.value!.orders.where((o) => o.id == id);
+    if (matches.isEmpty) return 'Order no longer available.';
+    final order = matches.first;
     final next = getNextStatus(order.status);
     if (next == null) {
       return 'Order is already in a terminal state (${order.status.name}).';
     }
 
-    _lastActionOrderId = id;
-    _lastActionPreviousStatus = order.status;
+    // Only update undo snapshot if it's a different order, or no undo is pending
+    if (_lastActionOrderId != id) {
+      _lastActionOrderId = id;
+      _lastActionPreviousStatus = order.status;
+    }
     _undoTimer?.cancel();
     _undoTimer = Timer(const Duration(seconds: 5), () {
       _lastActionOrderId = null;
@@ -396,6 +398,13 @@ class VendorOrdersNotifier
     state = AsyncValue.data(currentState.copyWith(
         orders: _sortWithPriorityFirst(updated)));
 
+    if (newStatus == OpsOrderStatus.completed ||
+        newStatus == OpsOrderStatus.rejected ||
+        newStatus == OpsOrderStatus.cancelled ||
+        newStatus == OpsOrderStatus.accepted) {
+      Future.microtask(() => refreshCapacity());
+    }
+
     if (!local) {
       // Persist to backend (fire-and-forget; errors revert local state)
       _ref
@@ -459,6 +468,7 @@ class VendorOrdersNotifier
       }).toList();
       state = AsyncValue.data(currentState.copyWith(
           orders: _sortWithPriorityFirst(updated)));
+      Future.microtask(() => refreshCapacity());
     } catch (_) {
       // Surface error without losing state
     }

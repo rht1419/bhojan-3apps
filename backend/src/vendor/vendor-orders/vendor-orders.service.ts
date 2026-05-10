@@ -310,6 +310,13 @@ export class VendorOrdersService {
         where: { order_id: id },
       });
 
+      if (remainingItems.length === 0) {
+        throw new BadRequestException({
+          code: 'CANNOT_REMOVE_ALL_ITEMS',
+          message: 'An order must have at least one item.',
+        });
+      }
+
       const newTotal = remainingItems.reduce((sum, item) => sum + Number(item.subtotal), 0);
       const newItemCount = remainingItems.reduce((sum, item) => sum + item.quantity, 0);
 
