@@ -1,6 +1,6 @@
-import { Processor, Process, InjectQueue } from '@nestjs/bull';
+import { Processor, Process } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
-import type { Job, Queue } from 'bull';
+import type { Job } from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorGateway } from '../vendor/gateways/vendor.gateway.js';
 import { FcmService } from '../notifications/fcm.service.js';
@@ -18,7 +18,6 @@ export class OrderDispatchProcessor {
     private readonly prisma: PrismaService,
     private readonly vendorGateway: VendorGateway,
     private readonly fcmService: FcmService,
-    @InjectQueue('vendor-auto-status') private readonly autoStatusQueue: Queue,
   ) {}
 
   @Process('dispatch')
@@ -84,18 +83,7 @@ export class OrderDispatchProcessor {
         },
       });
 
-      // 6. Set auto-reject timer (enqueue vendor-auto-status job with delay)
-      // Defaulting to 5 minutes
-      await this.autoStatusQueue.add(
-        'auto-status',
-        {
-          type: 'AUTO_REJECT',
-          order_id: order_id,
-        },
-        { delay: 5 * 60 * 1000, jobId: `auto-reject-${order_id}` }
-      );
-
-      this.logger.log(`Order ${order_id} dispatched to vendor ${vendor_profile_id}. Auto-reject scheduled.`);
+      this.logger.log(`Order ${order_id} dispatched to vendor ${vendor_profile_id}.`);
     } catch (error) {
       this.logger.error(`Failed to dispatch order ${order_id}: ${error.message}`, error.stack);
       throw error;

@@ -19,6 +19,7 @@ export class OrdersService {
     @InjectQueue('order-dispatch') private readonly dispatchQueue: Queue,
     @InjectQueue('communication-email') private readonly emailQueue: Queue,
     @InjectQueue('refund-processing') private readonly refundQueue: Queue,
+    @InjectQueue('vendor-auto-status') private readonly autoStatusQueue: Queue,
   ) {}
 
   async placeOrder(userId: string, dto: PlaceOrderDto) {
@@ -205,6 +206,18 @@ export class OrdersService {
       vendor_profile_id: order.vendor_id,
     });
 
+    // Enqueue 30-min auto-reject if vendor doesn't respond
+    await this.autoStatusQueue.add(
+      'auto-status',
+      { type: 'AUTO_REJECT', order_id: order.id },
+      {
+        delay: 30 * 60 * 1000,
+        jobId: `auto-reject:${order.id}`,
+        attempts: 1,
+        removeOnComplete: true,
+      },
+    );
+
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (user?.email) {
       await this.emailQueue.add('send-email', {
@@ -300,6 +313,18 @@ export class OrdersService {
       order_id: order.id,
       vendor_profile_id: order.vendor_id,
     });
+
+    // Enqueue 30-min auto-reject if vendor doesn't respond
+    await this.autoStatusQueue.add(
+      'auto-status',
+      { type: 'AUTO_REJECT', order_id: order.id },
+      {
+        delay: 30 * 60 * 1000,
+        jobId: `auto-reject:${order.id}`,
+        attempts: 1,
+        removeOnComplete: true,
+      },
+    );
 
     return order;
   }

@@ -16,6 +16,7 @@ import { OrdersModule } from '../../orders/orders.module.js';
     JwtModule.register({}),
     BullModule.registerQueue({ name: 'order-status-change' }),
     BullModule.registerQueue({ name: 'refund-processing' }),
+    BullModule.registerQueue({ name: 'vendor-auto-status' }),
   ],
   controllers: [VendorOrdersController],
   providers: [VendorOrdersService, VendorGateway],

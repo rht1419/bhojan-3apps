@@ -8,6 +8,7 @@ describe('VendorOrdersService', () => {
   const redis = { get: jest.fn(), set: jest.fn() };
   const statusQueue = {};
   const refundQueue = {};
+  const autoStatusQueue = { getJob: jest.fn(), remove: jest.fn() };
   const ordersGateway = {};
   const vendorGateway = {};
 
@@ -16,6 +17,7 @@ describe('VendorOrdersService', () => {
     redis as never,
     statusQueue as never,
     refundQueue as never,
+    autoStatusQueue as never,
     ordersGateway as never,
     vendorGateway as never,
   );

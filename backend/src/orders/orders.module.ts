@@ -23,6 +23,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
       { name: 'order-dispatch' },
       { name: 'communication-email' },
       { name: 'refund-processing' },
+      { name: 'vendor-auto-status' },
     ),
   ],
   controllers: [OrdersController],

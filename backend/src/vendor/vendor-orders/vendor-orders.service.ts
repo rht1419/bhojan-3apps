@@ -22,6 +22,7 @@ export class VendorOrdersService {
     private readonly redis: RedisService,
     @InjectQueue('order-status-change') private readonly statusQueue: Queue,
     @InjectQueue('refund-processing') private readonly refundQueue: Queue,
+    @InjectQueue('vendor-auto-status') private readonly autoStatusQueue: Queue,
     private readonly ordersGateway: OrdersGateway,
     private readonly vendorGateway: VendorGateway,
   ) {}
@@ -230,6 +231,9 @@ export class VendorOrdersService {
     // Emit WebSockets
     if (status === 'ACCEPTED') {
       this.ordersGateway.emitOrderAccepted(id, { order_id: id, status, eta_mins, estimated_ready_at });
+      // Cancel the pending auto-reject timer now that vendor accepted
+      const pendingJob = await this.autoStatusQueue.getJob(`auto-reject:${id}`);
+      await pendingJob?.remove();
     } else if (status === 'REJECTED') {
       this.ordersGateway.emitOrderRejected(id, { order_id: id, status, reject_reason: reason, refund_initiated: order.payment_status === 'PAID' });
     } else {
@@ -586,6 +590,8 @@ export class VendorOrdersService {
         });
 
         this.ordersGateway.emitOrderAccepted(order.id, { order_id: order.id, status: 'ACCEPTED', eta_mins, estimated_ready_at });
+        const pendingJob = await this.autoStatusQueue.getJob(`auto-reject:${order.id}`);
+        await pendingJob?.remove();
         processed_ids.push(order.id);
       } catch (e) {
         failed_ids.push(order.id);

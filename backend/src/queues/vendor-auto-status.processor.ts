@@ -4,6 +4,8 @@ import { Logger } from '@nestjs/common';
 import type { Job } from 'bull';
 import type { Queue } from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { VendorGateway } from '../vendor/gateways/vendor.gateway.js';
+import { OrdersGateway } from '../orders/gateways/orders.gateway.js';
 
 export interface VendorAutoStatusJob {
   type: 'AUTO_REJECT' | 'PAUSE_RESUME';
@@ -18,6 +20,8 @@ export class VendorAutoStatusProcessor {
   constructor(
     private readonly prisma: PrismaService,
     @InjectQueue('refund-processing') private readonly refundQueue: Queue,
+    private readonly vendorGateway: VendorGateway,
+    private readonly ordersGateway: OrdersGateway,
   ) {}
 
   @Process('auto-status')
@@ -25,7 +29,18 @@ export class VendorAutoStatusProcessor {
     if (job.data.type === 'AUTO_REJECT') {
       const orderId = job.data.order_id;
       if (!orderId) return;
-      const order = await this.prisma.order.findUnique({ where: { id: orderId } });
+      const order = await this.prisma.order.findUnique({
+        where: { id: orderId },
+        select: {
+          id: true,
+          order_number: true,
+          status: true,
+          user_id: true,
+          vendor_id: true,
+          total_amount: true,
+          payment_status: true,
+        },
+      });
       if (!order || order.status !== 'PLACED') return;
 
       await this.prisma.order.update({
@@ -52,6 +67,22 @@ export class VendorAutoStatusProcessor {
           type: 'ORDER_AUTO_REJECTED',
         },
       });
+
+      // Notify vendor socket — order disappears from kitchen screen
+      this.vendorGateway.emitOrderStatusChanged(order.vendor_id, {
+        order_id: orderId,
+        order_number: order.order_number,
+        status: 'REJECTED',
+      });
+
+      // Notify user socket — tracker updates
+      this.ordersGateway.emitOrderRejected(orderId, {
+        order_id: orderId,
+        status: 'REJECTED',
+        reject_reason: 'Auto-rejected: vendor did not respond in time',
+        refund_initiated: order.payment_status === 'PAID',
+      });
+
       // Create Refund record
       const refund = await this.prisma.refund.create({
         data: {

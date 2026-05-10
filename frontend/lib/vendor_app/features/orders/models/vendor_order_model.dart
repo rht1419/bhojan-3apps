@@ -63,6 +63,18 @@ class VendorOrderModel {
     return '${diff.inMinutes}m';
   }
 
+  /// Minutes remaining before the 30-min auto-reject fires.
+  /// Only meaningful when status is placed.
+  int get autoRejectMinsRemaining {
+    final elapsed = DateTime.now().difference(createdAt).inSeconds;
+    final remaining = (30 * 60) - elapsed;
+    return (remaining / 60).ceil().clamp(0, 30);
+  }
+
+  /// True when a PLACED order has less than 10 minutes before auto-reject.
+  bool get isApproachingTimeout =>
+      autoRejectMinsRemaining <= 10 && autoRejectMinsRemaining > 0;
+
   String get deliveryLabel {
     switch (deliveryType) {
       case 'TAKEAWAY':
