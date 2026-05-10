@@ -123,8 +123,11 @@ class VendorSocketService {
   }
 
   Map<String, dynamic> _toMap(dynamic raw) {
-    if (raw is Map<String, dynamic>) return raw;
-    if (raw is Map) return Map<String, dynamic>.from(raw);
+    // Socket.IO sometimes wraps payloads as [data]
+    var data = raw;
+    if (data is List && data.isNotEmpty) data = data.first;
+    if (data is Map<String, dynamic>) return data;
+    if (data is Map) return Map<String, dynamic>.from(data);
     return {};
   }
 }

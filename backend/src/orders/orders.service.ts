@@ -207,9 +207,6 @@ export class OrdersService {
       return newOrder;
     });
 
-    // 7. Vendor /orders namespace does not share rooms with /vendor — new_order is emitted
-    //    from OrderDispatchProcessor via VendorGateway after enqueue below.
-
     // 8. Enqueue order-dispatch + communication-email
     await this.dispatchQueue.add('dispatch', {
       order_id: order.id,

@@ -121,31 +121,43 @@ class VendorOrdersNotifier
     socketService.connect();
 
     _socketSub?.cancel();
-    _socketSub = socketService.events.listen((msg) {
-      switch (msg.event) {
-        case VendorSocketEvent.newOrder:
-          _handleNewOrder(msg.data);
-          break;
-        case VendorSocketEvent.orderCancelled:
-          _handleOrderCancelled(msg.data);
-          break;
-        case VendorSocketEvent.orderEdited:
-          _handleOrderEdited(msg.data);
-          break;
-        case VendorSocketEvent.orderStatusChanged:
-          _handleOrderStatusChanged(msg.data);
-          break;
-        case VendorSocketEvent.orderRushFlagged:
-          _handleRushFlagged(msg.data);
-          break;
-        case VendorSocketEvent.connected:
-          _setConnectionStatus(RealtimeStatus.connected);
-          break;
-        case VendorSocketEvent.disconnected:
-          _setConnectionStatus(RealtimeStatus.offline);
-          break;
-      }
-    });
+    _socketSub = socketService.events.listen(
+      (msg) {
+        try {
+          switch (msg.event) {
+            case VendorSocketEvent.newOrder:
+              _handleNewOrder(msg.data);
+              break;
+            case VendorSocketEvent.orderCancelled:
+              _handleOrderCancelled(msg.data);
+              break;
+            case VendorSocketEvent.orderEdited:
+              _handleOrderEdited(msg.data);
+              break;
+            case VendorSocketEvent.orderStatusChanged:
+              _handleOrderStatusChanged(msg.data);
+              break;
+            case VendorSocketEvent.orderRushFlagged:
+              _handleRushFlagged(msg.data);
+              break;
+            case VendorSocketEvent.connected:
+              _setConnectionStatus(RealtimeStatus.connected);
+              break;
+            case VendorSocketEvent.disconnected:
+              _setConnectionStatus(RealtimeStatus.offline);
+              break;
+          }
+        } catch (e) {
+          // Log and continue — never let a single bad message kill the subscription
+          debugPrint('[VendorOrders] socket handler error: $e');
+        }
+      },
+      onError: (e) {
+        debugPrint('[VendorOrders] socket stream error: $e');
+        // Reconnect after stream error
+        Future.delayed(const Duration(seconds: 2), _connectSocket);
+      },
+    );
   }
 
   void _handleNewOrder(Map<String, dynamic> data) {
