@@ -19,14 +19,6 @@ class VendorKitchenScreen extends ConsumerStatefulWidget {
 }
 
 class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
-  final PageController _pageController = PageController(viewportFraction: 0.9);
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
   void _advanceWithUndo(BuildContext context, String orderId) {
     final notifier = ref.read(vendorOrdersProvider.notifier);
     final error = notifier.advanceOrder(orderId);
@@ -109,13 +101,18 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
             children: [
               RealtimeConnectionBanner(status: state.connectionStatus),
               Expanded(
-                child: PageView(
-                  controller: _pageController,
-                  padEnds: false,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _buildColumn('Accepted', accepted, Colors.indigo.shade100, (id) => _advanceWithUndo(context, id), 'Start Preparing', Colors.indigo),
-                    _buildColumn('Preparing', preparing, Colors.orange.shade100, (id) => _advanceWithUndo(context, id), 'Mark Ready', Colors.orange.shade700),
-                    _buildColumn('Ready', ready, Colors.green.shade100, (id) => _advanceWithUndo(context, id), 'Complete', Colors.green.shade700),
+                    Expanded(
+                      child: _buildColumn('Accepted', accepted, Colors.indigo.shade100, (id) => _advanceWithUndo(context, id), 'Start Preparing', Colors.indigo),
+                    ),
+                    Expanded(
+                      child: _buildColumn('Preparing', preparing, Colors.orange.shade100, (id) => _advanceWithUndo(context, id), 'Mark Ready', Colors.orange.shade700),
+                    ),
+                    Expanded(
+                      child: _buildColumn('Ready', ready, Colors.green.shade100, (id) => _advanceWithUndo(context, id), 'Complete', Colors.green.shade700),
+                    ),
                   ],
                 ),
               ),
@@ -163,24 +160,26 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
                 ? Center(
                     child: Text('No orders', style: GoogleFonts.manrope(color: Colors.grey.shade500)),
                   )
-                : ListView.builder(
+                : SingleChildScrollView(
                     padding: const EdgeInsets.all(12),
-                    itemCount: orders.length,
-                    itemBuilder: (context, index) {
-                      final order = orders[index];
-                      // Use ImplicitlyAnimatedList logic manually by keying if we wanted pure animation,
-                      // but standard ListView.builder rebuilds properly when items change.
-                      return KitchenTicketCard(
-                        key: ValueKey(order.id),
-                        order: order,
-                        primaryActionLabel: actionLabel,
-                        primaryActionColor: actionColor,
-                        onPrimaryAction: () => onAction(order.id),
-                        onTap: () => context.push('/vendor/orders/${order.id}'),
-                        onRushFlag: () =>
-                            ref.read(vendorOrdersProvider.notifier).setRushFlag(order.id),
-                      );
-                    },
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: orders
+                          .map(
+                            (order) => KitchenTicketCard(
+                              key: ValueKey(order.id),
+                              order: order,
+                              primaryActionLabel: actionLabel,
+                              primaryActionColor: actionColor,
+                              onPrimaryAction: () => onAction(order.id),
+                              onTap: () => context.push('/vendor/orders/${order.id}'),
+                              onRushFlag: () =>
+                                  ref.read(vendorOrdersProvider.notifier).setRushFlag(order.id),
+                            ),
+                          )
+                          .toList(),
+                    ),
                   ),
           )
         ],

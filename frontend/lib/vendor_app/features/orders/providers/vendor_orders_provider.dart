@@ -90,15 +90,18 @@ class VendorOrdersNotifier
 
   void _startAutoRefresh() {
     _autoRefreshTimer?.cancel();
-    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
+    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 10), (_) async {
       if (!state.hasValue) return;
-      try {
-        final orders = await _ref.read(vendorOrderServiceProvider).listOrders();
-        if (state.hasValue) {
-          state = AsyncValue.data(
-              state.value!.copyWith(orders: _sortWithPriorityFirst(orders)));
-        }
-      } catch (_) {}
+      final status = state.value!.connectionStatus;
+      if (status == RealtimeStatus.offline || status == RealtimeStatus.reconnecting) {
+        try {
+          final orders = await _ref.read(vendorOrderServiceProvider).listOrders();
+          if (state.hasValue) {
+            state = AsyncValue.data(
+                state.value!.copyWith(orders: _sortWithPriorityFirst(orders)));
+          }
+        } catch (_) {}
+      }
     });
   }
 

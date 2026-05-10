@@ -43,7 +43,7 @@ export class VendorOrdersService {
 
   async listOrders(user: { sub: string }, query: ListVendorOrdersDto) {
     const vendor = await this.getVendorProfile(user.sub);
-    const { status, type, from, to, page = 1, limit = 30, sort = 'desc' } = query;
+    const { status, type, from, to, page = 1, limit = 100, sort = 'desc' } = query;
 
     const cacheKey = `vendor_orders:${vendor.id}:${from || ''}:${to || ''}:${status?.join(',') || ''}:${type || ''}:${page}:${limit}:${sort}`;
     const cached = await this.redis.get(cacheKey);
@@ -51,10 +51,14 @@ export class VendorOrdersService {
       return JSON.parse(cached);
     }
 
+    const ACTIVE_STATUSES = ['PLACED', 'ACCEPTED', 'PREPARING', 'READY'];
     const whereClause: any = { vendor_id: vendor.id };
 
     if (status && status.length > 0) {
       whereClause.status = { in: status };
+    } else {
+      // Default to active orders only — terminal statuses are retrieved explicitly via status filter
+      whereClause.status = { in: ACTIVE_STATUSES };
     }
     if (type) {
       whereClause.type = type;
