@@ -67,6 +67,9 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
   List<_AdminCategorySlot> _slots = [];
   List<Map<String, dynamic>> _allCategories = [];
   bool _canEditSlots = true;
+  bool _acceptsOrders = true;
+  int? _maxParallel;
+  bool _capacityLoading = true;
 
   @override
   void initState() {
@@ -74,6 +77,7 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
     _loadVendor();
     _loadDocuments();
     _loadSlotData();
+    _loadCapacity();
   }
 
   static TimeOfDay _parseHm(String? s) {
@@ -154,6 +158,22 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
     } catch (_) {
       if (!mounted) return;
       setState(() => _slotsLoading = false);
+    }
+  }
+
+  Future<void> _loadCapacity() async {
+    try {
+      final service = ref.read(_vendorServiceProvider);
+      final data = await service.getVendorCapacity(widget.vendorId);
+      if (!mounted) return;
+      setState(() {
+        _acceptsOrders = data['accepts_orders'] as bool? ?? true;
+        _maxParallel = data['max_parallel'] as int?;
+        _capacityLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _capacityLoading = false);
     }
   }
 
@@ -386,6 +406,9 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
           const SizedBox(height: 24),
 
           _buildCategorySlotsSection(),
+          const SizedBox(height: 24),
+
+          _buildCapacitySection(),
           const SizedBox(height: 24),
 
           // Action buttons
@@ -623,6 +646,196 @@ class _AdminVendorDetailScreenState extends ConsumerState<AdminVendorDetailScree
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildCapacitySection() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 10, offset: const Offset(0, 4))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Order Capacity', style: AppTextStyles.headlineSmall),
+              if (!_capacityLoading)
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined, color: AppColors.primary, size: 20),
+                  onPressed: _showCapacitySheet,
+                  visualDensity: VisualDensity.compact,
+                  tooltip: 'Override',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_capacityLoading)
+            const Center(child: Padding(
+              padding: EdgeInsets.all(12),
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ))
+          else ...[
+            Row(
+              children: [
+                Icon(
+                  _acceptsOrders ? Icons.check_circle_outline : Icons.block_outlined,
+                  size: 18,
+                  color: _acceptsOrders ? AppColors.success : AppColors.error,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  _acceptsOrders ? 'Accepting orders' : 'Orders paused (admin override)',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: _acceptsOrders ? AppColors.success : AppColors.error,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(Icons.layers_outlined, size: 18, color: Colors.grey.shade600),
+                const SizedBox(width: 8),
+                Text(
+                  'Max parallel orders: ${_maxParallel != null ? _maxParallel.toString() : 'Default (50)'}',
+                  style: TextStyle(color: Colors.grey.shade700),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  void _showCapacitySheet() {
+    bool sheetAcceptsOrders = _acceptsOrders;
+    final maxCtrl = TextEditingController(text: _maxParallel?.toString() ?? '');
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) {
+        bool sheetLoading = false;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) => Padding(
+            padding: EdgeInsets.only(
+              left: 24, right: 24, top: 24,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40, height: 4,
+                    decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text('Override Order Capacity', style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                Text(
+                  'Admin overrides take effect immediately for this vendor.',
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    const Expanded(child: Text('Accept new orders', style: TextStyle(fontWeight: FontWeight.w600))),
+                    Switch.adaptive(
+                      value: sheetAcceptsOrders,
+                      onChanged: (v) => setSheetState(() => sheetAcceptsOrders = v),
+                      activeColor: AppColors.primary,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                const Text('MAX PARALLEL ORDERS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.2, color: Colors.grey)),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: maxCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    hintText: 'Leave blank to use default (50)',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppColors.primary)),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: sheetLoading ? null : () async {
+                      final maxVal = maxCtrl.text.trim().isNotEmpty ? int.tryParse(maxCtrl.text.trim()) : null;
+                      if (maxCtrl.text.trim().isNotEmpty && maxVal == null) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Max parallel orders must be a number'), backgroundColor: Colors.orange),
+                        );
+                        return;
+                      }
+                      setSheetState(() => sheetLoading = true);
+                      try {
+                        final service = ref.read(_vendorServiceProvider);
+                        final result = await service.overrideCapacity(
+                          widget.vendorId,
+                          acceptsOrders: sheetAcceptsOrders,
+                          maxParallel: maxVal,
+                        );
+                        if (!mounted) return;
+                        Navigator.of(ctx).pop();
+                        setState(() {
+                          _acceptsOrders = result['accepts_orders'] as bool? ?? sheetAcceptsOrders;
+                          _maxParallel = result['max_parallel'] as int?;
+                        });
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Capacity override applied.'), backgroundColor: AppColors.success),
+                        );
+                      } on AdminVendorException catch (e) {
+                        Navigator.of(ctx).pop();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(e.userMessage), backgroundColor: Colors.red),
+                        );
+                      } catch (_) {
+                        Navigator.of(ctx).pop();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Something went wrong.'), backgroundColor: Colors.red),
+                        );
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: sheetLoading
+                        ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                        : const Text('Apply Override', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Center(
+                  child: TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('Cancel', style: TextStyle(color: AppColors.primary)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 

@@ -22,6 +22,24 @@ export class CartService {
     if (!vendor.accepts_orders) throw new BadRequestException({ code: 'VENDOR_NOT_ACCEPTING_ORDERS', message: 'This vendor is not accepting orders right now.' });
     if (!vendor.is_open) throw new BadRequestException({ code: 'VENDOR_CLOSED', message: 'This vendor is currently closed.' });
 
+    // Check vendor holiday for today (IST)
+    const cartTodayIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    const cartTodayMidnight = new Date(
+      Date.UTC(cartTodayIst.getUTCFullYear(), cartTodayIst.getUTCMonth(), cartTodayIst.getUTCDate()),
+    );
+    const vendorHoliday = await this.prisma.vendorHoliday.findUnique({
+      where: { vendor_id_date: { vendor_id: vendor.id, date: cartTodayMidnight } },
+      select: { id: true, reason: true },
+    });
+    if (vendorHoliday) {
+      throw new BadRequestException({
+        code: 'VENDOR_HOLIDAY',
+        message: vendorHoliday.reason
+          ? `This vendor is closed today: ${vendorHoliday.reason}`
+          : 'This vendor is closed today.',
+      });
+    }
+
     // 2. Validate menu item
     const item = await this.prisma.menuItem.findUnique({ where: { id: dto.menu_item_id } });
     if (!item || item.vendor_id !== dto.vendor_id) throw new NotFoundException({ code: 'ITEM_NOT_FOUND', message: 'Menu item not found.' });

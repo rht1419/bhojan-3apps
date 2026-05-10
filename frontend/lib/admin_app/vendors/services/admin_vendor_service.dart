@@ -99,6 +99,46 @@ class AdminVendorService {
     }
   }
 
+  /// GET /admin/vendors/:id/capacity
+  Future<Map<String, dynamic>> getVendorCapacity(String vendorId) async {
+    try {
+      final response = await _api.get(ApiEndpoints.adminVendorCapacity(vendorId));
+      final raw = response.data;
+      final data = (raw is Map && raw['data'] != null) ? raw['data'] : raw;
+      return {
+        'accepts_orders': data['accepts_orders'] as bool? ?? true,
+        'max_parallel': data['max_parallel'] as int?,
+      };
+    } on DioException catch (e) {
+      throw _parseException(e);
+    }
+  }
+
+  /// PATCH /admin/vendors/:id/capacity
+  Future<Map<String, dynamic>> overrideCapacity(
+    String vendorId, {
+    bool? acceptsOrders,
+    int? maxParallel,
+  }) async {
+    try {
+      final body = <String, dynamic>{};
+      if (acceptsOrders != null) body['accepts_orders'] = acceptsOrders;
+      if (maxParallel != null) body['max_parallel'] = maxParallel;
+      final response = await _api.patch(
+        ApiEndpoints.adminVendorCapacity(vendorId),
+        data: body,
+      );
+      final raw = response.data;
+      final data = (raw is Map && raw['data'] != null) ? raw['data'] : raw;
+      return {
+        'accepts_orders': data['accepts_orders'] as bool? ?? true,
+        'max_parallel': data['max_parallel'] as int?,
+      };
+    } on DioException catch (e) {
+      throw _parseException(e);
+    }
+  }
+
   Exception _parseException(DioException e) {
     final data = e.response?.data;
     String code = 'NETWORK_ERROR';

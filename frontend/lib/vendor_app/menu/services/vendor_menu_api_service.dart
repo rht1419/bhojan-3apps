@@ -238,4 +238,65 @@ class VendorMenuApiService {
       throw _parse(e);
     }
   }
+
+  // ── Temporary closure ─────────────────────────────────────────────────────
+
+  Future<Map<String, dynamic>> getCapacitySettings() async {
+    try {
+      final res = await _api.get('/vendor/settings/order-limits');
+      final inner = _unwrap(res.data);
+      final data = inner is Map ? inner : {};
+      return {
+        'is_accepting_orders': data['is_accepting_orders'] as bool? ?? true,
+        'pause_until': data['pause_until'] as String? ?? data['order_limits']?['pause_until'] as String?,
+      };
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+
+  Future<void> updateCapacitySettings({bool? accepting, String? pauseUntil, bool clearPauseUntil = false}) async {
+    try {
+      final body = <String, dynamic>{};
+      if (accepting != null) body['is_accepting_orders'] = accepting;
+      if (clearPauseUntil) body['pause_until'] = null;
+      else if (pauseUntil != null) body['pause_until'] = pauseUntil;
+      await _api.patch('/vendor/settings/capacity', data: body);
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+
+  // ── Holidays ──────────────────────────────────────────────────────────────
+
+  Future<List<Map<String, dynamic>>> getHolidays() async {
+    try {
+      final res = await _api.get('/vendor/holidays');
+      final inner = _unwrap(res.data);
+      final list = inner is Map ? (inner['data'] as List? ?? []) : (inner is List ? inner : []);
+      return list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> createHoliday(String isoDate, {String? reason}) async {
+    try {
+      final body = <String, dynamic>{'date': isoDate};
+      if (reason != null && reason.isNotEmpty) body['reason'] = reason;
+      final res = await _api.post('/vendor/holidays', data: body);
+      final inner = _unwrap(res.data);
+      return Map<String, dynamic>.from(inner as Map);
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
+
+  Future<void> deleteHoliday(String id) async {
+    try {
+      await _api.delete('/vendor/holidays/$id');
+    } on DioException catch (e) {
+      throw _parse(e);
+    }
+  }
 }

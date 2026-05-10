@@ -837,6 +837,75 @@ export class AdminVendorService {
     return { can_edit_slots: canEdit };
   }
 
+  // ── ORD-15: Get vendor capacity ────────────────────────────────────────────
+  async getVendorCapacity(vendorId: string) {
+    const profile = await this.prisma.vendorProfile.findFirst({
+      where: { OR: [{ id: vendorId }, { user_id: vendorId }] },
+      select: {
+        id: true,
+        accepts_orders: true,
+        settings: { select: { order_limits: true } },
+      },
+    });
+    if (!profile) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Vendor profile not found.' });
+    const limits = profile.settings?.order_limits as Record<string, unknown> | null ?? null;
+    const maxParallel = (limits?.concurrent_max ?? limits?.max_parallel_preparing ?? null) as number | null;
+    return { accepts_orders: profile.accepts_orders, max_parallel: maxParallel };
+  }
+
+  // ── ORD-15: Override vendor capacity ───────────────────────────────────────
+  async overrideCapacity(
+    vendorId: string,
+    dto: { accepts_orders?: boolean; max_parallel?: number },
+    adminId: string,
+  ) {
+    const profile = await this.prisma.vendorProfile.findFirst({
+      where: { OR: [{ id: vendorId }, { user_id: vendorId }] },
+      select: { id: true, user: { select: { tenant_id: true } } },
+    });
+    if (!profile) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Vendor profile not found.' });
+
+    if (dto.accepts_orders !== undefined) {
+      await this.prisma.vendorProfile.update({
+        where: { id: profile.id },
+        data: { accepts_orders: dto.accepts_orders },
+      });
+    }
+
+    if (dto.max_parallel !== undefined) {
+      const existing = await this.prisma.vendorSettings.findUnique({
+        where: { vendor_id: profile.id },
+        select: { order_limits: true },
+      });
+      const currentLimits = (existing?.order_limits as Record<string, unknown> | null) ?? {};
+      await this.prisma.vendorSettings.upsert({
+        where: { vendor_id: profile.id },
+        create: {
+          vendor_id: profile.id,
+          order_limits: { ...currentLimits, concurrent_max: dto.max_parallel },
+        },
+        update: {
+          order_limits: { ...currentLimits, concurrent_max: dto.max_parallel },
+        },
+      });
+    }
+
+    // Flush menu cache so updated accepts_orders propagates immediately
+    const keys = await this.redis.keys(`menu:${profile.id}:*`);
+    if (keys.length) await this.redis.del(...keys);
+
+    await this.audit.log({
+      userId: adminId,
+      tenantId: profile.user?.tenant_id ?? undefined,
+      action: AuditAction.PROFILE_UPDATED,
+      module: AuditModule.VENDOR,
+      targetId: profile.id,
+      metadata: { capacity_override: dto },
+    });
+
+    return this.getVendorCapacity(profile.id);
+  }
+
   // ── EP-79: Menu Curation ───────────────────────────────────────────────────
 
   async getMenuCuration(tenantId: string, vendorId?: string) {

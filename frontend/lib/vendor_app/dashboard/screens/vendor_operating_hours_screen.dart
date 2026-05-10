@@ -80,6 +80,13 @@ class _VendorOperatingHoursScreenState
   List<Map<String, dynamic>> _allCategories = [];
   bool _canEditSlots = true;
 
+  // Closures tab state
+  bool _isAcceptingOrders = true;
+  DateTime? _pauseUntil;
+  bool _closuresLoading = true;
+  List<Map<String, dynamic>> _holidays = [];
+  bool _holidaysLoading = true;
+
   static const _dayNamesShort = [
     'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
   ];
@@ -93,7 +100,7 @@ class _VendorOperatingHoursScreenState
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _loadAll();
   }
 
@@ -137,6 +144,15 @@ class _VendorOperatingHoursScreenState
       final canEditSlots = slotsResponse['can_edit_slots'] as bool? ?? true;
       final rawSlots = slotsResponse['slots'] as List? ?? [];
 
+      // Load capacity settings and holidays in parallel
+      final closureResults = await Future.wait([
+        svc.getCapacitySettings(),
+        svc.getHolidays(),
+      ]);
+      final capacityData = closureResults[0] as Map<String, dynamic>;
+      final holidays = closureResults[1] as List<Map<String, dynamic>>;
+      final pauseUntilStr = capacityData['pause_until'] as String?;
+
       for (final row in hours) {
         final dow = (row['day_of_week'] as num?)?.toInt();
         if (dow == null || dow < 0 || dow > 6) continue;
@@ -148,6 +164,11 @@ class _VendorOperatingHoursScreenState
 
       if (mounted) {
         setState(() {
+          _isAcceptingOrders = capacityData['is_accepting_orders'] as bool? ?? true;
+          _pauseUntil = pauseUntilStr != null ? DateTime.tryParse(pauseUntilStr) : null;
+          _holidays = holidays;
+          _closuresLoading = false;
+          _holidaysLoading = false;
           _allCategories = cats;
           _canEditSlots = canEditSlots;
           _slots = rawSlots.map((s) {
@@ -348,6 +369,7 @@ class _VendorOperatingHoursScreenState
           tabs: const [
             Tab(text: 'Weekly Hours'),
             Tab(text: 'Category Slots'),
+            Tab(text: 'Closures'),
           ],
         ),
       ),
@@ -359,6 +381,7 @@ class _VendorOperatingHoursScreenState
               children: [
                 _buildHoursTab(),
                 _buildSlotsTab(),
+                _buildClosuresTab(),
               ],
             ),
       bottomNavigationBar: _isLoading
@@ -583,6 +606,403 @@ class _VendorOperatingHoursScreenState
           ),
       ],
     );
+  }
+
+  Widget _buildClosuresTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ── Temporary Closure ──────────────────────────────────────────
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 10)],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  const Icon(Icons.pause_circle_outline, color: AppColors.primary),
+                  const SizedBox(width: 10),
+                  Text('Temporary Closure', style: AppTextStyles.headlineSmall.copyWith(fontSize: 16)),
+                ]),
+                const SizedBox(height: 6),
+                Text(
+                  'Pause new orders without changing your regular schedule.',
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                ),
+                const SizedBox(height: 16),
+                if (_closuresLoading)
+                  const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                else ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Accept new orders', style: AppTextStyles.labelLarge),
+                        const SizedBox(height: 4),
+                        Text(
+                          _isAcceptingOrders ? 'Orders are live' : 'Orders are paused',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: _isAcceptingOrders ? Colors.green : AppColors.error,
+                          ),
+                        ),
+                      ]),
+                      Switch.adaptive(
+                        value: _isAcceptingOrders,
+                        activeColor: Colors.green,
+                        onChanged: (val) async {
+                          setState(() => _isAcceptingOrders = val);
+                          try {
+                            await ref.read(vendorMenuApiProvider).updateCapacitySettings(accepting: val);
+                            if (!val && mounted) {
+                              // Offer to set a reopen time
+                              final picked = await showDateTimePicker(context);
+                              if (picked != null && mounted) {
+                                await ref.read(vendorMenuApiProvider).updateCapacitySettings(
+                                  pauseUntil: picked.toUtc().toIso8601String(),
+                                );
+                                setState(() => _pauseUntil = picked);
+                              }
+                            }
+                            if (val && mounted) {
+                              await ref.read(vendorMenuApiProvider).updateCapacitySettings(clearPauseUntil: true);
+                              setState(() => _pauseUntil = null);
+                            }
+                          } catch (_) {
+                            if (!mounted) return;
+                            setState(() => _isAcceptingOrders = !val);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Could not update status. Please try again.'), backgroundColor: Colors.red),
+                            );
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  if (_pauseUntil != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.orange.shade200),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.schedule, color: Colors.orange.shade700, size: 16),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Paused until ${_fmtDateTime(_pauseUntil!)}',
+                              style: TextStyle(color: Colors.orange.shade800, fontWeight: FontWeight.w600, fontSize: 13),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () async {
+                              try {
+                                await ref.read(vendorMenuApiProvider).updateCapacitySettings(clearPauseUntil: true);
+                                setState(() => _pauseUntil = null);
+                              } catch (_) {
+                                if (!mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Could not clear pause.'), backgroundColor: Colors.red),
+                                );
+                              }
+                            },
+                            child: const Text('Clear', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // ── Holiday / Exception Dates ───────────────────────────────────
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 10)],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(children: [
+                      const Icon(Icons.event_busy_outlined, color: AppColors.primary),
+                      const SizedBox(width: 10),
+                      Text('Holiday Closures', style: AppTextStyles.headlineSmall.copyWith(fontSize: 16)),
+                    ]),
+                    TextButton.icon(
+                      onPressed: _showAddHolidaySheet,
+                      icon: const Icon(Icons.add, size: 16),
+                      label: const Text('Add'),
+                      style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Vendor will appear as closed on these dates.',
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                ),
+                const SizedBox(height: 14),
+                if (_holidaysLoading)
+                  const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(strokeWidth: 2)))
+                else if (_holidays.isEmpty)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade50,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.grey.shade200),
+                    ),
+                    child: Text('No holidays set.', style: TextStyle(color: Colors.grey.shade500)),
+                  )
+                else
+                  ..._holidays.map((h) => _buildHolidayRow(h)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHolidayRow(Map<String, dynamic> holiday) {
+    final id = holiday['id'] as String? ?? '';
+    final rawDate = holiday['date'] as String? ?? '';
+    final reason = holiday['reason'] as String?;
+    DateTime? parsedDate;
+    try { parsedDate = DateTime.parse(rawDate); } catch (_) {}
+    final label = parsedDate != null
+        ? '${parsedDate.day.toString().padLeft(2, '0')}/${parsedDate.month.toString().padLeft(2, '0')}/${parsedDate.year}'
+        : rawDate;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.event, color: AppColors.primary, size: 18),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+            if (reason != null && reason.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(reason, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+              ),
+          ])),
+          IconButton(
+            icon: const Icon(Icons.delete_outline, color: AppColors.error, size: 20),
+            onPressed: () async {
+              try {
+                await ref.read(vendorMenuApiProvider).deleteHoliday(id);
+                setState(() => _holidays.removeWhere((h) => h['id'] == id));
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Holiday removed.'), backgroundColor: AppColors.primary),
+                );
+              } catch (_) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Could not remove holiday.'), backgroundColor: AppColors.error),
+                );
+              }
+            },
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAddHolidaySheet() async {
+    DateTime? selectedDate;
+    final reasonCtrl = TextEditingController();
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) {
+        bool sheetLoading = false;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) => Padding(
+            padding: EdgeInsets.only(
+              left: 24, right: 24, top: 24,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40, height: 4,
+                    decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text('Add Holiday', style: AppTextStyles.headlineSmall),
+                const SizedBox(height: 16),
+                // Date picker button
+                GestureDetector(
+                  onTap: () async {
+                    final now = DateTime.now();
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate: now,
+                      firstDate: now,
+                      lastDate: now.add(const Duration(days: 365)),
+                      builder: (ctx, child) => Theme(
+                        data: Theme.of(ctx).copyWith(colorScheme: const ColorScheme.light(primary: AppColors.primary)),
+                        child: child!,
+                      ),
+                    );
+                    if (picked != null) setSheetState(() => selectedDate = picked);
+                  },
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Colors.grey.shade300),
+                      borderRadius: BorderRadius.circular(10),
+                      color: Colors.grey.shade50,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.calendar_today_outlined, size: 18, color: AppColors.primary),
+                        const SizedBox(width: 10),
+                        Text(
+                          selectedDate != null
+                              ? '${selectedDate!.day.toString().padLeft(2, '0')}/${selectedDate!.month.toString().padLeft(2, '0')}/${selectedDate!.year}'
+                              : 'Select date',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: selectedDate != null ? AppColors.textPrimary : Colors.grey.shade400,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text('Reason (optional)', style: TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: reasonCtrl,
+                  decoration: InputDecoration(
+                    hintText: 'e.g. National Holiday, Staff leave...',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppColors.primary)),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: (sheetLoading || selectedDate == null) ? null : () async {
+                      setSheetState(() => sheetLoading = true);
+                      try {
+                        final isoDate = selectedDate!.toIso8601String().substring(0, 10);
+                        final holiday = await ref.read(vendorMenuApiProvider).createHoliday(
+                          isoDate,
+                          reason: reasonCtrl.text.trim().isEmpty ? null : reasonCtrl.text.trim(),
+                        );
+                        if (!mounted) return;
+                        Navigator.of(ctx).pop();
+                        setState(() => _holidays = [..._holidays, holiday]..sort((a, b) {
+                          final da = a['date'] as String? ?? '';
+                          final db = b['date'] as String? ?? '';
+                          return da.compareTo(db);
+                        }));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Holiday added.'), backgroundColor: AppColors.primary),
+                        );
+                      } catch (e) {
+                        setSheetState(() => sheetLoading = false);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: Colors.red),
+                        );
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      disabledBackgroundColor: Colors.grey.shade300,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: sheetLoading
+                        ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                        : const Text('Add Holiday', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    reasonCtrl.dispose();
+  }
+
+  /// Shows a date+time picker and returns the selected DateTime (in local time).
+  Future<DateTime?> showDateTimePicker(BuildContext context) async {
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 30)),
+      builder: (ctx, child) => Theme(
+        data: Theme.of(ctx).copyWith(colorScheme: const ColorScheme.light(primary: AppColors.primary)),
+        child: child!,
+      ),
+    );
+    if (date == null || !context.mounted) return null;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(now),
+      builder: (ctx, child) => Theme(
+        data: Theme.of(ctx).copyWith(colorScheme: const ColorScheme.light(primary: AppColors.primary)),
+        child: child!,
+      ),
+    );
+    if (time == null) return null;
+    return DateTime(date.year, date.month, date.day, time.hour, time.minute);
+  }
+
+  String _fmtDateTime(DateTime dt) {
+    final d = '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
+    final h = dt.hour.toString().padLeft(2, '0');
+    final m = dt.minute.toString().padLeft(2, '0');
+    final suffix = dt.hour < 12 ? 'AM' : 'PM';
+    final h12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    return '$d at $h12:$m $suffix';
   }
 
   Widget _buildEmptySlots() {

@@ -744,6 +744,31 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
                 activeIndex: _activeCategoryIndex,
                 onTap: _scrollToCategory,
               )),
+        if (!menu.isOpen)
+          SliverToBoxAdapter(
+            child: Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.red.shade50,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.red.shade200),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.storefront_outlined, color: Colors.red.shade600, size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'This vendor is currently closed. You can browse the menu but cannot place orders.',
+                      style: TextStyle(color: Colors.red.shade700, fontSize: 13, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         // Menu items
         ...List.generate(categories.length, (catIdx) {
           final cat = categories[catIdx];
@@ -977,18 +1002,27 @@ class _VendorMenuScreenState extends ConsumerState<VendorMenuScreen> {
                   fontWeight: FontWeight.w700,
                   color: AppColors.textPrimary)),
         ),
-        ...category.items.map((item) => _buildMenuItem(item, acceptsOrders: menu.acceptsOrders)),
+        ...category.items.map((item) => _buildMenuItem(item, acceptsOrders: menu.acceptsOrders, isOpen: menu.isOpen)),
         const SizedBox(height: 8),
       ]),
     );
   }
 
-  Widget _buildMenuItem(MenuItemModel item, {bool acceptsOrders = true}) {
+  Widget _buildMenuItem(MenuItemModel item, {bool acceptsOrders = true, bool isOpen = true}) {
     final isOOS = !item.isAvailable;
-    final isBlocked = isOOS || !acceptsOrders;
+    final isBlocked = isOOS || !acceptsOrders || !isOpen;
     return GestureDetector(
       onTap: () async {
         if (isOOS) return;
+        if (!isOpen) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('This vendor is currently closed.'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+          return;
+        }
         if (!acceptsOrders) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(

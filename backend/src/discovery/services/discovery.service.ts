@@ -222,13 +222,27 @@ export class DiscoveryService {
       );
     });
 
+    // Batch-check holidays for today across all fetched vendors
+    const todayIstBatch = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    const todayMidnightBatch = new Date(
+      Date.UTC(todayIstBatch.getUTCFullYear(), todayIstBatch.getUTCMonth(), todayIstBatch.getUTCDate()),
+    );
+    const vendorIds = filtered.map((m) => m.vendor.id);
+    const holidaysToday = await this.prisma.vendorHoliday.findMany({
+      where: { vendor_id: { in: vendorIds }, date: todayMidnightBatch },
+      select: { vendor_id: true },
+    });
+    const holidayVendorIds = new Set(holidaysToday.map((h) => h.vendor_id));
+
     const data = filtered
       .map((m) => {
         const row = this.mapVendorRow(m, settings.subsidyAmount, settings.subsidyType);
         const activeSlotCategoryIds = this.computeActiveSlotCategoryIdsFromSlots(m.vendor.schedule_slots);
         return {
           ...row,
-          is_open: this.effectiveIsOpenGivenSlots(m.vendor.is_open, activeSlotCategoryIds),
+          is_open: holidayVendorIds.has(m.vendor.id)
+            ? false
+            : this.effectiveIsOpenGivenSlots(m.vendor.is_open, activeSlotCategoryIds),
         };
       })
       .sort((a, b) => {
@@ -295,8 +309,19 @@ export class DiscoveryService {
 
   async getMenu(vendorId: string, tenantId: string) {
     const cacheKey = `menu:${vendorId}:${tenantId}`;
+
+    // Check holiday BEFORE cache so a holiday day always returns is_open:false
+    const todayIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    const todayUtcMidnight = new Date(
+      Date.UTC(todayIst.getUTCFullYear(), todayIst.getUTCMonth(), todayIst.getUTCDate()),
+    );
+    const todayHoliday = await this.prisma.vendorHoliday.findUnique({
+      where: { vendor_id_date: { vendor_id: vendorId, date: todayUtcMidnight } },
+      select: { id: true, reason: true },
+    });
+
     const cached = await this.redis.get(cacheKey);
-    if (cached) return JSON.parse(cached) as unknown;
+    if (cached && !todayHoliday) return JSON.parse(cached) as unknown;
 
     const vendorProfile = await this.prisma.vendorProfile.findUnique({
       where: { id: vendorId },
@@ -399,7 +424,8 @@ export class DiscoveryService {
     }));
 
     const data = {
-      is_open: this.effectiveIsOpenGivenSlots(vendorProfile?.is_open ?? false, activeSlotCategoryIds),
+      is_open: todayHoliday ? false : this.effectiveIsOpenGivenSlots(vendorProfile?.is_open ?? false, activeSlotCategoryIds),
+      holiday_reason: todayHoliday?.reason ?? null,
       accepts_orders: vendorProfile?.accepts_orders ?? true,
       closing_time,
       cuisine: vendorProfile?.cuisine ?? null,

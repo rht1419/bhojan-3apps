@@ -246,6 +246,26 @@ export class AdminVendorController {
     return this.adminVendor.setVendorSlotAccess(vendorId, dto.can_edit_slots);
   }
 
+  // ORD-15: GET /admin/vendors/:id/capacity
+  @Get('vendors/:vendorId/capacity')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  getVendorCapacity(@Param('vendorId', ParseUUIDPipe) vendorId: string) {
+    return this.adminVendor.getVendorCapacity(vendorId);
+  }
+
+  // ORD-15: PATCH /admin/vendors/:id/capacity
+  @Patch('vendors/:vendorId/capacity')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.OPS_ADMIN, Role.SUPER_ADMIN)
+  overrideCapacity(
+    @Param('vendorId', ParseUUIDPipe) vendorId: string,
+    @Body() dto: { accepts_orders?: boolean; max_parallel?: number },
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.adminVendor.overrideCapacity(vendorId, dto, user.sub);
+  }
+
   // EP-79: Get menu curation items
   @Get('menu-curation')
   @HttpCode(HttpStatus.OK)

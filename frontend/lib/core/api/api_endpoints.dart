@@ -64,6 +64,9 @@ class ApiEndpoints {
   static String adminVendorCategories(String vendorId) =>
       '/admin/vendors/$vendorId/categories';
 
+  static String adminVendorCapacity(String vendorId) =>
+      '/admin/vendors/$vendorId/capacity';
+
   static const String delegates = '/admin/delegations'; // EP-30, EP-31
   static String delegateRevoke(String id) => '/admin/delegations/$id'; // EP-32
   static const String sessions = '/admin/sessions'; // EP-33
