@@ -1,3 +1,5 @@
+import 'package:bhojan_frontend/core/config/app_config.dart';
+import 'package:bhojan_frontend/core/utils/api_datetime.dart';
 import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/models/vendor_order_item.dart';
 import 'dart:convert';
@@ -63,17 +65,21 @@ class VendorOrderModel {
     return '${diff.inMinutes}m';
   }
 
-  /// Minutes remaining before the 30-min auto-reject fires.
+  /// Minutes remaining before auto-reject fires ([AppConfig.orderAutoRejectMinutes]).
   /// Only meaningful when status is placed.
   int get autoRejectMinsRemaining {
+    final windowSec = AppConfig.orderAutoRejectMinutes * 60;
     final elapsed = DateTime.now().difference(createdAt).inSeconds;
-    final remaining = (30 * 60) - elapsed;
-    return (remaining / 60).ceil().clamp(0, 30);
+    final remaining = windowSec - elapsed;
+    return (remaining / 60).ceil().clamp(0, AppConfig.orderAutoRejectMinutes);
   }
 
-  /// True when a PLACED order has less than 10 minutes before auto-reject.
-  bool get isApproachingTimeout =>
-      autoRejectMinsRemaining <= 10 && autoRejectMinsRemaining > 0;
+  /// True when a PLACED order is in the last ~1/3 of the auto-reject window.
+  bool get isApproachingTimeout {
+    final m = AppConfig.orderAutoRejectMinutes;
+    final threshold = m <= 15 ? 5 : 10;
+    return autoRejectMinsRemaining <= threshold && autoRejectMinsRemaining > 0;
+  }
 
   String get deliveryLabel {
     switch (deliveryType) {
@@ -102,7 +108,7 @@ class VendorOrderModel {
         (json['dietary_tags'] as List?)?.cast<String>() ?? [];
     final statusStr = (json['status'] as String?)?.toLowerCase() ?? 'placed';
     final status = _statusFromString(statusStr);
-    final rawEta = json['eta_mins'];
+    final rawEta = json['eta_mins'] ?? json['eta_minutes'];
     final etaDisplay =
         rawEta != null ? '${rawEta}m' : (json['eta'] as String? ?? '—');
 
@@ -127,7 +133,9 @@ class VendorOrderModel {
       id: (json['id'] ?? json['order_id'] ?? '') as String,
       orderNumber: json['order_number'] as String? ?? '',
       createdAt: (json['created_at'] ?? json['placed_at']) != null
-          ? DateTime.parse((json['created_at'] ?? json['placed_at']) as String)
+          ? parseApiDateTimeToLocal(
+              (json['created_at'] ?? json['placed_at']).toString(),
+            )
           : DateTime.now(),
       itemsCount: _asNum(json['items_count'])?.toInt() ??
           _asNum(json['item_count'])?.toInt() ??
@@ -153,9 +161,9 @@ class VendorOrderModel {
       deliveryAddress: json['delivery_address'] as String?,
       isPriority: json['is_priority'] as bool? ?? false,
       isPreOrder: (json['type'] as String?)?.toUpperCase() == 'PRE_ORDER',
-      scheduledFor: json['scheduled_for'] != null
-          ? DateTime.tryParse(json['scheduled_for'] as String)
-          : null,
+      scheduledFor: tryParseApiDateTimeToLocal(
+        json['scheduled_for']?.toString(),
+      ),
     );
   }
 

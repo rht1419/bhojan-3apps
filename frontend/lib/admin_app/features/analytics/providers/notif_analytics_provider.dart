@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:bhojan_frontend/core/utils/api_datetime.dart';
 import 'package:bhojan_frontend/admin_app/features/analytics/models/notif_analytics_model.dart';
 import 'package:bhojan_frontend/admin_app/features/analytics/services/admin_analytics_service.dart';
 
@@ -91,7 +92,7 @@ class AdminNotifAnalyticsNotifier extends StateNotifier<AdminNotifAnalyticsState
           ctr: (kpisJson['ctr'] ?? 0).toDouble(),
         ),
         trend: trendJson.map((t) => NotifTrendPoint(
-          date: DateTime.parse(t['date']),
+          date: parseApiDateTimeToLocal(t['date'].toString()),
           volume: t['volume'] ?? 0,
           openRate: (t['openRate'] ?? 0).toDouble(),
           clickRate: (t['clickRate'] ?? 0).toDouble(),

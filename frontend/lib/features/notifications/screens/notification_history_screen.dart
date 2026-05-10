@@ -42,6 +42,11 @@ class _NotificationHistoryScreenState extends ConsumerState<NotificationHistoryS
           onPressed: () => context.pop(),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Notification preferences',
+            icon: const Icon(Icons.tune, color: AppColors.primary),
+            onPressed: () => context.push('/notification-preferences'),
+          ),
           TextButton(
             onPressed: () => ref.read(notificationsProvider.notifier).markAllAsRead(),
             child: Text(

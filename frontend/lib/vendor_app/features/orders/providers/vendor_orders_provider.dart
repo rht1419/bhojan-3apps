@@ -79,6 +79,7 @@ class VendorOrdersNotifier
       final capacity = await _safeGetCapacity();
       return VendorOrdersState(
         orders: _sortWithPriorityFirst(orders),
+        connectionStatus: RealtimeStatus.reconnecting,
         currentCapacity: capacity['current_active'] as int? ?? 0,
         maxCapacity: capacity['max_capacity'] as int? ?? 20,
         isAcceptingOrders: capacity['is_accepting_orders'] as bool? ?? true,

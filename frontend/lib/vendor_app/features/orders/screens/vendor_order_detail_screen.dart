@@ -48,15 +48,6 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
     );
   }
 
-  void _showComingSoon(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
   Future<void> _handleReject(BuildContext context, String orderId) async {
     showModalBottomSheet(
       context: context,

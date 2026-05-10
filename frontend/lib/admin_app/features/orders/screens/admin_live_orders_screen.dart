@@ -6,7 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:bhojan_frontend/core/theme/app_colors.dart';
 import 'package:bhojan_frontend/core/theme/app_text_styles.dart';
 import 'package:bhojan_frontend/features/orders/models/order_tracker_model.dart';
-import 'package:bhojan_frontend/admin_app/features/orders/providers/admin_orders_provider.dart' hide DateTimeRange;
+import 'package:bhojan_frontend/admin_app/features/orders/providers/admin_orders_provider.dart';
 import 'package:bhojan_frontend/admin_app/features/orders/services/admin_orders_service.dart';
 import 'package:bhojan_frontend/admin_app/features/orders/models/admin_order_model.dart';
 

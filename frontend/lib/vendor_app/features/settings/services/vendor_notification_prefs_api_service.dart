@@ -23,13 +23,26 @@ class VendorNotificationPrefsApiService {
     return Exception(message);
   }
 
+  static Map<String, dynamic> _asStringKeyMap(dynamic data) {
+    if (data == null) return {};
+    if (data is Map<String, dynamic>) return Map<String, dynamic>.from(data);
+    if (data is Map) {
+      return Map<String, dynamic>.fromEntries(
+        data.entries.map((e) => MapEntry(e.key.toString(), e.value)),
+      );
+    }
+    return {};
+  }
+
   Future<Map<String, dynamic>> getNotificationPrefs() async {
     try {
       final res = await _client.get(ApiEndpoints.vendorSettingsNotifications);
-      final body = res.data as Map<String, dynamic>;
-      final data = body['data'];
-      if (data is Map<String, dynamic>) return Map<String, dynamic>.from(data);
-      return {};
+      final body = res.data;
+      if (body is! Map) return {};
+      final mapBody = _asStringKeyMap(body);
+      final fromData = _asStringKeyMap(mapBody['data']);
+      if (fromData.isNotEmpty) return fromData;
+      return mapBody;
     } on DioException catch (e) {
       throw _parseError(e);
     }
@@ -40,10 +53,12 @@ class VendorNotificationPrefsApiService {
     try {
       final res =
           await _client.patch(ApiEndpoints.vendorSettingsNotifications, data: patch);
-      final body = res.data as Map<String, dynamic>;
-      final data = body['data'];
-      if (data is Map<String, dynamic>) return Map<String, dynamic>.from(data);
-      return {};
+      final body = res.data;
+      if (body is! Map) return {};
+      final mapBody = _asStringKeyMap(body);
+      final fromData = _asStringKeyMap(mapBody['data']);
+      if (fromData.isNotEmpty) return fromData;
+      return mapBody;
     } on DioException catch (e) {
       throw _parseError(e);
     }

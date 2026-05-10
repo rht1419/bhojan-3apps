@@ -1,8 +1,6 @@
 import { Processor, Process } from '@nestjs/bull';
-import { InjectQueue } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import type { Job } from 'bull';
-import type { Queue } from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorGateway } from '../vendor/gateways/vendor.gateway.js';
 import { FcmService } from '../notifications/fcm.service.js';
@@ -22,7 +20,6 @@ export class OrderDispatchProcessor {
     private readonly vendorGateway: VendorGateway,
     private readonly fcmService: FcmService,
     private readonly ordersGateway: OrdersGateway,
-    @InjectQueue('vendor-auto-status') private readonly autoStatusQueue: Queue,
   ) {}
 
   @Process('dispatch')
@@ -69,6 +66,7 @@ export class OrderDispatchProcessor {
         delivery_address: order.delivery_address,
         is_priority: order.is_priority,
         eta_minutes: order.eta_minutes,
+        eta_mins: order.eta_minutes,
         scheduled_for: order.scheduled_for,
         placed_at: order.placed_at,
         total_amount: order.total_amount,
@@ -108,14 +106,8 @@ export class OrderDispatchProcessor {
         },
       });
 
-      await this.autoStatusQueue.add(
-        'auto-status',
-        {
-          type: 'AUTO_REJECT',
-          order_id: order_id,
-        },
-        { delay: 30 * 60 * 1000, jobId: `auto-reject-${order_id}` },
-      );
+      // Auto-reject is scheduled once in OrdersService (job id auto-reject:<orderId>).
+      // Do not enqueue here — duplicate jobs used a legacy id and were not cancelled on accept.
 
       this.ordersGateway.emitMyOrdersRefresh(order.user_id);
 

@@ -50,6 +50,7 @@ export class AdminBroadcastService {
         body: dto.body,
         data: dto.data || {},
         segment_type: dto.segment.type,
+        deep_link: dto.deep_link ?? null,
       });
       return { broadcast_id: broadcast.id, status: 'QUEUED' };
     } else {
@@ -62,6 +63,7 @@ export class AdminBroadcastService {
         body: dto.body,
         data: dto.data || {},
         segment_type: dto.segment.type,
+        deep_link: dto.deep_link ?? null,
       }, {
         delay: new Date(dto.schedule_at).getTime() - Date.now(),
       });

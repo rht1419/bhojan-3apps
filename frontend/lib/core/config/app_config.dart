@@ -47,4 +47,17 @@ class AppConfig {
       supabaseUrl.isNotEmpty &&
       supabaseAnonKey.isNotEmpty &&
       supabaseClientInitialized;
+
+  /// Vendor PLACED-order auto-reject window (minutes). Keep in sync with backend `ORDER_AUTO_REJECT_MINUTES`.
+  static int get orderAutoRejectMinutes {
+    const fromDart =
+        int.fromEnvironment('ORDER_AUTO_REJECT_MINUTES', defaultValue: 0);
+    if (fromDart > 0) return fromDart;
+    if (dotenv.isInitialized) {
+      final raw = dotenv.maybeGet('ORDER_AUTO_REJECT_MINUTES')?.trim();
+      final parsed = int.tryParse(raw ?? '');
+      if (parsed != null && parsed > 0) return parsed;
+    }
+    return 30;
+  }
 }

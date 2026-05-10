@@ -1,3 +1,5 @@
+import 'package:bhojan_frontend/core/utils/api_datetime.dart';
+
 class CartItem {
   final String id;
   final String menuId;
@@ -32,7 +34,14 @@ class CartItem {
   })  : unitPrice = unitPrice ?? basePrice,
         subtotal = subtotal ?? ((unitPrice ?? basePrice) * quantity);
 
-  double get totalPrice => unitPrice * quantity;
+  /// Line total from the API: (base + variant delta + add-ons per unit) × quantity.
+  double get lineTotal => subtotal;
+
+  /// Effective unit price for display (matches [lineTotal] / quantity).
+  double get displayUnitPrice =>
+      quantity > 0 ? lineTotal / quantity : unitPrice;
+
+  double get totalPrice => lineTotal;
 
   static String _firstNonEmptyString(List<dynamic> values, {String fallback = ''}) {
     for (final value in values) {
@@ -189,31 +198,43 @@ class Cart {
     this.grandTotalPreview = 0.0,
   });
 
-  double get subtotal => items.fold(0, (sum, item) => sum + item.totalPrice);
+  double get subtotal =>
+      items.fold(0.0, (sum, item) => sum + item.lineTotal);
   double get tax => taxPreview > 0 ? taxPreview : subtotal * 0.05;
   double get grandTotal =>
       grandTotalPreview > 0 ? grandTotalPreview : subtotal + tax - promoDiscount;
 
   factory Cart.fromJson(Map<String, dynamic> json) {
     final rawItems = (json['items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    final vendorInfo = json['vendor'] as Map<String, dynamic>?;
+    final vendorInfo = json['vendor'] is Map
+        ? Map<String, dynamic>.from(json['vendor'] as Map)
+        : null;
+
+    String resolvedVendorName = '';
+    for (final candidate in [
+      json['vendor_name'],
+      json['vendorName'],
+      vendorInfo?['business_name'],
+      vendorInfo?['name'],
+      vendorInfo?['title'],
+      vendorInfo?['store_name'],
+    ]) {
+      if (candidate is String && candidate.trim().isNotEmpty) {
+        resolvedVendorName = candidate.trim();
+        break;
+      }
+    }
 
     return Cart(
       cartSessionId: (json['cart_id'] ?? json['id'] ?? '') as String,
       vendorId: (json['vendor_id'] ?? vendorInfo?['id'] ?? '') as String,
-      vendorName: (json['vendor_name'] ??
-              vendorInfo?['business_name'] ??
-              vendorInfo?['name'] ??
-              vendorInfo?['title'] ??
-              '') as String,
+      vendorName: resolvedVendorName,
       tenantId: (json['tenant_id'] as String?) ?? '',
       isVendorOpen: json['is_vendor_open'] as bool? ?? true,
       vendorHint: json['vendor_hint'] as String? ?? '',
       items: rawItems.map(CartItem.fromJson).toList(),
       status: json['status'] as String? ?? 'ACTIVE',
-      expiresAt: json['expires_at'] != null
-          ? DateTime.tryParse(json['expires_at'] as String)
-          : null,
+      expiresAt: tryParseApiDateTimeToLocal(json['expires_at']?.toString()),
       promoDiscount: (json['promo_discount'] as num?)?.toDouble() ?? 0.0,
       taxPreview: (json['tax_preview'] as num?)?.toDouble() ?? 0.0,
       grandTotalPreview: (json['grand_total_preview'] as num?)?.toDouble() ?? 0.0,

@@ -3,19 +3,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/api_datetime.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../menu/providers/vendor_menu_provider.dart';
+import '../../menu/services/vendor_menu_api_service.dart';
 
 class VendorPromoModel {
   final String id;
   final String title;
   final String imageUrl;
-  final String type; // e.g. "Main App Carousel", "Category Header"
+  final String type;
   final DateTime startDate;
   final DateTime endDate;
   final int impressions;
   final int clicks;
-  final String status; // ACTIVE, ENDING_SOON
+  final String status;
+  final String phase;
+  final String? ctaText;
 
   VendorPromoModel({
     required this.id,
@@ -27,9 +31,50 @@ class VendorPromoModel {
     required this.impressions,
     required this.clicks,
     required this.status,
+    required this.phase,
+    this.ctaText,
   });
 
   double get ctr => impressions == 0 ? 0 : (clicks / impressions) * 100;
+
+  bool get endingSoon {
+    if (phase != 'live') return false;
+    final left = endDate.difference(DateTime.now());
+    return left.inHours > 0 && left.inHours <= 36;
+  }
+
+  factory VendorPromoModel.fromApiMap(Map<String, dynamic> e) {
+    String typeLabel = 'Promotion';
+    final type = (e['target_type'] ?? e['type'])?.toString();
+    if (type == 'VENDOR') typeLabel = 'Vendor feature';
+    if (type == 'MENU_ITEM') typeLabel = 'Dish promotion';
+    if (type == 'MENU_CATEGORY') typeLabel = 'Category highlight';
+
+    DateTime coerceDate(Iterable<String> keys) {
+      for (final k in keys) {
+        final v = e[k];
+        if (v != null) {
+          final d = tryParseApiDateTimeToLocal(v.toString());
+          if (d != null) return d;
+        }
+      }
+      return DateTime.now();
+    }
+
+    return VendorPromoModel(
+      id: e['id']?.toString() ?? '',
+      title: e['title']?.toString() ?? 'Untitled',
+      imageUrl: e['image_url']?.toString() ?? '',
+      type: typeLabel,
+      startDate: coerceDate(const ['start_date', 'start_at']),
+      endDate: coerceDate(const ['end_date', 'end_at']),
+      impressions: (e['impressions'] as num?)?.toInt() ?? 0,
+      clicks: (e['clicks'] as num?)?.toInt() ?? 0,
+      status: e['status']?.toString() ?? 'ACTIVE',
+      phase: e['phase']?.toString() ?? 'live',
+      ctaText: e['cta_text']?.toString(),
+    );
+  }
 }
 
 class VendorPromotionsScreen extends ConsumerStatefulWidget {
@@ -41,8 +86,11 @@ class VendorPromotionsScreen extends ConsumerStatefulWidget {
 
 class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen> {
   bool _isLoading = true;
-
-  List<VendorPromoModel> _promotions = [];
+  String? _errorMessage;
+  VendorPromotionsBundle _bundle = VendorPromotionsBundle.empty();
+  List<VendorPromoModel> _live = [];
+  List<VendorPromoModel> _upcoming = [];
+  List<VendorPromoModel> _past = [];
 
   @override
   void initState() {
@@ -51,36 +99,22 @@ class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen>
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
     try {
-      final res = await ref.read(vendorMenuApiProvider).getPromotions();
-      _promotions = res.map((e) {
-        String typeLabel = 'Promotion';
-        final type = e['type']?.toString();
-        if (type == 'VENDOR') typeLabel = 'Vendor Feature';
-        if (type == 'MENU_ITEM') typeLabel = 'Dish Promotion';
-        if (type == 'MENU_CATEGORY') typeLabel = 'Category Highlight';
-
-        return VendorPromoModel(
-          id: e['id']?.toString() ?? '',
-          title: e['title']?.toString() ?? '',
-          imageUrl: e['image_url']?.toString() ?? '',
-          type: typeLabel,
-          startDate: e['start_date'] != null ? DateTime.tryParse(e['start_date']) ?? DateTime.now() : DateTime.now(),
-          endDate: e['end_date'] != null ? DateTime.tryParse(e['end_date']) ?? DateTime.now() : DateTime.now(),
-          impressions: (e['impressions'] as num?)?.toInt() ?? 0,
-          clicks: (e['clicks'] as num?)?.toInt() ?? 0,
-          status: e['status']?.toString() ?? 'ACTIVE',
-        );
-      }).toList();
+      final bundle = await ref.read(vendorMenuApiProvider).getPromotions();
+      _bundle = bundle;
+      _live = bundle.live.map(VendorPromoModel.fromApiMap).toList();
+      _upcoming = bundle.upcoming.map(VendorPromoModel.fromApiMap).toList();
+      _past = bundle.past.map(VendorPromoModel.fromApiMap).toList();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to load promotions: $e'), backgroundColor: Colors.red),
-        );
-      }
+      _errorMessage = e.toString();
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -92,157 +126,184 @@ class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen>
         backgroundColor: AppColors.neutral,
         elevation: 0,
         centerTitle: false,
-        title: Text('Active Promotions', style: GoogleFonts.plusJakartaSans(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+        title: Text(
+          'Promotional banners',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            color: AppColors.textPrimary,
+          ),
+        ),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-          : RefreshIndicator(
-              onRefresh: _loadData,
-              color: AppColors.primary,
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Monitor the performance and reach of your current marketing campaigns across the platform.',
-                      style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600, height: 1.5),
+          : _errorMessage != null
+              ? _buildError()
+              : RefreshIndicator(
+                  onRefresh: _loadData,
+                  color: AppColors.primary,
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Banners managed by your tenant that mention your storefront, dishes, or categories. '
+                          'Live = shown in the app now; Scheduled = not started; Ended = finished in the last 90 days.',
+                          style: AppTextStyles.bodyMedium.copyWith(
+                            color: Colors.grey.shade600,
+                            height: 1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        _buildCountSummary(),
+                        const SizedBox(height: 20),
+                        if (_bundle.totalCount == 0) ...[
+                          _buildEmptyState(),
+                        ] else ...[
+                          _sectionTitle('Live now', _bundle.counts['live'] ?? _live.length, Icons.play_circle_outline),
+                          const SizedBox(height: 12),
+                          if (_live.isEmpty)
+                            _sectionEmpty('No banners are live in the current date range.')
+                          else
+                            ..._live.map((p) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 16),
+                                  child: _buildPromoCard(p),
+                                )),
+                          const SizedBox(height: 8),
+                          _sectionTitle('Scheduled', _bundle.counts['upcoming'] ?? _upcoming.length, Icons.schedule),
+                          const SizedBox(height: 12),
+                          if (_upcoming.isEmpty)
+                            _sectionEmpty('Nothing scheduled yet.')
+                          else
+                            ..._upcoming.map((p) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 16),
+                                  child: _buildPromoCard(p),
+                                )),
+                          const SizedBox(height: 8),
+                          _sectionTitle('Recently ended (90 days)', _bundle.counts['past'] ?? _past.length, Icons.history),
+                          const SizedBox(height: 12),
+                          if (_past.isEmpty)
+                            _sectionEmpty('No ended campaigns in the last 90 days.')
+                          else
+                            ..._past.map((p) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 16),
+                                  child: _buildPromoCard(p),
+                                )),
+                        ],
+                        const SizedBox(height: 32),
+                      ],
                     ),
-                    const SizedBox(height: 16),
-                    _buildSystemStatus(),
-                    const SizedBox(height: 24),
-                    _buildOverviewStats(),
-                    const SizedBox(height: 32),
-                    Text('Active Tenant Banners', style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-                    const SizedBox(height: 16),
-                    if (_promotions.isEmpty)
-                      _buildEmptyState()
-                    else
-                      ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: _promotions.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 20),
-                        itemBuilder: (context, index) => _buildPromoCard(_promotions[index]),
-                      ),
-                    const SizedBox(height: 24),
-                    _buildUpcomingOpportunities(),
-                    const SizedBox(height: 40),
-                  ],
+                  ),
                 ),
-              ),
+    );
+  }
+
+  Widget _buildError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.cloud_off_outlined, size: 48, color: Colors.grey.shade400),
+            const SizedBox(height: 16),
+            Text(
+              'Could not load banners',
+              style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w700),
             ),
-    );
-  }
-
-  Widget _buildSystemStatus() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.green.shade50,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.green.shade100),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.check_circle_outline, color: Colors.green.shade700, size: 16),
-          const SizedBox(width: 8),
-          Text('System Status · Healthy', style: AppTextStyles.labelMedium.copyWith(color: Colors.green.shade700)),
-        ],
+            const SizedBox(height: 8),
+            Text(
+              _errorMessage!,
+              textAlign: TextAlign.center,
+              style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600),
+            ),
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: _loadData,
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildOverviewStats() {
-    final activeCount = _promotions.where((p) => p.status == 'ACTIVE').length;
-    final totalReach = _promotions.fold(0, (sum, p) => sum + p.impressions);
-    final totalClicks = _promotions.fold(0, (sum, p) => sum + p.clicks);
-
-    return Column(
+  Widget _sectionTitle(String label, int count, IconData icon) {
+    return Row(
       children: [
-        _buildStatCard(
-          icon: Icons.campaign_outlined,
-          title: 'ACTIVE PROMOTIONS',
-          value: activeCount.toString().padLeft(2, '0'),
-          subtitle: 'campaigns running',
-          valueColor: AppColors.textPrimary,
+        Icon(icon, size: 22, color: AppColors.primary),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            label,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
+            ),
+          ),
         ),
-        const SizedBox(height: 12),
-        _buildStatCard(
-          icon: Icons.visibility_outlined,
-          title: 'TOTAL REACH',
-          value: _formatNumber(totalReach),
-          subtitle: '',
-          valueColor: AppColors.textPrimary,
-        ),
-        const SizedBox(height: 12),
-        _buildStatCard(
-          icon: Icons.touch_app_outlined,
-          title: 'TOTAL ENGAGEMENT',
-          value: _formatNumber(totalClicks),
-          subtitle: 'clicks across all',
-          valueColor: Colors.white,
-          backgroundColor: AppColors.primary,
-          titleColor: Colors.white70,
-          subtitleColor: Colors.white70,
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.grey.shade300),
+          ),
+          child: Text(
+            '$count',
+            style: GoogleFonts.manrope(fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildStatCard({
-    required IconData icon,
-    required String title,
-    required String value,
-    required String subtitle,
-    String? trendValue,
-    Color backgroundColor = Colors.white,
-    Color titleColor = Colors.grey,
-    Color valueColor = AppColors.textPrimary,
-    Color subtitleColor = Colors.grey,
-  }) {
+  Widget _sectionEmpty(String message) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        message,
+        style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500, fontSize: 13),
+      ),
+    );
+  }
+
+  Widget _buildCountSummary() {
+    final live = _bundle.counts['live'] ?? _live.length;
+    final up = _bundle.counts['upcoming'] ?? _upcoming.length;
+    final past = _bundle.counts['past'] ?? _past.length;
+    final total = _bundle.totalCount;
+
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: backgroundColor,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: backgroundColor == Colors.white ? [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10)] : null,
+        border: Border.all(color: Colors.grey.shade200),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 8, offset: const Offset(0, 2)),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: titleColor == Colors.grey ? Colors.grey.shade100 : Colors.white.withValues(alpha: 0.2),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, size: 16, color: titleColor == Colors.grey ? Colors.grey.shade700 : Colors.white),
-              ),
-              const SizedBox(width: 8),
-              Text(title, style: AppTextStyles.labelMedium.copyWith(color: titleColor, letterSpacing: 0.5)),
-            ],
+          Text(
+            'Overview',
+            style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
             children: [
-              Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 32, fontWeight: FontWeight.bold, color: valueColor)),
+              _countChip('Total', total, AppColors.textPrimary),
               const SizedBox(width: 8),
-              if (trendValue != null)
-                Row(
-                  children: [
-                    Icon(Icons.trending_up, size: 16, color: Colors.green.shade600),
-                    const SizedBox(width: 4),
-                    Text(trendValue, style: AppTextStyles.labelMedium.copyWith(color: Colors.green.shade600)),
-                  ],
-                ),
-              if (subtitle.isNotEmpty)
-                Text(subtitle, style: AppTextStyles.bodyMedium.copyWith(color: subtitleColor)),
+              _countChip('Live', live, Colors.green.shade700),
+              const SizedBox(width: 8),
+              _countChip('Scheduled', up, Colors.blue.shade700),
+              const SizedBox(width: 8),
+              _countChip('Ended', past, Colors.grey.shade700),
             ],
           ),
         ],
@@ -250,7 +311,48 @@ class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen>
     );
   }
 
+  Widget _countChip(String label, int value, Color fg) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        decoration: BoxDecoration(
+          color: fg.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          children: [
+            Text(
+              '$value',
+              style: GoogleFonts.plusJakartaSans(fontSize: 20, fontWeight: FontWeight.w800, color: fg),
+            ),
+            Text(
+              label,
+              style: AppTextStyles.labelMedium.copyWith(color: fg.withValues(alpha: 0.85), fontSize: 10),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Color _statusBadgeColor(VendorPromoModel promo) {
+    switch (promo.status) {
+      case 'ACTIVE':
+        return Colors.green.shade700;
+      case 'SCHEDULED':
+        return Colors.blue.shade700;
+      case 'PAUSED':
+        return Colors.orange.shade800;
+      case 'ENDED':
+        return Colors.grey.shade700;
+      default:
+        return Colors.grey.shade600;
+    }
+  }
+
   Widget _buildPromoCard(VendorPromoModel promo) {
+    final badgeColor = _statusBadgeColor(promo);
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -261,7 +363,6 @@ class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Image Banner
           Stack(
             children: [
               Container(
@@ -273,12 +374,12 @@ class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen>
                         promo.imageUrl,
                         fit: BoxFit.cover,
                         errorBuilder: (_, __, ___) => Center(
-                            child: Icon(Icons.broken_image_outlined,
-                                size: 40, color: Colors.grey.shade300)),
+                          child: Icon(Icons.broken_image_outlined, size: 40, color: Colors.grey.shade300),
+                        ),
                       )
                     : Center(
-                        child: Icon(Icons.image_outlined,
-                            size: 40, color: Colors.grey.shade300)),
+                        child: Icon(Icons.image_outlined, size: 40, color: Colors.grey.shade300),
+                      ),
               ),
               Positioned(
                 top: 12,
@@ -286,12 +387,16 @@ class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen>
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: promo.status == 'ACTIVE' ? Colors.green.shade700.withValues(alpha: 0.9) : Colors.grey.shade700.withValues(alpha: 0.9),
+                    color: badgeColor.withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    promo.status,
-                    style: AppTextStyles.labelMedium.copyWith(color: Colors.white, fontSize: 10, letterSpacing: 0.5),
+                    promo.status.replaceAll('_', ' '),
+                    style: AppTextStyles.labelMedium.copyWith(
+                      color: Colors.white,
+                      fontSize: 10,
+                      letterSpacing: 0.5,
+                    ),
                   ),
                 ),
               ),
@@ -303,41 +408,65 @@ class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: Text(promo.title, style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                      child: Text(
+                        promo.title,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(8)),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade100,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.layers_outlined, size: 14, color: Colors.grey.shade600),
                           const SizedBox(width: 6),
-                          Text(promo.type, style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade700, fontSize: 10)),
+                          Text(
+                            promo.type,
+                            style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade700, fontSize: 10),
+                          ),
                         ],
                       ),
                     ),
                   ],
                 ),
+                if (promo.ctaText != null && promo.ctaText!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'CTA: ${promo.ctaText}',
+                    style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600, fontSize: 12),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 Row(
                   children: [
                     Icon(Icons.calendar_today_outlined, size: 14, color: Colors.grey.shade500),
                     const SizedBox(width: 6),
-                    Text(
-                      '${_formatDate(promo.startDate)} - ${_formatDate(promo.endDate)}',
-                      style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600, fontSize: 12),
+                    Expanded(
+                      child: Text(
+                        '${_formatDate(promo.startDate)} → ${_formatDate(promo.endDate)}',
+                        style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600, fontSize: 12),
+                      ),
                     ),
-                    if (promo.status == 'ENDING SOON')
-                      Text(' [Ends Tomorrow]', style: AppTextStyles.bodyMedium.copyWith(color: Colors.red.shade400, fontSize: 12)),
+                    if (promo.endingSoon)
+                      Text(
+                        ' · Ending soon',
+                        style: AppTextStyles.bodyMedium.copyWith(color: Colors.orange.shade800, fontSize: 12),
+                      ),
                   ],
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
                 const Divider(height: 1),
                 const SizedBox(height: 16),
                 Row(
@@ -346,9 +475,19 @@ class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('IMPRESSIONS', style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade500, fontSize: 10, letterSpacing: 0.5)),
+                          Text(
+                            'IMPRESSIONS',
+                            style: AppTextStyles.labelMedium.copyWith(
+                              color: Colors.grey.shade500,
+                              fontSize: 10,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
                           const SizedBox(height: 4),
-                          Text(_formatNumber(promo.impressions), style: GoogleFonts.manrope(fontSize: 16, fontWeight: FontWeight.bold)),
+                          Text(
+                            _formatNumber(promo.impressions),
+                            style: GoogleFonts.manrope(fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
                         ],
                       ),
                     ),
@@ -356,16 +495,35 @@ class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('TOTAL CLICKS', style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade500, fontSize: 10, letterSpacing: 0.5)),
+                          Text(
+                            'CLICKS',
+                            style: AppTextStyles.labelMedium.copyWith(
+                              color: Colors.grey.shade500,
+                              fontSize: 10,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
                           const SizedBox(height: 4),
                           Row(
                             children: [
-                              Text(_formatNumber(promo.clicks), style: GoogleFonts.manrope(fontSize: 16, fontWeight: FontWeight.bold)),
+                              Text(
+                                _formatNumber(promo.clicks),
+                                style: GoogleFonts.manrope(fontSize: 16, fontWeight: FontWeight.bold),
+                              ),
                               const SizedBox(width: 8),
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(color: Colors.green.shade50, borderRadius: BorderRadius.circular(4)),
-                                child: Text('${promo.ctr.toStringAsFixed(1)}% CTR', style: AppTextStyles.labelMedium.copyWith(color: Colors.green.shade700, fontSize: 10)),
+                                decoration: BoxDecoration(
+                                  color: Colors.green.shade50,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  '${promo.ctr.toStringAsFixed(1)}% CTR',
+                                  style: AppTextStyles.labelMedium.copyWith(
+                                    color: Colors.green.shade700,
+                                    fontSize: 10,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
@@ -373,46 +531,9 @@ class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen>
                       ),
                     ),
                   ],
-                )
+                ),
               ],
             ),
-          )
-        ],
-      ),
-    );
-  }
-
-  Widget _buildUpcomingOpportunities() {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: Colors.grey.shade200, shape: BoxShape.circle),
-            child: Icon(Icons.event_available_outlined, color: Colors.grey.shade700),
-          ),
-          const SizedBox(height: 16),
-          Text('Upcoming Opportunities', style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          Text(
-            'There are currently no new promotion slots available for your vendor tier. Check back soon for holiday season campaign opportunities.',
-            textAlign: TextAlign.center,
-            style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600, height: 1.5),
-          ),
-          const SizedBox(height: 20),
-          OutlinedButton(
-            onPressed: () {},
-            style: OutlinedButton.styleFrom(
-              side: BorderSide(color: Colors.grey.shade300),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            child: Text('View Campaign Calendar', style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade700)),
           ),
         ],
       ),
@@ -431,12 +552,15 @@ class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen>
         children: [
           Icon(Icons.campaign_outlined, size: 48, color: Colors.grey.shade300),
           const SizedBox(height: 16),
-          Text('No active promotions', style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.bold)),
+          Text(
+            'No banners yet',
+            style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
           const SizedBox(height: 8),
           Text(
-            'There are no active promotions featuring you right now.',
+            'When your tenant runs a campaign that targets your vendor, dish, or category, it will appear here with dates and performance.',
             textAlign: TextAlign.center,
-            style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500),
+            style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500, height: 1.4),
           ),
         ],
       ),
@@ -445,12 +569,12 @@ class _VendorPromotionsScreenState extends ConsumerState<VendorPromotionsScreen>
 
   String _formatDate(DateTime date) {
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return '${months[date.month - 1]} ${date.day}';
+    return '${months[date.month - 1]} ${date.day}, ${date.year}';
   }
 
   String _formatNumber(int num) {
     if (num >= 1000) {
-      return '${(num / 1000).toStringAsFixed(1)}k'; // 45.2k
+      return '${(num / 1000).toStringAsFixed(1)}k';
     }
     return num.toString();
   }

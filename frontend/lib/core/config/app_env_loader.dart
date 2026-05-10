@@ -10,12 +10,18 @@ Future<void> loadAppEnv() async {
   const dartSupabaseAnon =
       String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: '');
   const dartApiBase = String.fromEnvironment('API_BASE_URL', defaultValue: '');
+  const dartAutoRejectMins =
+      String.fromEnvironment('ORDER_AUTO_REJECT_MINUTES', defaultValue: '');
 
   final mergeWith = <String, String>{};
   if (dartSupabaseUrl.isNotEmpty) mergeWith['SUPABASE_URL'] = dartSupabaseUrl;
-  if (dartSupabaseAnon.isNotEmpty)
+  if (dartSupabaseAnon.isNotEmpty) {
     mergeWith['SUPABASE_ANON_KEY'] = dartSupabaseAnon;
+  }
   if (dartApiBase.isNotEmpty) mergeWith['API_BASE_URL'] = dartApiBase;
+  if (dartAutoRejectMins.isNotEmpty) {
+    mergeWith['ORDER_AUTO_REJECT_MINUTES'] = dartAutoRejectMins;
+  }
 
   try {
     await dotenv.load(

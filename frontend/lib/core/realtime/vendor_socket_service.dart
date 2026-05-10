@@ -41,14 +41,18 @@ class VendorSocketService {
     if (_connected) return;
 
     final token = await _storage.getAccessToken();
-    if (token == null) return;
+    if (token == null) {
+      _emit(VendorSocketEvent.disconnected, {});
+      return;
+    }
 
     final baseUrl = AppConfig.apiBaseUrl;
 
     _socket = sio.io(
       '$baseUrl/vendor',
       sio.OptionBuilder()
-          .setTransports(['websocket'])
+          // Polling fallback helps reverse proxies / mobile networks where pure websocket fails.
+          .setTransports(['websocket', 'polling'])
           .setAuth({'token': token})
           .disableAutoConnect()
           .build(),
@@ -57,6 +61,11 @@ class VendorSocketService {
     _socket!.onConnect((_) {
       _connected = true;
       _emit(VendorSocketEvent.connected, {});
+    });
+
+    _socket!.on('connect_error', (_) {
+      _connected = false;
+      _emit(VendorSocketEvent.disconnected, {});
     });
 
     _socket!.onDisconnect((_) async {

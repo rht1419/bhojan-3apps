@@ -1,6 +1,8 @@
 // ── Admin Discovery Models ──────────────────────────────────────────
 // Covers screens A-13 → A-20
 
+import 'package:bhojan_frontend/core/utils/api_datetime.dart';
+
 /// A-13: Site (Floor/Location) within a tenant campus
 class TenantSite {
   final String id;
@@ -328,8 +330,8 @@ class AdminPromotion {
       targetId: json['target_id'] as String?,
       siteId: json['site_id'] as String?,
       siteName: json['site_name'] as String?,
-      startAt: json['start_at'] != null ? DateTime.tryParse(json['start_at'].toString()) : null,
-      endAt: json['end_at'] != null ? DateTime.tryParse(json['end_at'].toString()) : null,
+      startAt: tryParseApiDateTimeToLocal(json['start_at']?.toString()),
+      endAt: tryParseApiDateTimeToLocal(json['end_at']?.toString()),
       displayOrder: (json['display_order'] as num?)?.toInt() ?? 0,
       isActive: json['is_active'] as bool? ?? true,
       clickCount: (json['click_count'] as num?)?.toInt() ??
@@ -379,7 +381,7 @@ class AdminReview {
       userName: json['user_name'] as String?,
       rating: (json['rating'] as num?)?.toInt() ?? 0,
       reviewText: json['review_text'] as String?,
-      createdAt: json['created_at'] != null ? DateTime.tryParse(json['created_at'].toString()) : null,
+      createdAt: tryParseApiDateTimeToLocal(json['created_at']?.toString()),
       isHidden: json['is_hidden'] as bool? ?? false,
       hideReason: json['hide_reason'] as String?,
       flagCount: (json['flag_count'] as num?)?.toInt() ?? 0,
@@ -394,9 +396,7 @@ class AdminReview {
       userName: json['flagged_by']?.toString(),
       rating: (json['rating'] as num?)?.toInt() ?? 0,
       reviewText: json['review']?.toString(),
-      createdAt: json['flagged_at'] != null
-          ? DateTime.tryParse(json['flagged_at'].toString())
-          : null,
+      createdAt: tryParseApiDateTimeToLocal(json['flagged_at']?.toString()),
       isHidden: false,
       hideReason: json['reason']?.toString(),
       flagCount: 1,

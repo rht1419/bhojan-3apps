@@ -1,3 +1,4 @@
+import 'package:bhojan_frontend/core/utils/api_datetime.dart';
 import 'package:bhojan_frontend/features/orders/models/order_tracker_model.dart';
 
 class AdminOrderModel {
@@ -53,7 +54,9 @@ class AdminOrderModel {
       ),
       paymentStatus: json['payment_status']?.toString() ?? '',
       totalAmount: (json['total_amount'] as num?)?.toDouble() ?? 0.0,
-      placedAt: json['placed_at'] != null ? DateTime.parse(json['placed_at'].toString()) : DateTime.now(),
+      placedAt: json['placed_at'] != null
+          ? parseApiDateTimeToLocal(json['placed_at'].toString())
+          : DateTime.now(),
       hasRefund: json['has_refund'] == true,
       items: (json['items'] as List?)
               ?.map((i) => AdminOrderItem.fromJson(Map<String, dynamic>.from(i)))
@@ -122,7 +125,9 @@ class AdminInternalNote {
       id: json['id']?.toString() ?? '',
       note: json['note']?.toString() ?? '',
       addedBy: json['added_by']?.toString() ?? 'Admin',
-      addedAt: json['added_at'] != null ? DateTime.parse(json['added_at'].toString()) : DateTime.now(),
+      addedAt: json['added_at'] != null
+          ? parseApiDateTimeToLocal(json['added_at'].toString())
+          : DateTime.now(),
     );
   }
 }
@@ -160,7 +165,9 @@ class AdminAuditLog {
     return AdminAuditLog(
       action: json['action']?.toString() ?? '',
       changedBy: json['changed_by_role']?.toString() ?? 'System',
-      timestamp: json['changed_at'] != null ? DateTime.parse(json['changed_at'].toString()) : DateTime.now(),
+      timestamp: json['changed_at'] != null
+          ? parseApiDateTimeToLocal(json['changed_at'].toString())
+          : DateTime.now(),
       metadata: Map<String, dynamic>.from(json['metadata'] ?? {}),
     );
   }

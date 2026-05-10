@@ -218,22 +218,33 @@ class VendorMenuApiService {
       throw _parse(e);
     }
   }
-  Future<List<Map<String, dynamic>>> getPromotions() async {
+  /// GET /vendor/discovery/promotions — tenant banners targeting this vendor, menu items, or categories.
+  /// Response: `{ live, upcoming, past, counts }` (older servers may return a bare list = live only).
+  Future<VendorPromotionsBundle> getPromotions() async {
     try {
-      // Note: The backend currently does not have a /vendor/discovery/promotions endpoint.
-      // The existing /discovery/promotions is scoped to GUEST|USER role only.
-      // When a vendor-specific promotions endpoint is added, update this URL.
       final res = await _api.get('/vendor/discovery/promotions');
       final inner = _unwrap(res.data);
-      if (inner is List) {
-        return inner.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      if (inner is Map) {
+        return VendorPromotionsBundle.fromJson(Map<String, dynamic>.from(inner));
       }
-      return [];
+      if (inner is List) {
+        final list = inner.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        return VendorPromotionsBundle(
+          live: list,
+          upcoming: const [],
+          past: const [],
+          counts: {
+            'live': list.length,
+            'upcoming': 0,
+            'past': 0,
+            'total': list.length,
+          },
+        );
+      }
+      return VendorPromotionsBundle.empty();
     } on DioException catch (e) {
-      // If the endpoint doesn't exist (404) or vendor role is not authorized (403),
-      // return empty list instead of throwing — this is expected until the backend adds the endpoint.
-      if (e.response?.statusCode == 404 || e.response?.statusCode == 403) {
-        return [];
+      if (e.response?.statusCode == 404) {
+        return VendorPromotionsBundle.empty();
       }
       throw _parse(e);
     }
@@ -258,9 +269,14 @@ class VendorMenuApiService {
   Future<void> updateCapacitySettings({bool? accepting, String? pauseUntil, bool clearPauseUntil = false}) async {
     try {
       final body = <String, dynamic>{};
-      if (accepting != null) body['is_accepting_orders'] = accepting;
-      if (clearPauseUntil) body['pause_until'] = null;
-      else if (pauseUntil != null) body['pause_until'] = pauseUntil;
+      if (accepting != null) {
+        body['is_accepting_orders'] = accepting;
+      }
+      if (clearPauseUntil) {
+        body['pause_until'] = null;
+      } else if (pauseUntil != null) {
+        body['pause_until'] = pauseUntil;
+      }
       await _api.patch('/vendor/settings/capacity', data: body);
     } on DioException catch (e) {
       throw _parse(e);
@@ -299,4 +315,66 @@ class VendorMenuApiService {
       throw _parse(e);
     }
   }
+}
+
+/// Normalized payload from [VendorMenuApiService.getPromotions].
+class VendorPromotionsBundle {
+  final List<Map<String, dynamic>> live;
+  final List<Map<String, dynamic>> upcoming;
+  final List<Map<String, dynamic>> past;
+  final Map<String, int> counts;
+
+  VendorPromotionsBundle({
+    required this.live,
+    required this.upcoming,
+    required this.past,
+    Map<String, int>? counts,
+  }) : counts = counts ?? const {};
+
+  factory VendorPromotionsBundle.empty() => VendorPromotionsBundle(
+        live: const [],
+        upcoming: const [],
+        past: const [],
+        counts: const {'live': 0, 'upcoming': 0, 'past': 0, 'total': 0},
+      );
+
+  factory VendorPromotionsBundle.fromJson(Map<String, dynamic> json) {
+    List<Map<String, dynamic>> parseList(dynamic v) {
+      if (v is! List) return [];
+      return v.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    }
+
+    final c = json['counts'];
+    Map<String, int> parsedCounts = {
+      'live': parseList(json['live']).length,
+      'upcoming': parseList(json['upcoming']).length,
+      'past': parseList(json['past']).length,
+      'total': 0,
+    };
+    if (c is Map) {
+      parsedCounts = {
+        'live': (c['live'] as num?)?.toInt() ?? parsedCounts['live']!,
+        'upcoming': (c['upcoming'] as num?)?.toInt() ?? parsedCounts['upcoming']!,
+        'past': (c['past'] as num?)?.toInt() ?? parsedCounts['past']!,
+        'total': (c['total'] as num?)?.toInt() ??
+            parsedCounts['live']! + parsedCounts['upcoming']! + parsedCounts['past']!,
+      };
+    } else {
+      parsedCounts['total'] =
+          parsedCounts['live']! + parsedCounts['upcoming']! + parsedCounts['past']!;
+    }
+
+    return VendorPromotionsBundle(
+      live: parseList(json['live']),
+      upcoming: parseList(json['upcoming']),
+      past: parseList(json['past']),
+      counts: parsedCounts,
+    );
+  }
+
+  int get totalCount =>
+      counts['total'] ??
+      (counts['live'] ?? live.length) +
+          (counts['upcoming'] ?? upcoming.length) +
+          (counts['past'] ?? past.length);
 }

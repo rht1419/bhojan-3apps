@@ -6,7 +6,6 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../auth/providers/vendor_auth_provider.dart';
 import '../../menu/providers/vendor_menu_provider.dart';
 import '../../features/orders/providers/vendor_orders_provider.dart';
-import '../../features/orders/models/vendor_order_model.dart';
 import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/widgets/reject_order_modal.dart';
 
@@ -361,31 +360,6 @@ class VendorDashboardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildHealthStat(String label, String value, IconData? icon) {
-    return Expanded(
-      child: Column(
-        children: [
-          Text(label, style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade600), textAlign: TextAlign.center),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(value, style: AppTextStyles.headlineMedium.copyWith(color: AppColors.primary)),
-              if (icon != null) ...[
-                const SizedBox(width: 4),
-                Icon(icon, color: AppColors.primary, size: 20),
-              ]
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDivider() {
-    return Container(width: 1, height: 40, color: Colors.grey.shade200);
-  }
-
   Widget _buildTopSeller(String name, String sold, IconData icon) {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -438,7 +412,7 @@ class _BusinessHealthBlockState extends ConsumerState<_BusinessHealthBlock> {
       _rating = (summary['avg_rating'] as num?)?.toDouble() ?? 0.0;
       
       final promos = await ref.read(vendorMenuApiProvider).getPromotions();
-      _activePromos = promos.where((p) => p['status'] == 'ACTIVE').length;
+      _activePromos = promos.counts['live'] ?? promos.live.length;
     } catch (e) {
       // Ignore errors for dashboard stats
     } finally {

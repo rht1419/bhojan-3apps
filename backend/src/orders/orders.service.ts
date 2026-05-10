@@ -17,6 +17,7 @@ import { CancelOrderDto } from './dto/cancel-order.dto.js';
 import { RateOrderDto } from './dto/rate-order.dto.js';
 import { Prisma } from '@prisma/client';
 import { VendorGateway } from '../vendor/gateways/vendor.gateway.js';
+import { autoRejectJobId, orderAutoRejectDelayMs } from '../common/order-auto-reject.js';
 
 @Injectable()
 export class OrdersService {
@@ -213,13 +214,13 @@ export class OrdersService {
       vendor_profile_id: order.vendor_id,
     });
 
-    // Enqueue 30-min auto-reject if vendor doesn't respond
+    const rejectDelay = orderAutoRejectDelayMs();
     await this.autoStatusQueue.add(
       'auto-status',
       { type: 'AUTO_REJECT', order_id: order.id },
       {
-        delay: 30 * 60 * 1000,
-        jobId: `auto-reject:${order.id}`,
+        delay: rejectDelay,
+        jobId: autoRejectJobId(order.id),
         attempts: 1,
         removeOnComplete: true,
       },
@@ -321,13 +322,13 @@ export class OrdersService {
       vendor_profile_id: order.vendor_id,
     });
 
-    // Enqueue 30-min auto-reject if vendor doesn't respond
+    const rejectDelayRecurring = orderAutoRejectDelayMs();
     await this.autoStatusQueue.add(
       'auto-status',
       { type: 'AUTO_REJECT', order_id: order.id },
       {
-        delay: 30 * 60 * 1000,
-        jobId: `auto-reject:${order.id}`,
+        delay: rejectDelayRecurring,
+        jobId: autoRejectJobId(order.id),
         attempts: 1,
         removeOnComplete: true,
       },

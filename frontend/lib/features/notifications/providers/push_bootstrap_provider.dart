@@ -3,7 +3,9 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../../vendor_app/auth/providers/vendor_auth_provider.dart';
 import '../services/notification_service.dart';
 
 final pushBootstrapProvider = Provider<void>((ref) {
@@ -28,9 +30,18 @@ class _PushBootstrap {
         await _ensureRegistered();
       }
     });
+    _ref.listen<VendorAuthState>(vendorAuthNotifierProvider, (prev, next) async {
+      if (next.status == VendorAuthStatus.authenticated) {
+        await _ensureRegistered();
+      }
+    });
 
     final auth = _ref.read(authNotifierProvider);
     if (auth.status == AuthStatus.authenticated) {
+      _ensureRegistered();
+    }
+    final vendorAuth = _ref.read(vendorAuthNotifierProvider);
+    if (vendorAuth.status == VendorAuthStatus.authenticated) {
       _ensureRegistered();
     }
   }
@@ -55,7 +66,6 @@ class _PushBootstrap {
         await _ref.read(notificationServiceProvider).registerDevice(
               fcmToken: token,
               platform: _platform(),
-              appType: 'USER',
             );
       } catch (_) {
         // Non-blocking.
@@ -78,15 +88,14 @@ class _PushBootstrap {
 
   Future<bool> _initFirebaseMessaging() async {
     if (_firebaseReady) return true;
-    try {
-      if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp();
-      }
-      _firebaseReady = true;
-      return true;
-    } catch (_) {
+    if (!AppConfig.firebaseInitialized || Firebase.apps.isEmpty) {
+      debugPrint(
+        '[PushBootstrap] FCM skipped — Firebase not initialized (typical for Chrome/web without FlutterFire options).',
+      );
       return false;
     }
+    _firebaseReady = true;
+    return true;
   }
 
   String _platform() {

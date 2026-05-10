@@ -1,3 +1,5 @@
+import 'package:bhojan_frontend/core/utils/api_datetime.dart';
+
 class UserRatingModel {
   final String ratingId;
   final String orderId;
@@ -48,7 +50,7 @@ class UserRatingModel {
           ? (json['rating'] as num).round()
           : int.tryParse('${json['rating']}') ?? 0,
       review: json['review'] as String?,
-      createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ??
+      createdAt: tryParseApiDateTimeToLocal(json['created_at']?.toString()) ??
           DateTime.fromMillisecondsSinceEpoch(0),
     );
   }

@@ -16,6 +16,10 @@ import { OrdersGateway } from '../../orders/gateways/orders.gateway.js';
 import { VendorGateway } from '../gateways/vendor.gateway.js';
 import { FcmService } from '../../notifications/fcm.service.js';
 import { NotificationsService } from '../../notifications/notifications.service.js';
+import {
+  autoRejectJobId,
+  legacyAutoRejectJobId,
+} from '../../common/order-auto-reject.js';
 
 @Injectable()
 export class VendorOrdersService {
@@ -45,20 +49,30 @@ export class VendorOrdersService {
     const vendor = await this.getVendorProfile(user.sub);
     const { status, type, from, to, page = 1, limit = 100, sort = 'desc' } = query;
 
-    const cacheKey = `vendor_orders:${vendor.id}:${from || ''}:${to || ''}:${status?.join(',') || ''}:${type || ''}:${page}:${limit}:${sort}`;
+    // v3: default list includes recent terminal orders (completed/cancelled/rejected) for history UI.
+    const cacheKey = `vendor_orders:v3:${vendor.id}:${from || ''}:${to || ''}:${status?.join(',') || ''}:${type || ''}:${page}:${limit}:${sort}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) {
       return JSON.parse(cached);
     }
 
-    const ACTIVE_STATUSES = ['PLACED', 'ACCEPTED', 'PREPARING', 'READY'];
+    const ACTIVE_STATUSES = ['PLACED', 'ACCEPTED', 'PREPARING', 'READY'] as const;
+    const TERMINAL_STATUSES = ['COMPLETED', 'CANCELLED', 'REJECTED'] as const;
     const whereClause: any = { vendor_id: vendor.id };
 
     if (status && status.length > 0) {
       whereClause.status = { in: status };
     } else {
-      // Default to active orders only — terminal statuses are retrieved explicitly via status filter
-      whereClause.status = { in: ACTIVE_STATUSES };
+      // Active pipeline + recent terminal orders (90d) so vendor "Completed" / history tabs populate without extra API params.
+      const terminalSince = new Date();
+      terminalSince.setDate(terminalSince.getDate() - 90);
+      whereClause.OR = [
+        { status: { in: [...ACTIVE_STATUSES] } },
+        {
+          status: { in: [...TERMINAL_STATUSES] },
+          placed_at: { gte: terminalSince },
+        },
+      ];
     }
     if (type) {
       whereClause.type = type;
@@ -76,7 +90,21 @@ export class VendorOrdersService {
         skip: (page - 1) * limit,
         take: limit,
         orderBy: [{ is_priority: 'desc' }, { placed_at: sort as 'asc' | 'desc' }],
-        include: { user: { select: { full_name: true } }, _count: { select: { items: true } } },
+        include: {
+          user: { select: { full_name: true } },
+          _count: { select: { items: true } },
+          items: {
+            select: {
+              id: true,
+              name: true,
+              quantity: true,
+              unit_price: true,
+              addons: true,
+              notes: true,
+              variant: { select: { name: true } },
+            },
+          },
+        },
       }),
       this.prisma.order.count({ where: whereClause }),
       this.prisma.order.groupBy({
@@ -103,9 +131,24 @@ export class VendorOrdersService {
       user_name: o.user?.full_name,
       is_priority: o.is_priority,
       total_amount: o.total_amount,
+      eta_mins: o.eta_minutes,
       item_count: (o as any)._count?.items || 0,
       placed_at: o.placed_at,
       notes: o.notes,
+      items: o.items.map(item => ({
+        id: item.id,
+        name: item.name,
+        quantity: item.quantity,
+        unit_price: item.unit_price,
+        variant_name: item.variant?.name ?? null,
+        addons: Array.isArray(item.addons)
+          ? (item.addons as { name?: string; price?: unknown }[]).map(a => ({
+              name: a.name,
+              price: a.price,
+            }))
+          : [],
+        notes: item.notes ?? null,
+      })),
     }));
 
     const result = { data, summary, total, page };
@@ -239,9 +282,11 @@ export class VendorOrdersService {
     // Emit WebSockets
     if (status === 'ACCEPTED') {
       this.ordersGateway.emitOrderAccepted(id, { order_id: id, status, eta_mins, estimated_ready_at });
-      // Cancel the pending auto-reject timer now that vendor accepted
-      const pendingJob = await this.autoStatusQueue.getJob(`auto-reject:${id}`);
+      // Cancel pending auto-reject (canonical + legacy Bull id from older deploys)
+      const pendingJob = await this.autoStatusQueue.getJob(autoRejectJobId(id));
       await pendingJob?.remove();
+      const legacyJob = await this.autoStatusQueue.getJob(legacyAutoRejectJobId(id));
+      await legacyJob?.remove();
     } else if (status === 'REJECTED') {
       this.ordersGateway.emitOrderRejected(id, { order_id: id, status, reject_reason: reason, refund_initiated: order.payment_status === 'PAID' });
     } else {
@@ -621,8 +666,10 @@ export class VendorOrdersService {
         });
 
         this.ordersGateway.emitOrderAccepted(order.id, { order_id: order.id, status: 'ACCEPTED', eta_mins, estimated_ready_at });
-        const pendingJob = await this.autoStatusQueue.getJob(`auto-reject:${order.id}`);
+        const pendingJob = await this.autoStatusQueue.getJob(autoRejectJobId(order.id));
         await pendingJob?.remove();
+        const legacyJob = await this.autoStatusQueue.getJob(legacyAutoRejectJobId(order.id));
+        await legacyJob?.remove();
         processed_ids.push(order.id);
       } catch (e) {
         failed_ids.push(order.id);

@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../../../../core/api/api_client.dart';
+import '../../../../core/utils/api_datetime.dart';
 import '../../../../core/api/api_endpoints.dart';
 
 class AdminSession {
@@ -29,8 +30,10 @@ class AdminSession {
       userId: json['user_id'] ?? '',
       device: json['device'],
       ipAddress: json['ip_address'],
-      createdAt: DateTime.tryParse(json['created_at'] ?? '') ?? DateTime.now(),
-      expiresAt: DateTime.tryParse(json['expires_at'] ?? '') ?? DateTime.now(),
+      createdAt: tryParseApiDateTimeToLocal(json['created_at']?.toString()) ??
+          DateTime.now(),
+      expiresAt: tryParseApiDateTimeToLocal(json['expires_at']?.toString()) ??
+          DateTime.now(),
       isRevoked: json['is_revoked'] ?? false,
     );
   }

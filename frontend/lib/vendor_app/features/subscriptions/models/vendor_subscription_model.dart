@@ -1,3 +1,5 @@
+import 'package:bhojan_frontend/core/utils/api_datetime.dart';
+
 enum SubscriptionStatus { active, paused, expired }
 
 /// Maps `/vendor/subscriptions` recurring order rows (EP-138).
@@ -58,8 +60,8 @@ class VendorSubscriptionModel {
 
     final nextRaw = json['next_order_at'];
     DateTime nextRun;
-    if (nextRaw is String) {
-      nextRun = DateTime.tryParse(nextRaw) ??
+    if (nextRaw != null) {
+      nextRun = tryParseApiDateTimeToLocal(nextRaw.toString()) ??
           DateTime.now().add(const Duration(days: 1));
     } else {
       nextRun = DateTime.now().add(const Duration(days: 1));

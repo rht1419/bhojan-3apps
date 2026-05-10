@@ -47,7 +47,13 @@ class _BhojanAppState extends ConsumerState<BhojanApp> {
   void initState() {
     super.initState();
     Future.microtask(() {
-      ref.read(notificationServiceProvider).initialize();
+      if (AppConfig.firebaseInitialized) {
+        ref.read(notificationServiceProvider).initialize();
+      } else {
+        debugPrint(
+          '[NOTIF] Skipped NotificationService.initialize — add FlutterFire web options to enable FCM on web.',
+        );
+      }
     });
   }
 

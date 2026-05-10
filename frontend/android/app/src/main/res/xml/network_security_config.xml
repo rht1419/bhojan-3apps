@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Allow HTTP to VPS API; remove when API is served over HTTPS only. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">187.127.160.79</domain>
+    </domain-config>
+</network-security-config>

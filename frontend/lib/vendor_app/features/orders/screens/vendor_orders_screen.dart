@@ -31,10 +31,6 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
   String _searchQuery = '';
   bool _showFilters = true;
 
-  final GlobalKey<AnimatedListState> _listKey = GlobalKey<AnimatedListState>();
-  
-  int _previousItemCount = 0;
-
   final AudioPlayer _audioPlayer = AudioPlayer();
   bool _audioReady = false;
 

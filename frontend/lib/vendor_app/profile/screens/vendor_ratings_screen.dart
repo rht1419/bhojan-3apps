@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/api_datetime.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../menu/providers/vendor_menu_provider.dart';
 
@@ -114,7 +115,10 @@ class _VendorRatingsScreenState extends ConsumerState<VendorRatingsScreen> {
        authorName: data['user_name']?.toString() ?? 'Anonymous',
        rating: (data['rating'] as num?)?.toInt() ?? 5,
        text: data['review']?.toString() ?? '',
-       date: data['created_at'] != null ? DateTime.tryParse(data['created_at'].toString()) ?? DateTime.now() : DateTime.now(),
+       date: data['created_at'] != null
+           ? (tryParseApiDateTimeToLocal(data['created_at'].toString()) ??
+               DateTime.now())
+           : DateTime.now(),
      );
   }
 

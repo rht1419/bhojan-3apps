@@ -87,7 +87,7 @@ class CartItemRow extends StatelessWidget {
                       ),
                     const SizedBox(height: 8),
                     Text(
-                      '₹${item.unitPrice.toStringAsFixed(2)}',
+                      '₹${item.displayUnitPrice.toStringAsFixed(2)} each',
                       style: AppTextStyles.labelLarge,
                     ),
                     if (item.instructions != null && item.instructions!.isNotEmpty)
