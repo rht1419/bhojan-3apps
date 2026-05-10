@@ -59,7 +59,32 @@ export class OrderDispatchProcessor {
         return;
       }
 
-      this.vendorGateway.emitNewOrder(vendor_profile_id, order);
+      this.vendorGateway.emitNewOrder(vendor_profile_id, {
+        id: order.id,
+        order_id: order.id,
+        order_number: order.order_number,
+        status: order.status,
+        type: order.type,
+        delivery_type: order.delivery_type,
+        delivery_address: order.delivery_address,
+        is_priority: order.is_priority,
+        eta_minutes: order.eta_minutes,
+        scheduled_for: order.scheduled_for,
+        placed_at: order.placed_at,
+        total_amount: order.total_amount,
+        notes: order.notes,
+        user: order.user ? { full_name: order.user.full_name } : null,
+        items: (order.items ?? []).map((item: any) => ({
+          id: item.id,
+          name: item.name,
+          quantity: item.quantity,
+          unit_price: item.unit_price,
+          subtotal: item.subtotal,
+          addons: Array.isArray(item.addons) ? item.addons : [],
+          notes: item.notes ?? null,
+          variant: null,
+        })),
+      });
 
       const fcmTokens = vendorProfile.user.device_tokens
         .filter((t) => t.app_type === 'VENDOR')
