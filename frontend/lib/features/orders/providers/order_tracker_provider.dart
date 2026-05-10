@@ -60,6 +60,20 @@ class OrderTrackerNotifier
             state = AsyncData(s);
           }).catchError((_) {});
           break;
+        case OrderSocketEvent.etaUpdated:
+          if (state.hasValue) {
+            final data = msg.data;
+            final etaMins = (data['eta_mins'] as num?)?.toInt();
+            final rawEta = data['estimated_ready_at'];
+            final estimatedReadyTime = rawEta != null
+                ? DateTime.parse(rawEta as String)
+                : state.value!.estimatedReadyTime;
+            state = AsyncData(state.value!.copyWith(
+              etaMins: etaMins,
+              estimatedReadyTime: estimatedReadyTime,
+            ));
+          }
+          break;
         default:
           break;
       }

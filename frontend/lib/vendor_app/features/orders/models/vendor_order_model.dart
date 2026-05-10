@@ -28,6 +28,9 @@ class VendorOrderModel {
   final double deliveryFee;
   final String deliveryType; // DINE_IN | TAKEAWAY | DESK_DELIVERY
   final String? deliveryAddress; // set when DESK_DELIVERY
+  final bool isPriority;
+  final bool isPreOrder;
+  final DateTime? scheduledFor;
 
   VendorOrderModel({
     required this.id,
@@ -49,6 +52,9 @@ class VendorOrderModel {
     this.deliveryFee = 0.0,
     this.deliveryType = 'DINE_IN',
     this.deliveryAddress,
+    this.isPriority = false,
+    this.isPreOrder = false,
+    this.scheduledFor,
   });
 
   String get timeElapsed {
@@ -133,6 +139,11 @@ class VendorOrderModel {
       deliveryFee: _asNum(json['delivery_fee'])?.toDouble() ?? 0.0,
       deliveryType: json['delivery_type'] as String? ?? 'DINE_IN',
       deliveryAddress: json['delivery_address'] as String?,
+      isPriority: json['is_priority'] as bool? ?? false,
+      isPreOrder: (json['type'] as String?)?.toUpperCase() == 'PRE_ORDER',
+      scheduledFor: json['scheduled_for'] != null
+          ? DateTime.tryParse(json['scheduled_for'] as String)
+          : null,
     );
   }
 
@@ -156,6 +167,9 @@ class VendorOrderModel {
     double? deliveryFee,
     String? deliveryType,
     String? deliveryAddress,
+    bool? isPriority,
+    bool? isPreOrder,
+    DateTime? scheduledFor,
   }) {
     return VendorOrderModel(
       id: id ?? this.id,
@@ -177,6 +191,9 @@ class VendorOrderModel {
       deliveryFee: deliveryFee ?? this.deliveryFee,
       deliveryType: deliveryType ?? this.deliveryType,
       deliveryAddress: deliveryAddress ?? this.deliveryAddress,
+      isPriority: isPriority ?? this.isPriority,
+      isPreOrder: isPreOrder ?? this.isPreOrder,
+      scheduledFor: scheduledFor ?? this.scheduledFor,
     );
   }
 

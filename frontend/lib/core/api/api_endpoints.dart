@@ -166,6 +166,8 @@ class ApiEndpoints {
       '/vendor/orders/$id/eta'; // EP-127 PATCH
   static String vendorOrderPriority(String id) =>
       '/vendor/orders/$id/priority'; // EP-128 PATCH
+  static String vendorOrderRush(String id) =>
+      '/vendor/orders/$id/rush'; // RUSH PATCH
   static const String vendorBulkAccept = '/vendor/orders/bulk-accept'; // EP-129 PUT
   static const String vendorBatchSummary =
       '/vendor/orders/batch-summary'; // EP-130 GET

@@ -78,6 +78,11 @@ export class VendorOrdersController {
     return this.vendorOrdersService.respondPriority(user, id, dto);
   }
 
+  @Patch(':id/rush')
+  setRushFlag(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.vendorOrdersService.setRushFlag(user, id);
+  }
+
   @Put('bulk-accept')
   bulkAccept(@CurrentUser() user: JwtPayload, @Body() dto: BulkAcceptDto) {
     return this.vendorOrdersService.bulkAccept(user, dto);

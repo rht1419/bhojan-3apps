@@ -10,7 +10,7 @@ import { VendorGateway } from '../vendor/gateways/vendor.gateway.js';
 
 export interface OrderStatusChangeJob {
   order_id: string;
-  status: OrderStatus;
+  status: OrderStatus | 'ETA_UPDATE';
   user_id: string;
   reason?: string;
   eta_mins?: number;
@@ -64,7 +64,10 @@ export class OrderStatusChangeProcessor {
     let title = 'Order Update';
     let body = `Your order #${order.order_number} has been updated.`;
 
-    if (status === 'ACCEPTED') {
+    if (status === 'ETA_UPDATE') {
+      title = 'ETA Updated';
+      body = `Your order #${order.order_number} is now ready in ~${eta_mins ?? '?'} min.`;
+    } else if (status === 'ACCEPTED') {
       title = 'Order Accepted! 🎉';
       body = `Your order #${order.order_number} was accepted. Estimated ready in ${eta_mins ?? '?'} mins.`;
     } else if (status === 'PREPARING') {
@@ -84,17 +87,19 @@ export class OrderStatusChangeProcessor {
       body = `Your order #${order.order_number} was cancelled.${reason ? ` Reason: ${reason}` : ''}`;
     }
 
-    // Always store in-app notification log (visible in Notifications screen regardless of FCM)
-    await this.prisma.notificationLog.create({
-      data: {
-        user_id,
-        order_id,
-        title,
-        body,
-        type: 'ORDER_STATUS',
-        data: { deep_link: `/orders/${order_id}/track` },
-      },
-    });
+    // ETA_UPDATE: VendorOrdersService already writes NotificationLog type ETA_UPDATE — skip duplicate.
+    if (status !== 'ETA_UPDATE') {
+      await this.prisma.notificationLog.create({
+        data: {
+          user_id,
+          order_id,
+          title,
+          body,
+          type: 'ORDER_STATUS',
+          data: { deep_link: `/orders/${order_id}/track` },
+        },
+      });
+    }
 
     // Send FCM push only if the user has registered device tokens
     const userTokens = order.user.device_tokens.map((t) => t.fcm_token);
@@ -104,9 +109,10 @@ export class OrderStatusChangeProcessor {
         body,
         data: {
           order_id,
-          status,
-          type: 'ORDER_STATUS_UPDATE',
+          status: String(status),
+          type: status === 'ETA_UPDATE' ? 'ETA_UPDATE' : 'ORDER_STATUS_UPDATE',
           deep_link: `/orders/${order_id}/track`,
+          ...(eta_mins != null ? { eta_mins: String(eta_mins) } : {}),
         },
       });
     }

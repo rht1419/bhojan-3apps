@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RedisService } from '../../redis/redis.service.js';
 import { ListVendorOrdersDto } from './dto/list-vendor-orders.dto.js';
@@ -12,6 +13,7 @@ import { OrderStatus } from '@prisma/client';
 import { InjectQueue } from '@nestjs/bull';
 import type { Queue } from 'bull';
 import { OrdersGateway } from '../../orders/gateways/orders.gateway.js';
+import { VendorGateway } from '../gateways/vendor.gateway.js';
 
 @Injectable()
 export class VendorOrdersService {
@@ -21,6 +23,7 @@ export class VendorOrdersService {
     @InjectQueue('order-status-change') private readonly statusQueue: Queue,
     @InjectQueue('refund-processing') private readonly refundQueue: Queue,
     private readonly ordersGateway: OrdersGateway,
+    private readonly vendorGateway: VendorGateway,
   ) {}
 
   private async getVendorProfile(userId: string) {
@@ -63,7 +66,7 @@ export class VendorOrdersService {
         where: whereClause,
         skip: (page - 1) * limit,
         take: limit,
-        orderBy: { placed_at: sort as 'asc' | 'desc' },
+        orderBy: [{ is_priority: 'desc' }, { placed_at: sort as 'asc' | 'desc' }],
         include: { user: { select: { full_name: true } }, _count: { select: { items: true } } },
       }),
       this.prisma.order.count({ where: whereClause }),
@@ -233,6 +236,14 @@ export class VendorOrdersService {
       this.ordersGateway.emitOrderStatusUpdate(id, { order_id: id, status });
     }
 
+    // Broadcast status change to all vendor devices (kitchen display, other tablets)
+    this.vendorGateway.emitOrderStatusChanged(vendor.id, {
+      order_id: id,
+      order_number: order.order_number,
+      status,
+      ...(eta_mins ? { eta_mins, estimated_ready_at } : {}),
+    });
+
     // Invalidate Cache
     await this.redis.keys(`vendor_orders:${vendor.id}:*`).then(keys => {
       if (keys.length) this.redis.del(...keys);
@@ -358,16 +369,138 @@ export class VendorOrdersService {
 
     const updated = await this.prisma.order.update({
       where: { id },
-      data: { estimated_ready_at }
+      data: { estimated_ready_at, eta_minutes: eta_mins },
+      select: { id: true, order_number: true, user_id: true, estimated_ready_at: true, eta_minutes: true },
     });
 
-    this.ordersGateway.emitOrderStatusUpdate(id, { order_id: id, event: 'eta_updated', eta_mins, estimated_ready_at });
+    this.ordersGateway.emitOrderStatusUpdate(id, {
+      order_id: id,
+      event: 'eta_updated',
+      eta_mins,
+      estimated_ready_at,
+    });
+
+    await this.prisma.notificationLog.create({
+      data: {
+        user_id: updated.user_id,
+        order_id: id,
+        title: 'ETA Updated',
+        body: `Your order #${updated.order_number} is now ready in ~${eta_mins} min.`,
+        type: 'ETA_UPDATE',
+        data: { deep_link: `/orders/${id}/track` },
+      },
+    });
+
+    await this.statusQueue.add('status-change', {
+      order_id: id,
+      status: 'ETA_UPDATE',
+      user_id: updated.user_id,
+      eta_mins,
+    });
 
     await this.redis.keys(`vendor_orders:${vendor.id}:*`).then(keys => {
       if (keys.length) this.redis.del(...keys);
     });
 
     return updated;
+  }
+
+  async setRushFlag(user: { sub: string }, id: string) {
+    const vendor = await this.getVendorProfile(user.sub);
+    const order = await this.prisma.order.findFirst({
+      where: { id, vendor_id: vendor.id },
+      select: { id: true, order_number: true, user_id: true, is_priority: true, status: true },
+    });
+    if (!order) throw new NotFoundException(`Order ${id} not found`);
+
+    if (order.is_priority) {
+      return { order_id: id, is_priority: true, message: 'Already flagged as priority' };
+    }
+
+    await this.prisma.order.update({
+      where: { id },
+      data: { is_priority: true, priority_reason: 'Marked RUSH by kitchen staff' },
+    });
+
+    this.vendorGateway.emitRushFlagged(vendor.id, {
+      order_id: id,
+      order_number: order.order_number,
+    });
+
+    await this.prisma.notificationLog.create({
+      data: {
+        user_id: order.user_id,
+        order_id: id,
+        title: 'Your order is being rushed!',
+        body: `Order #${order.order_number} has been flagged as priority by the kitchen.`,
+        type: 'RUSH_FLAG',
+        data: { deep_link: `/orders/${id}/track` },
+      },
+    });
+
+    await this.redis.keys(`vendor_orders:${vendor.id}:*`).then(keys => {
+      if (keys.length) this.redis.del(...keys);
+    });
+
+    return { order_id: id, is_priority: true };
+  }
+
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async autoPromotePreOrders() {
+    const windowEnd = new Date(Date.now() + 30 * 60 * 1000); // now + 30 min
+
+    const candidates = await this.prisma.order.findMany({
+      where: {
+        type: 'PRE_ORDER',
+        is_priority: false,
+        status: { in: ['PLACED', 'ACCEPTED', 'PREPARING'] },
+        scheduled_for: { lte: windowEnd },
+      },
+      select: {
+        id: true,
+        order_number: true,
+        user_id: true,
+        vendor_id: true,
+      },
+    });
+
+    if (candidates.length === 0) return;
+
+    await this.prisma.order.updateMany({
+      where: { id: { in: candidates.map(o => o.id) } },
+      data: { is_priority: true, priority_reason: 'Auto-promoted: pre-order ETA within 30 min' },
+    });
+
+    // Group by vendor to emit one socket event per vendor room
+    const byVendor = candidates.reduce<Record<string, typeof candidates>>((acc, o) => {
+      (acc[o.vendor_id] ??= []).push(o);
+      return acc;
+    }, {});
+
+    for (const [vendorId, orders] of Object.entries(byVendor)) {
+      for (const order of orders) {
+        this.vendorGateway.emitRushFlagged(vendorId, {
+          order_id: order.id,
+          order_number: order.order_number,
+        });
+      }
+      await this.redis.keys(`vendor_orders:${vendorId}:*`).then(keys => {
+        if (keys.length) this.redis.del(...keys);
+      });
+    }
+
+    // Notify users
+    await this.prisma.notificationLog.createMany({
+      data: candidates.map(o => ({
+        user_id: o.user_id,
+        order_id: o.id,
+        title: 'Your pre-order is being prepared soon',
+        body: `Order #${o.order_number} has been flagged as priority — kitchen is getting ready.`,
+        type: 'RUSH_FLAG',
+        data: { deep_link: `/orders/${o.id}/track` },
+      })),
+      skipDuplicates: true,
+    });
   }
 
   async respondPriority(user: { sub: string }, id: string, dto: PriorityRespondDto) {

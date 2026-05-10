@@ -53,6 +53,7 @@ import '../vendor_app/features/kitchen/screens/vendor_batch_summary_screen.dart'
 import '../vendor_app/features/subscriptions/screens/vendor_subscriptions_screen.dart';
 import '../vendor_app/features/settings/screens/vendor_notification_settings_screen.dart';
 import '../vendor_app/features/kitchen/screens/vendor_kitchen_pairing_screen.dart';
+import '../vendor_app/features/kitchen/screens/vendor_kitchen_display_screen.dart';
 import '../vendor_app/features/settings/screens/vendor_order_limits_screen.dart';
 import '../vendor_app/auth/screens/vendor_register_screen.dart';
 import '../admin_app/features/orders/screens/admin_live_orders_screen.dart';
@@ -391,6 +392,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
           path: '/vendor/kitchen/pairing',
           builder: (_, __) => const VendorKitchenPairingScreen()),
+      GoRoute(
+          path: '/vendor/kitchen/display',
+          builder: (_, __) => const VendorKitchenDisplayScreen()),
       GoRoute(
           path: '/vendor/subscriptions',
           builder: (_, __) => const VendorSubscriptionsScreen()),

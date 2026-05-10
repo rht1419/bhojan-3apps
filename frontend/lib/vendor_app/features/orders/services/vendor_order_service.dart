@@ -63,6 +63,11 @@ class VendorOrderService {
     );
   }
 
+  /// PATCH /vendor/orders/:id/rush
+  Future<void> setRushFlag(String orderId) async {
+    await _client.dio.patch(ApiEndpoints.vendorOrderRush(orderId));
+  }
+
   /// EP-129 PUT /vendor/orders/bulk-accept
   Future<Map<String, dynamic>> bulkAccept(
     List<String> orderIds,

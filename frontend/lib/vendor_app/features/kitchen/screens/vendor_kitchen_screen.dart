@@ -73,6 +73,11 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
               onPressed: () => context.go('/vendor/kitchen'),
               child: const Text('Clear', style: TextStyle(color: Colors.white)),
             ),
+          IconButton(
+            icon: const Icon(Icons.tv_outlined, color: Colors.white),
+            tooltip: 'Display Mode',
+            onPressed: () => context.push('/vendor/kitchen/display'),
+          ),
         ],
       ),
       body: stateAsync.when(
@@ -84,9 +89,21 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
             ).toList();
           }
 
-          final accepted = filteredOrders.where((o) => o.status == OpsOrderStatus.accepted).toList();
-          final preparing = filteredOrders.where((o) => o.status == OpsOrderStatus.preparing).toList();
-          final ready = filteredOrders.where((o) => o.status == OpsOrderStatus.ready).toList();
+          final accepted = filteredOrders
+              .where((o) => o.status == OpsOrderStatus.accepted)
+              .toList()
+              ..sort((a, b) =>
+                  a.isPriority == b.isPriority ? 0 : (a.isPriority ? -1 : 1));
+          final preparing = filteredOrders
+              .where((o) => o.status == OpsOrderStatus.preparing)
+              .toList()
+              ..sort((a, b) =>
+                  a.isPriority == b.isPriority ? 0 : (a.isPriority ? -1 : 1));
+          final ready = filteredOrders
+              .where((o) => o.status == OpsOrderStatus.ready)
+              .toList()
+              ..sort((a, b) =>
+                  a.isPriority == b.isPriority ? 0 : (a.isPriority ? -1 : 1));
 
           return Column(
             children: [
@@ -160,6 +177,8 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
                         primaryActionColor: actionColor,
                         onPrimaryAction: () => onAction(order.id),
                         onTap: () => context.push('/vendor/orders/${order.id}'),
+                        onRushFlag: () =>
+                            ref.read(vendorOrdersProvider.notifier).setRushFlag(order.id),
                       );
                     },
                   ),

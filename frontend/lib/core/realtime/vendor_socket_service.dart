@@ -4,7 +4,15 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:socket_io_client/socket_io_client.dart' as sio;
 import '../config/app_config.dart';
 
-enum VendorSocketEvent { newOrder, orderCancelled, orderEdited, connected, disconnected }
+enum VendorSocketEvent {
+  newOrder,
+  orderCancelled,
+  orderEdited,
+  orderStatusChanged,
+  orderRushFlagged,
+  connected,
+  disconnected,
+}
 
 class VendorSocketMessage {
   final VendorSocketEvent event;
@@ -69,6 +77,14 @@ class VendorSocketService {
 
     _socket!.on('order_edited', (data) {
       _emit(VendorSocketEvent.orderEdited, _toMap(data));
+    });
+
+    _socket!.on('order_status_changed', (data) {
+      _emit(VendorSocketEvent.orderStatusChanged, _toMap(data));
+    });
+
+    _socket!.on('order_rush_flagged', (data) {
+      _emit(VendorSocketEvent.orderRushFlagged, _toMap(data));
     });
 
     _socket!.connect();

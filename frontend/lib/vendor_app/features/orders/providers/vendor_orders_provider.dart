@@ -78,7 +78,7 @@ class VendorOrdersNotifier
       final orders = await _ref.read(vendorOrderServiceProvider).listOrders();
       final capacity = await _safeGetCapacity();
       return VendorOrdersState(
-        orders: orders,
+        orders: _sortWithPriorityFirst(orders),
         currentCapacity: capacity['current_active'] as int? ?? 0,
         maxCapacity: capacity['max_capacity'] as int? ?? 20,
         isAcceptingOrders: capacity['is_accepting_orders'] as bool? ?? true,
@@ -98,7 +98,8 @@ class VendorOrdersNotifier
         try {
           final orders = await _ref.read(vendorOrderServiceProvider).listOrders();
           if (state.hasValue) {
-            state = AsyncValue.data(state.value!.copyWith(orders: orders));
+            state = AsyncValue.data(
+                state.value!.copyWith(orders: _sortWithPriorityFirst(orders)));
           }
         } catch (_) {}
       }
@@ -131,6 +132,12 @@ class VendorOrdersNotifier
         case VendorSocketEvent.orderEdited:
           _handleOrderEdited(msg.data);
           break;
+        case VendorSocketEvent.orderStatusChanged:
+          _handleOrderStatusChanged(msg.data);
+          break;
+        case VendorSocketEvent.orderRushFlagged:
+          _handleRushFlagged(msg.data);
+          break;
         case VendorSocketEvent.connected:
           _setConnectionStatus(RealtimeStatus.connected);
           break;
@@ -146,7 +153,7 @@ class VendorOrdersNotifier
     final newOrder = VendorOrderModel.fromJson(data);
     final currentState = state.value!;
     state = AsyncValue.data(currentState.copyWith(
-      orders: [newOrder, ...currentState.orders],
+      orders: _sortWithPriorityFirst([newOrder, ...currentState.orders]),
       hasNewOrder: true,
     ));
   }
@@ -165,6 +172,60 @@ class VendorOrdersNotifier
     _refreshOrder(id);
   }
 
+  void _handleOrderStatusChanged(Map<String, dynamic> data) {
+    if (!state.hasValue) return;
+    final id = data['order_id'] as String?;
+    final rawStatus = data['status'] as String?;
+    if (id == null || rawStatus == null) return;
+
+    final newStatus = _opsStatusFromString(rawStatus);
+    if (newStatus == null) return;
+
+    final currentState = state.value!;
+    final exists = currentState.orders.any((o) => o.id == id);
+    if (!exists) return; // order not in local list — let next poll pick it up
+
+    final updated = currentState.orders
+        .map((o) => o.id == id ? o.copyWith(status: newStatus) : o)
+        .toList();
+    state = AsyncValue.data(currentState.copyWith(
+        orders: _sortWithPriorityFirst(updated)));
+  }
+
+  void _handleRushFlagged(Map<String, dynamic> data) {
+    if (!state.hasValue) return;
+    final id = data['order_id'] as String?;
+    if (id == null) return;
+    final currentState = state.value!;
+    final updated = currentState.orders
+        .map((o) => o.id == id ? o.copyWith(isPriority: true) : o)
+        .toList();
+    state = AsyncValue.data(currentState.copyWith(
+      orders: _sortWithPriorityFirst(updated),
+    ));
+  }
+
+  OpsOrderStatus? _opsStatusFromString(String raw) {
+    switch (raw.toUpperCase()) {
+      case 'PLACED':
+        return OpsOrderStatus.placed;
+      case 'ACCEPTED':
+        return OpsOrderStatus.accepted;
+      case 'PREPARING':
+        return OpsOrderStatus.preparing;
+      case 'READY':
+        return OpsOrderStatus.ready;
+      case 'COMPLETED':
+        return OpsOrderStatus.completed;
+      case 'CANCELLED':
+        return OpsOrderStatus.cancelled;
+      case 'REJECTED':
+        return OpsOrderStatus.rejected;
+      default:
+        return null;
+    }
+  }
+
   Future<void> _refreshOrder(String id) async {
     try {
       final updated = await _ref.read(vendorOrderServiceProvider).getOrder(id);
@@ -173,7 +234,8 @@ class VendorOrdersNotifier
       final orders = currentState.orders
           .map((o) => o.id == id ? updated : o)
           .toList();
-      state = AsyncValue.data(currentState.copyWith(orders: orders));
+      state = AsyncValue.data(currentState.copyWith(
+          orders: _sortWithPriorityFirst(orders)));
     } catch (_) {}
   }
 
@@ -285,6 +347,17 @@ class VendorOrdersNotifier
 
   Future<void> refreshOrderById(String id) => _refreshOrder(id);
 
+  Future<bool> setRushFlag(String orderId) async {
+    if (!state.hasValue) return false;
+    try {
+      await _ref.read(vendorOrderServiceProvider).setRushFlag(orderId);
+      _handleRushFlagged({'order_id': orderId});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> editOrderById(
     String id, {
     List<Map<String, dynamic>>? updateItems,
@@ -320,7 +393,8 @@ class VendorOrdersNotifier
     final updated = currentState.orders
         .map((o) => o.id == id ? o.copyWith(status: newStatus) : o)
         .toList();
-    state = AsyncValue.data(currentState.copyWith(orders: updated));
+    state = AsyncValue.data(currentState.copyWith(
+        orders: _sortWithPriorityFirst(updated)));
 
     if (!local) {
       // Persist to backend (fire-and-forget; errors revert local state)
@@ -341,7 +415,8 @@ class VendorOrdersNotifier
                       status: _lastActionPreviousStatus ?? OpsOrderStatus.placed)
                   : o)
               .toList();
-          state = AsyncValue.data(state.value!.copyWith(orders: reverted));
+          state = AsyncValue.data(state.value!.copyWith(
+              orders: _sortWithPriorityFirst(reverted)));
         }
         if (context != null && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -382,7 +457,8 @@ class VendorOrdersNotifier
         }
         return o;
       }).toList();
-      state = AsyncValue.data(currentState.copyWith(orders: updated));
+      state = AsyncValue.data(currentState.copyWith(
+          orders: _sortWithPriorityFirst(updated)));
     } catch (_) {
       // Surface error without losing state
     }
@@ -422,7 +498,8 @@ class VendorOrdersNotifier
         if (successIds.contains(o.id)) return o.copyWith(status: targetStatus);
         return o;
       }).toList();
-      state = AsyncValue.data(currentState.copyWith(orders: updated));
+      state = AsyncValue.data(currentState.copyWith(
+          orders: _sortWithPriorityFirst(updated)));
 
       return {
         'success': true,
@@ -485,6 +562,17 @@ class VendorOrdersNotifier
         current == OpsOrderStatus.rejected ||
         current == OpsOrderStatus.cancelled) { return false; }
     return target.index > current.index;
+  }
+
+  List<VendorOrderModel> _sortWithPriorityFirst(List<VendorOrderModel> orders) {
+    final sorted = [...orders];
+    sorted.sort((a, b) {
+      if (a.isPriority == b.isPriority) {
+        return a.createdAt.compareTo(b.createdAt);
+      }
+      return a.isPriority ? -1 : 1;
+    });
+    return sorted;
   }
 
   @override

@@ -9,8 +9,16 @@ describe('VendorOrdersService', () => {
   const statusQueue = {};
   const refundQueue = {};
   const ordersGateway = {};
+  const vendorGateway = {};
 
-  const service = new VendorOrdersService(prisma as never, redis as never, statusQueue as never, refundQueue as never, ordersGateway as never);
+  const service = new VendorOrdersService(
+    prisma as never,
+    redis as never,
+    statusQueue as never,
+    refundQueue as never,
+    ordersGateway as never,
+    vendorGateway as never,
+  );
 
   beforeEach(() => {
     jest.clearAllMocks();

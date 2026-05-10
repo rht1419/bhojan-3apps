@@ -12,6 +12,8 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 //   order_cancelled    → { order_id, order_number, cancel_reason }
 //   order_edited       → { order_id, order_number }
 //   priority_requested → { order_id, order_number, reason }
+//   order_status_changed → { order_id, order_number, status, eta_mins?, estimated_ready_at? }
+//   order_rush_flagged  → { order_id, order_number }
 
 @WebSocketGateway({ namespace: '/vendor', cors: { origin: '*' } })
 export class VendorGateway implements OnGatewayConnection {
@@ -66,5 +68,19 @@ export class VendorGateway implements OnGatewayConnection {
 
   emitPriorityRequested(vendorProfileId: string, payload: any) {
     this.server.to(`vendor:${vendorProfileId}`).emit('priority_requested', payload);
+  }
+
+  emitOrderStatusChanged(vendorProfileId: string, payload: {
+    order_id: string;
+    order_number: string;
+    status: string;
+    eta_mins?: number;
+    estimated_ready_at?: Date;
+  }) {
+    this.server.to(`vendor:${vendorProfileId}`).emit('order_status_changed', payload);
+  }
+
+  emitRushFlagged(vendorProfileId: string, payload: { order_id: string; order_number: string }) {
+    this.server.to(`vendor:${vendorProfileId}`).emit('order_rush_flagged', payload);
   }
 }
