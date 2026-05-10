@@ -1,9 +1,12 @@
 import { Processor, Process } from '@nestjs/bull';
+import { InjectQueue } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import type { Job } from 'bull';
+import type { Queue } from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorGateway } from '../vendor/gateways/vendor.gateway.js';
 import { FcmService } from '../notifications/fcm.service.js';
+import { OrdersGateway } from '../orders/gateways/orders.gateway.js';
 
 export interface OrderDispatchJob {
   order_id: string;
@@ -18,6 +21,8 @@ export class OrderDispatchProcessor {
     private readonly prisma: PrismaService,
     private readonly vendorGateway: VendorGateway,
     private readonly fcmService: FcmService,
+    private readonly ordersGateway: OrdersGateway,
+    @InjectQueue('vendor-auto-status') private readonly autoStatusQueue: Queue,
   ) {}
 
   @Process('dispatch')
@@ -25,7 +30,6 @@ export class OrderDispatchProcessor {
     const { order_id, vendor_profile_id } = job.data;
 
     try {
-      // 1. Fetch order with items and user info
       const order = await this.prisma.order.findUnique({
         where: { id: order_id },
         include: {
@@ -39,7 +43,6 @@ export class OrderDispatchProcessor {
         return;
       }
 
-      // 2. Fetch vendor user and their device tokens
       const vendorProfile = await this.prisma.vendorProfile.findUnique({
         where: { id: vendor_profile_id },
         include: {
@@ -56,10 +59,8 @@ export class OrderDispatchProcessor {
         return;
       }
 
-      // 3. Emit newOrder event via VendorGateway
       this.vendorGateway.emitNewOrder(vendor_profile_id, order);
 
-      // 4. Send FCM push to vendor device tokens
       const fcmTokens = vendorProfile.user.device_tokens
         .filter((t) => t.app_type === 'VENDOR')
         .map((t) => t.fcm_token);
@@ -72,7 +73,6 @@ export class OrderDispatchProcessor {
         });
       }
 
-      // 5. Create notification log for vendor
       await this.prisma.notificationLog.create({
         data: {
           user_id: vendorProfile.user.id,
@@ -83,7 +83,18 @@ export class OrderDispatchProcessor {
         },
       });
 
-      this.logger.log(`Order ${order_id} dispatched to vendor ${vendor_profile_id}.`);
+      await this.autoStatusQueue.add(
+        'auto-status',
+        {
+          type: 'AUTO_REJECT',
+          order_id: order_id,
+        },
+        { delay: 30 * 60 * 1000, jobId: `auto-reject-${order_id}` },
+      );
+
+      this.ordersGateway.emitMyOrdersRefresh(order.user_id);
+
+      this.logger.log(`Order ${order_id} dispatched to vendor ${vendor_profile_id}. Auto-reject scheduled.`);
     } catch (error) {
       this.logger.error(`Failed to dispatch order ${order_id}: ${error.message}`, error.stack);
       throw error;

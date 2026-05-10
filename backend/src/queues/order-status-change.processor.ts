@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client';
 import { OrderStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FcmService } from '../notifications/fcm.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { OrdersGateway } from '../orders/gateways/orders.gateway.js';
 import { VendorGateway } from '../vendor/gateways/vendor.gateway.js';
 
@@ -31,6 +32,7 @@ export class OrderStatusChangeProcessor {
   constructor(
     private readonly prisma: PrismaService,
     private readonly fcmService: FcmService,
+    private readonly notificationsService: NotificationsService,
     private readonly ordersGateway: OrdersGateway,
     private readonly vendorGateway: VendorGateway,
   ) {}
@@ -101,9 +103,9 @@ export class OrderStatusChangeProcessor {
       });
     }
 
-    // Send FCM push only if the user has registered device tokens
+    const prefs = await this.notificationsService.getPushPreferenceFlags(user_id);
     const userTokens = order.user.device_tokens.map((t) => t.fcm_token);
-    if (userTokens.length > 0) {
+    if (userTokens.length > 0 && prefs.push_order_updates) {
       await this.fcmService.sendToTokens(userTokens, {
         title,
         body,
@@ -116,6 +118,8 @@ export class OrderStatusChangeProcessor {
         },
       });
     }
+
+    this.ordersGateway.emitMyOrdersRefresh(user_id);
 
     // Admin cancellation: also notify the vendor
     if (status === 'CANCELLED' && changed_by_role === 'ADMIN') {

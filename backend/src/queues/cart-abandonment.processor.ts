@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import type { Job } from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FcmService } from '../notifications/fcm.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 
 export interface CartAbandonmentJob {
@@ -17,6 +18,7 @@ export class CartAbandonmentProcessor {
   constructor(
     private readonly prisma: PrismaService,
     private readonly fcm: FcmService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
 
@@ -50,6 +52,12 @@ export class CartAbandonmentProcessor {
 
       if (!user || user.device_tokens.length === 0) {
         this.logger.debug(`No user device tokens found for user ${user_id}.`);
+        return;
+      }
+
+      const prefs = await this.notificationsService.getPushPreferenceFlags(user_id);
+      if (!prefs.push_promotions) {
+        this.logger.debug(`User ${user_id} opted out of promotional pushes; skipping cart nudge.`);
         return;
       }
 

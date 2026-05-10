@@ -20,6 +20,41 @@ class CartService {
     return Cart.fromJson(body['data'] as Map<String, dynamic>);
   }
 
+  /// Repeat-order path: multiple POSTs without a GET after each line (much faster than [addItem] in a loop).
+  Future<Cart> addManyItemsThenFetch({
+    required String vendorId,
+    required String tenantId,
+    required List<
+            ({
+              String menuItemId,
+              String? variantId,
+              int quantity,
+              String? notes,
+            })>
+        lines,
+  }) async {
+    for (final line in lines) {
+      await _client.post(ApiEndpoints.cartAddItem, data: {
+        'vendor_id': vendorId,
+        'tenant_id': tenantId,
+        'menu_item_id': line.menuItemId,
+        if (line.variantId != null) 'variant_id': line.variantId,
+        'quantity': line.quantity,
+        if (line.notes != null && line.notes!.trim().isNotEmpty) 'notes': line.notes,
+      });
+    }
+    final refreshed = await getCart(vendorId: vendorId, tenantId: tenantId);
+    return refreshed ??
+        Cart(
+          vendorId: vendorId,
+          vendorName: '',
+          tenantId: tenantId,
+          isVendorOpen: true,
+          vendorHint: '',
+          items: const [],
+        );
+  }
+
   /// EP-102 POST /cart/items — adds a new item to the cart.
   Future<Cart> addItem({
     required String vendorId,

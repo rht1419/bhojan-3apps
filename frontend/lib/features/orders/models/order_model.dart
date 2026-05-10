@@ -1,3 +1,4 @@
+import '../../../core/utils/api_datetime.dart';
 import 'order_tracker_model.dart';
 
 export 'order_tracker_model.dart' show OrderStatus;
@@ -23,6 +24,16 @@ DeliveryType deliveryTypeFromString(String? raw) {
     default:
       return DeliveryType.dineIn;
   }
+}
+
+/// Reject text from order row (Prisma may expose camelCase or snake_case in JSON).
+String? rejectReasonFromJsonMap(Map<String, dynamic> json) {
+  final v = json['reject_reason'] ?? json['rejectReason'];
+  if (v is String) {
+    final t = v.trim();
+    if (t.isNotEmpty) return t;
+  }
+  return null;
 }
 
 OrderStatus orderStatusFromString(String? raw) {
@@ -85,9 +96,8 @@ String? _itemsPreviewLineFromItems(List<dynamic>? items) {
     final menu = m['menu_item'] is Map
         ? Map<String, dynamic>.from(m['menu_item'] as Map)
         : null;
-    final item = m['item'] is Map
-        ? Map<String, dynamic>.from(m['item'] as Map)
-        : null;
+    final item =
+        m['item'] is Map ? Map<String, dynamic>.from(m['item'] as Map) : null;
     String name = '';
     for (final c in [
       m['name'],
@@ -130,6 +140,8 @@ class OrderSummary {
   final String? vendorProfileId;
   final String? tenantId;
   final String? itemsPreviewLine;
+  /// Vendor/system reject message (e.g. auto-reject timeout).
+  final String? rejectionReason;
 
   double get progress => _progressForStatus(status);
 
@@ -151,6 +163,7 @@ class OrderSummary {
     this.vendorProfileId,
     this.tenantId,
     this.itemsPreviewLine,
+    this.rejectionReason,
   });
 
   // Keep legacy alias so existing screens don't break
@@ -194,20 +207,19 @@ class OrderSummary {
     final hasRating = (json['has_rating'] as bool?) ??
         (json['is_rated'] as bool?) ??
         (json['rated'] as bool?) ??
-        (json['rating_id'] != null) ||
-        (json['rating'] != null);
+        (json['rating_id'] != null) || (json['rating'] != null);
 
     return OrderSummary(
       orderId: json['id'] as String? ?? '',
       orderNumber: json['order_number'] as String? ?? '',
       vendorName: (json['vendor']?['business_name'] ??
-              json['vendor']?['name'] ??
-              json['vendor_name'] ??
-              json['vendor_business_name'] ??
-              '') as String,
+          json['vendor']?['name'] ??
+          json['vendor_name'] ??
+          json['vendor_business_name'] ??
+          '') as String,
       vendorLogoUrl: json['vendor']?['logo_url'] as String? ?? '',
       placedAt: json['placed_at'] != null
-          ? DateTime.parse(json['placed_at'] as String)
+          ? parseApiDateTimeToLocal(json['placed_at'] as String)
           : DateTime.now(),
       itemCount: units > 0
           ? units
@@ -220,14 +232,14 @@ class OrderSummary {
           0.0,
       status: status,
       category: isActive ? OrderCategory.active : OrderCategory.past,
-      deliveryType:
-          deliveryTypeFromString(json['delivery_type'] as String?),
+      deliveryType: deliveryTypeFromString(json['delivery_type'] as String?),
       deliveryAddress: json['delivery_address'] as String?,
       hasRating: hasRating,
       type: json['type'] as String?,
       vendorProfileId: json['vendor_id'] as String?,
       tenantId: json['tenant_id'] as String?,
       itemsPreviewLine: previewLine,
+      rejectionReason: rejectReasonFromJsonMap(json),
     );
   }
 }
@@ -242,7 +254,10 @@ class OrderDetail extends OrderSummary {
   final String? notes;
   final DateTime? scheduledFor;
   final List<OrderStatusHistoryEntry> statusHistory;
-  final String? rejectionReason;
+  /// Vendor-promised ready time (EP-110); set when vendor accepts or updates ETA.
+  final DateTime? estimatedReadyAt;
+  /// Minutes until [estimatedReadyAt] from “now” when that time exists; else server `eta_minutes`.
+  final int? etaMinutesRemaining;
 
   OrderDetail({
     required super.orderId,
@@ -262,6 +277,7 @@ class OrderDetail extends OrderSummary {
     super.vendorProfileId,
     super.tenantId,
     super.itemsPreviewLine,
+    super.rejectionReason,
     this.items = const [],
     this.subtotal = 0.0,
     this.tax = 0.0,
@@ -270,7 +286,8 @@ class OrderDetail extends OrderSummary {
     this.notes,
     this.scheduledFor,
     this.statusHistory = const [],
-    this.rejectionReason,
+    this.estimatedReadyAt,
+    this.etaMinutesRemaining,
   });
 
   factory OrderDetail.fromJson(Map<String, dynamic> json) {
@@ -293,17 +310,29 @@ class OrderDetail extends OrderSummary {
         _asNum(json['grand_total'] ?? json['total_amount'])?.toDouble() ??
             (subtotal + tax);
 
-    String? rejectionReason;
-    for (final entry in rawHistory) {
-      final toStatus = (entry['to_status'] ?? entry['status']) as String?;
-      if (toStatus?.toUpperCase() == 'REJECTED') {
-        final meta = entry['metadata'];
-        if (meta is Map) {
-          rejectionReason =
-              meta['notes'] as String? ?? meta['reason'] as String?;
+    String? rejectionReason = base.rejectionReason;
+    if (rejectionReason == null || rejectionReason.isEmpty) {
+      for (final entry in rawHistory) {
+        final toStatus = (entry['to_status'] ?? entry['status']) as String?;
+        if (toStatus?.toUpperCase() == 'REJECTED') {
+          final meta = entry['metadata'];
+          if (meta is Map) {
+            rejectionReason =
+                meta['notes'] as String? ?? meta['reason'] as String?;
+          }
+          break;
         }
-        break;
       }
+    }
+
+    final estReady =
+        tryParseApiDateTimeToLocal(json['estimated_ready_at'] as String?);
+    final etaSrv =
+        _asNum(json['eta_mins'] ?? json['eta_minutes'])?.toInt();
+    int? etaRem = etaSrv;
+    if (estReady != null) {
+      final diff = estReady.difference(DateTime.now());
+      etaRem = diff.inMinutes < 0 ? 0 : diff.inMinutes;
     }
 
     return OrderDetail(
@@ -324,6 +353,7 @@ class OrderDetail extends OrderSummary {
       vendorProfileId: base.vendorProfileId,
       tenantId: base.tenantId,
       itemsPreviewLine: base.itemsPreviewLine,
+      rejectionReason: rejectionReason,
       items: mappedItems,
       subtotal: subtotal,
       tax: tax,
@@ -334,11 +364,11 @@ class OrderDetail extends OrderSummary {
           : (json['notes'] is Map<String, dynamic>
               ? (json['notes']['instructions'] as String?)
               : null),
-      scheduledFor: json['scheduled_for'] != null
-          ? DateTime.tryParse(json['scheduled_for'] as String)
-          : null,
+      scheduledFor:
+          tryParseApiDateTimeToLocal(json['scheduled_for'] as String?),
       statusHistory: rawHistory.map(OrderStatusHistoryEntry.fromJson).toList(),
-      rejectionReason: rejectionReason,
+      estimatedReadyAt: estReady,
+      etaMinutesRemaining: etaRem,
     );
   }
 }
@@ -346,6 +376,7 @@ class OrderDetail extends OrderSummary {
 class OrderDetailItem {
   final String id;
   final String? menuItemId;
+  final String? variantId;
   final String name;
   final int quantity;
   final double unitPrice;
@@ -356,6 +387,7 @@ class OrderDetailItem {
   OrderDetailItem({
     required this.id,
     this.menuItemId,
+    this.variantId,
     required this.name,
     required this.quantity,
     required this.unitPrice,
@@ -390,7 +422,11 @@ class OrderDetailItem {
     }
     return OrderDetailItem(
       id: json['id'] as String? ?? '',
-      menuItemId: json['item_id'] as String? ?? json['menu_item_id'] as String?,
+      menuItemId: json['item_id'] as String? ??
+          json['menu_item_id'] as String? ??
+          menuItem?['id'] as String? ??
+          item?['id'] as String?,
+      variantId: json['variant_id'] as String? ?? json['variantId'] as String?,
       name: name,
       quantity: qty,
       unitPrice: up,
@@ -417,7 +453,7 @@ class OrderStatusHistoryEntry {
       status: orderStatusFromString(
         (json['status'] ?? json['to_status']) as String?,
       ),
-      changedAt: DateTime.parse(json['changed_at'] as String),
+      changedAt: parseApiDateTimeToLocal(json['changed_at'] as String),
       changedBy: json['changed_by'] as String?,
     );
   }

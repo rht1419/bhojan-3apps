@@ -27,6 +27,7 @@ import { AdminAnalyticsController } from './admin-analytics/admin-analytics.cont
 import { AdminAnalyticsService } from './admin-analytics/admin-analytics.service.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { RealtimeService } from '../common/services/realtime.service.js';
+import { OrdersModule } from '../orders/orders.module.js';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { RealtimeService } from '../common/services/realtime.service.js';
     AuditModule,
     OtpModule,
     PrismaModule,
+    OrdersModule,
     BullModule.registerQueue(
       { name: 'employee-bulk-upload' },
       { name: 'audit-export' },

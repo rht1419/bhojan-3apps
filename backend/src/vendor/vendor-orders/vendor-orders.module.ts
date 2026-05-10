@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { BullModule } from '@nestjs/bull';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule } from '@nestjs/config';
@@ -7,11 +7,13 @@ import { VendorOrdersService } from './vendor-orders.service.js';
 import { PrismaModule } from '../../prisma/prisma.module.js';
 import { VendorGateway } from '../gateways/vendor.gateway.js';
 import { OrdersModule } from '../../orders/orders.module.js';
+import { NotificationsModule } from '../../notifications/notifications.module.js';
 
 @Module({
   imports: [
     PrismaModule,
-    OrdersModule,
+    forwardRef(() => OrdersModule),
+    NotificationsModule,
     ConfigModule,
     JwtModule.register({}),
     BullModule.registerQueue({ name: 'order-status-change' }),

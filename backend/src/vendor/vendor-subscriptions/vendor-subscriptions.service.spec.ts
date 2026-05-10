@@ -9,8 +9,22 @@ describe('VendorSubscriptionsService', () => {
     notificationLog: { create: jest.fn() },
   };
   const queue = { add: jest.fn(), getJob: jest.fn(), removeJobs: jest.fn() };
+  const notificationsService = {
+    getPushPreferenceFlags: jest.fn().mockResolvedValue({
+      push_order_updates: true,
+      push_promotions: true,
+      push_broadcasts: true,
+    }),
+    getConsumerFcmTokens: jest.fn().mockResolvedValue([]),
+  };
+  const fcmService = { sendToTokens: jest.fn() };
 
-  const service = new VendorSubscriptionsService(prisma as never, queue as never);
+  const service = new VendorSubscriptionsService(
+    prisma as never,
+    queue as never,
+    notificationsService as never,
+    fcmService as never,
+  );
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -29,7 +43,7 @@ describe('VendorSubscriptionsService', () => {
     const result = await service.listSubscriptions('vendor-user-1');
 
     expect(prisma.recurringOrder.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { vendor_id: 'vp-1', is_active: true } }),
+      expect.objectContaining({ where: { vendor_id: 'vp-1' } }),
     );
     expect(result).toEqual([{ id: 'ro-1' }]);
   });
@@ -79,6 +93,7 @@ describe('VendorSubscriptionsService', () => {
       data: { is_active: true, next_order_at: expect.any(Date) },
     });
     expect(queue.add).toHaveBeenCalledWith(
+      'auto-place-order',
       { recurring_order_id: 'ro-1' },
       expect.objectContaining({ jobId: 'recurring:ro-1' }),
     );

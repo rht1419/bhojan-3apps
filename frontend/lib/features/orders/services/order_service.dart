@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
+import '../../../core/utils/api_datetime.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/order_model.dart';
@@ -54,7 +55,10 @@ class OrderService {
     final payload = body['data'];
     final list = payload is List
         ? payload
-        : (payload is Map<String, dynamic> ? (payload['data'] as List?) : null) ?? [];
+        : (payload is Map<String, dynamic>
+                ? (payload['data'] as List?)
+                : null) ??
+            [];
     return list
         .cast<Map<String, dynamic>>()
         .map(OrderSummary.fromJson)
@@ -125,41 +129,61 @@ class OrderService {
       );
       final t = entry['changed_at'] as String?;
       if (t != null) {
-        final parsed = DateTime.parse(t);
+        final parsed = parseApiDateTimeToLocal(t);
         final prev = timeline[s];
         if (prev == null || parsed.isAfter(prev)) timeline[s] = parsed;
       }
     }
 
-    String? rejectionReason;
-    for (final entry in history) {
-      final toStatus = (entry['to_status'] ?? entry['status']) as String?;
-      if (toStatus?.toUpperCase() == 'REJECTED') {
-        final meta = entry['metadata'];
-        if (meta is Map) {
-          rejectionReason = meta['notes'] as String? ?? meta['reason'] as String?;
+    String? rejectionReason = rejectReasonFromJsonMap(data);
+    if (rejectionReason == null || rejectionReason.isEmpty) {
+      for (final entry in history) {
+        final toStatus = (entry['to_status'] ?? entry['status']) as String?;
+        if (toStatus?.toUpperCase() == 'REJECTED') {
+          final meta = entry['metadata'];
+          if (meta is Map) {
+            rejectionReason =
+                meta['notes'] as String? ?? meta['reason'] as String?;
+          }
+          break;
         }
-        break;
       }
     }
 
-    final etaMins = _asNum(data['eta_mins'] ?? data['eta_minutes'])?.toInt();
-    final estimatedReady = data['estimated_ready_at'] != null
-        ? DateTime.parse(data['estimated_ready_at'] as String)
-        : data['ready_at'] != null
-            ? DateTime.parse(data['ready_at'] as String)
-            : DateTime.now().add(Duration(minutes: etaMins ?? 30));
+    final etaMinsRaw = _asNum(data['eta_mins'] ?? data['eta_minutes'])?.toInt();
+
+    DateTime? parsedReady;
+    final era = data['estimated_ready_at'];
+    if (era is String && era.isNotEmpty) {
+      parsedReady = parseApiDateTimeToLocal(era);
+    }
+    final readyAtRaw = data['ready_at'];
+    if (parsedReady == null && readyAtRaw is String && readyAtRaw.isNotEmpty) {
+      parsedReady = parseApiDateTimeToLocal(readyAtRaw);
+    }
+
+    final estimatedReady = parsedReady ??
+        DateTime.now().add(Duration(minutes: etaMinsRaw ?? 30));
+
+    /// Remaining minutes until ready — derived from vendor `estimated_ready_at`
+    /// when present so updates (accept / PATCH eta) stay accurate over time.
+    int? etaMins = etaMinsRaw;
+    if (parsedReady != null) {
+      final diff = parsedReady.difference(DateTime.now());
+      etaMins = diff.inMinutes < 0 ? 0 : diff.inMinutes;
+    }
 
     final placedAt = data['placed_at'] != null
-        ? DateTime.parse(data['placed_at'] as String)
+        ? parseApiDateTimeToLocal(data['placed_at'] as String)
         : null;
 
     return OrderTrackerState(
       orderId: orderId,
       orderNumber: data['order_number'] as String? ?? '',
       currentStatus: currentStatus,
-      vendorName:
-          (data['vendor']?['business_name'] ?? data['vendor_name'] ?? '') as String,
+      vendorName: (data['vendor']?['business_name'] ??
+          data['vendor_name'] ??
+          '') as String,
       items: items,
       estimatedReadyTime: estimatedReady,
       timeline: timeline,

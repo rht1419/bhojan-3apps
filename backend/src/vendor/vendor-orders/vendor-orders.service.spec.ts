@@ -11,6 +11,8 @@ describe('VendorOrdersService', () => {
   const autoStatusQueue = { getJob: jest.fn(), remove: jest.fn() };
   const ordersGateway = {};
   const vendorGateway = {};
+  const notificationsService = {};
+  const fcmService = {};
 
   const service = new VendorOrdersService(
     prisma as never,
@@ -20,6 +22,8 @@ describe('VendorOrdersService', () => {
     autoStatusQueue as never,
     ordersGateway as never,
     vendorGateway as never,
+    notificationsService as never,
+    fcmService as never,
   );
 
   beforeEach(() => {

@@ -135,6 +135,17 @@ class NotificationsNotifier extends StateNotifier<AsyncValue<List<BhojanNotifica
     }
   }
 
+  Future<void> clearAll() async {
+    final previous = state;
+    state = const AsyncValue.data([]);
+    try {
+      await _ref.read(notificationServiceProvider).clearAll();
+    } catch (_) {
+      state = previous;
+      rethrow;
+    }
+  }
+
   Future<void> refresh() => _load();
 
   BhojanNotification _mapToModel(NotificationLogDto dto) {
@@ -144,6 +155,9 @@ class NotificationsNotifier extends StateNotifier<AsyncValue<List<BhojanNotifica
         : (dto.type == 'ORDER_UPDATE' && data?['order_id'] is String)
             ? '/orders/${data!['order_id']}/track'
             : null;
+    final broadcastId = dto.data != null && dto.data!['broadcast_id'] is String
+        ? dto.data!['broadcast_id'] as String
+        : null;
     return BhojanNotification(
       id: dto.id,
       title: dto.title,
@@ -152,6 +166,7 @@ class NotificationsNotifier extends StateNotifier<AsyncValue<List<BhojanNotifica
       category: _categoryFromType(dto.type),
       isRead: dto.isRead,
       deepLink: deepLink,
+      broadcastId: broadcastId,
     );
   }
 

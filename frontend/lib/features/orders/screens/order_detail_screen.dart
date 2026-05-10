@@ -64,7 +64,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Text(
-                      state.status.name.toUpperCase(),
+                      _statusDisplayLabel(state.status),
                       style: AppTextStyles.labelMedium.copyWith(color: _getStatusColor(state.status)),
                     ),
                   ),
@@ -113,6 +113,62 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                           color: Colors.red.shade700,
                         ),
                       ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+
+              if (state.estimatedReadyAt != null &&
+                  state.status != OrderStatus.placed &&
+                  state.status != OrderStatus.cancelled &&
+                  state.status != OrderStatus.rejected &&
+                  state.status != OrderStatus.completed) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF2F4EE),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.green.shade100),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        state.deliveryType == DeliveryType.deskDelivery
+                            ? 'ESTIMATED DELIVERY'
+                            : 'ESTIMATED READY',
+                        style: GoogleFonts.manrope(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.grey.shade600,
+                          letterSpacing: 1.1,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        DateFormat('h:mm a • EEE, MMM d')
+                            .format(state.estimatedReadyAt!),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF004D2C),
+                        ),
+                      ),
+                      if (state.etaMinutesRemaining != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          state.etaMinutesRemaining == 0
+                              ? 'Ready now or very soon'
+                              : 'About ${state.etaMinutesRemaining} min remaining',
+                          style: GoogleFonts.manrope(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFF004D2C),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -236,10 +292,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (state.status == OrderStatus.placed ||
-                  state.status == OrderStatus.accepted ||
-                  state.status == OrderStatus.preparing ||
-                  state.status == OrderStatus.ready) ...[
+              // Cancel only before kitchen starts (placed or accepted — not preparing+).
+              if (_customerCanCancel(state.status)) ...[
                 Row(
                   children: [
                     Expanded(
@@ -266,11 +320,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                   height: 52,
                   child: ElevatedButton(
                     onPressed: () {
-                      if (context.canPop()) {
-                        context.pop();
-                      } else {
-                        context.pushReplacement('/orders/${widget.orderId}/track');
-                      }
+                      context.push('/orders/${widget.orderId}/track');
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
@@ -288,6 +338,10 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
         ),
       ],
     );
+  }
+
+  bool _customerCanCancel(OrderStatus status) {
+    return status == OrderStatus.placed || status == OrderStatus.accepted;
   }
 
   void _showCancelModal(BuildContext context, WidgetRef ref) {
@@ -352,6 +406,25 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
         Text('₹${price.toStringAsFixed(2)}', style: AppTextStyles.bodyLarge.copyWith(color: Colors.grey.shade700)),
       ],
     );
+  }
+
+  String _statusDisplayLabel(OrderStatus status) {
+    switch (status) {
+      case OrderStatus.placed:
+        return 'Placed';
+      case OrderStatus.accepted:
+        return 'Accepted';
+      case OrderStatus.preparing:
+        return 'Preparing';
+      case OrderStatus.ready:
+        return 'Ready';
+      case OrderStatus.completed:
+        return 'Completed';
+      case OrderStatus.cancelled:
+        return 'Cancelled';
+      case OrderStatus.rejected:
+        return 'Rejected';
+    }
   }
 
   Color _getStatusColor(OrderStatus status) {

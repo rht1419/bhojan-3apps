@@ -1,28 +1,20 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/order_tracker_model.dart';
 import '../services/order_service.dart';
 import '../../../core/realtime/order_socket_service.dart';
 
-final orderTrackerProvider =
-    AsyncNotifierProviderFamily<OrderTrackerNotifier, OrderTrackerState, String>(
+final orderTrackerProvider = AsyncNotifierProviderFamily<OrderTrackerNotifier,
+    OrderTrackerState, String>(
   () => OrderTrackerNotifier(),
 );
 
 class OrderTrackerNotifier
     extends FamilyAsyncNotifier<OrderTrackerState, String> {
   late String _orderId;
-  StreamSubscription<List<Map<String, dynamic>>>? _realtimeSub;
   StreamSubscription<OrderSocketMessage>? _socketSub;
   Timer? _pollTimer;
-
-  num? _asNum(dynamic value) {
-    if (value is num) return value;
-    if (value is String) return num.tryParse(value);
-    return null;
-  }
 
   @override
   FutureOr<OrderTrackerState> build(String arg) async {
@@ -30,7 +22,6 @@ class OrderTrackerNotifier
 
     // Cleanup on dispose
     ref.onDispose(() {
-      _realtimeSub?.cancel();
       _pollTimer?.cancel();
       _socketSub?.cancel();
     });
@@ -52,6 +43,8 @@ class OrderTrackerNotifier
       switch (msg.event) {
         case OrderSocketEvent.orderStatusUpdate:
         case OrderSocketEvent.orderEdited:
+        case OrderSocketEvent.etaUpdated:
+        case OrderSocketEvent.orderCancelledByAdmin:
           _handleServerEdit(msg.data);
           break;
         case OrderSocketEvent.orderAccepted:
@@ -84,74 +77,12 @@ class OrderTrackerNotifier
     if (!state.hasValue) return;
     final current = state.value!;
     final newTotal = (data['new_total'] as num?)?.toDouble();
-    final wasEdited = newTotal != null && (newTotal - current.totalAmount).abs() > 0.01;
+    final wasEdited =
+        newTotal != null && (newTotal - current.totalAmount).abs() > 0.01;
     ref.read(orderServiceProvider).trackOrder(_orderId).then((s) {
-      state = AsyncData(s.copyWith(hasBeenEdited: wasEdited || current.hasBeenEdited));
+      state = AsyncData(
+          s.copyWith(hasBeenEdited: wasEdited || current.hasBeenEdited));
     }).catchError((_) {});
-  }
-
-  void _applyServerUpdate(List<Map<String, dynamic>> rows) {
-    if (rows.isEmpty || !state.hasValue) { return; }
-    final row = rows.first;
-    final current = state.value!;
-
-    final newStatus = _statusFromString(row['status'] as String?);
-    final etaMins = _asNum(row['eta_mins'] ?? row['eta_minutes'])?.toInt();
-
-    final updatedTimeline =
-        Map<OrderStatus, DateTime>.from(current.timeline);
-
-    // Populate timeline from DB timestamps
-    final Map<String, OrderStatus> tsMap = {
-      'placed_at': OrderStatus.placed,
-      'accepted_at': OrderStatus.accepted,
-      'ready_at': OrderStatus.ready,
-      'completed_at': OrderStatus.completed,
-      'cancelled_at': OrderStatus.cancelled,
-    };
-    tsMap.forEach((col, status) {
-      final ts = row[col] as String?;
-      if (ts != null) updatedTimeline[status] = DateTime.parse(ts);
-    });
-
-    final estimatedReady = row['estimated_ready_at'] != null
-        ? DateTime.parse(row['estimated_ready_at'] as String)
-        : row['ready_at'] != null
-            ? DateTime.parse(row['ready_at'] as String)
-        : DateTime.now().add(Duration(minutes: etaMins ?? 30));
-
-    final newTotal = _asNum(row['total_amount'])?.toDouble();
-    final wasEdited = newTotal != null && newTotal != current.totalAmount;
-
-    state = AsyncData(current.copyWith(
-      currentStatus: newStatus,
-      timeline: updatedTimeline,
-      etaMins: etaMins,
-      estimatedReadyTime: estimatedReady,
-      totalAmount: newTotal ?? current.totalAmount,
-      hasBeenEdited: wasEdited,
-    ));
-
-    // Full refresh to pull updated items when total changed
-    if (wasEdited) {
-      ref.read(orderServiceProvider).trackOrder(_orderId).then((s) {
-        state = AsyncData(s.copyWith(hasBeenEdited: true));
-      }).catchError((_) {});
-    }
-
-    // Stop polling/subscription once terminal
-    if (newStatus == OrderStatus.completed ||
-        newStatus == OrderStatus.cancelled ||
-        newStatus == OrderStatus.rejected) {
-      _realtimeSub?.cancel();
-      _pollTimer?.cancel();
-      // For rejected orders, fetch full state to get the rejection reason from history
-      if (newStatus == OrderStatus.rejected) {
-        ref.read(orderServiceProvider).trackOrder(_orderId).then((s) {
-          state = AsyncData(s);
-        }).catchError((_) {});
-      }
-    }
   }
 
   void _startFallbackPoll() {
@@ -164,7 +95,7 @@ class OrderTrackerNotifier
             await ref.read(orderServiceProvider).trackOrder(_orderId);
         final wasEdited = !current.hasBeenEdited &&
             ((updated.totalAmount - current.totalAmount).abs() > 0.01 ||
-             updated.items.length != current.items.length);
+                updated.items.length != current.items.length);
         state = AsyncData(updated.copyWith(
           hasBeenEdited: current.hasBeenEdited || wasEdited,
         ));
@@ -182,18 +113,16 @@ class OrderTrackerNotifier
     if (!state.hasValue) return false;
     final current = state.value!;
     if (current.currentStatus != OrderStatus.placed &&
-        current.currentStatus != OrderStatus.accepted &&
-        current.currentStatus != OrderStatus.preparing &&
-        current.currentStatus != OrderStatus.ready) {
+        current.currentStatus != OrderStatus.accepted) {
       return false;
     }
     try {
-      await ref.read(orderServiceProvider).cancelOrder(_orderId, reason: reason);
-      _realtimeSub?.cancel();
+      await ref
+          .read(orderServiceProvider)
+          .cancelOrder(_orderId, reason: reason);
       _pollTimer?.cancel();
-      final updatedTimeline =
-          Map<OrderStatus, DateTime>.from(current.timeline)
-            ..[OrderStatus.cancelled] = DateTime.now();
+      final updatedTimeline = Map<OrderStatus, DateTime>.from(current.timeline)
+        ..[OrderStatus.cancelled] = DateTime.now();
       state = AsyncData(current.copyWith(
         currentStatus: OrderStatus.cancelled,
         timeline: updatedTimeline,
@@ -219,33 +148,15 @@ class OrderTrackerNotifier
         .toList();
     state = AsyncData(current.copyWith(items: newItems));
     // Persist via edit endpoint; Realtime will confirm
-    await editOrder({'items': newItems.map((i) => {'id': i.id, 'quantity': i.quantity}).toList()});
+    await editOrder({
+      'items':
+          newItems.map((i) => {'id': i.id, 'quantity': i.quantity}).toList()
+    });
   }
 
   Future<void> editOrder(Map<String, dynamic> changes) async {
     if (!state.hasValue) return;
     await ref.read(orderServiceProvider).editOrder(_orderId, changes);
     // Realtime subscription will push the confirmed update
-  }
-
-  OrderStatus _statusFromString(String? raw) {
-    switch (raw?.toLowerCase()) {
-      case 'placed':
-        return OrderStatus.placed;
-      case 'accepted':
-        return OrderStatus.accepted;
-      case 'preparing':
-        return OrderStatus.preparing;
-      case 'ready':
-        return OrderStatus.ready;
-      case 'completed':
-        return OrderStatus.completed;
-      case 'cancelled':
-        return OrderStatus.cancelled;
-      case 'rejected':
-        return OrderStatus.rejected;
-      default:
-        return OrderStatus.placed;
-    }
   }
 }

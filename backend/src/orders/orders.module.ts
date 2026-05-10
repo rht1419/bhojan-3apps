@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { BullModule } from '@nestjs/bull';
 import { OrdersController } from './orders.controller.js';
 import { OrdersService } from './orders.service.js';
@@ -7,11 +7,13 @@ import { PrismaModule } from '../prisma/prisma.module.js';
 import { RatingsModule } from '../ratings/ratings.module.js';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { VendorOrdersModule } from '../vendor/vendor-orders/vendor-orders.module.js';
 
 @Module({
   imports: [
     PrismaModule,
     RatingsModule,
+    forwardRef(() => VendorOrdersModule),
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

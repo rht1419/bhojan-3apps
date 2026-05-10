@@ -43,6 +43,21 @@ export class OrdersGateway implements OnGatewayConnection {
     client.join(`order:${data.order_id}`);
   }
 
+  /** Subscribe the customer socket to list-level updates (new order, status changes). */
+  @SubscribeMessage('join_my_orders')
+  handleJoinMyOrders(@ConnectedSocket() client: Socket) {
+    const userId = client.data.userId as string | undefined;
+    if (!userId) return;
+    client.join(`user_orders:${userId}`);
+  }
+
+  /** Notify the user's apps to refresh the "My orders" list without polling. */
+  emitMyOrdersRefresh(userId: string) {
+    this.server.to(`user_orders:${userId}`).emit('my_orders_refresh', {
+      at: new Date().toISOString(),
+    });
+  }
+
   emitOrderAccepted(orderId: string, payload: any) {
     this.server.to(`order:${orderId}`).emit('order_accepted', payload);
   }

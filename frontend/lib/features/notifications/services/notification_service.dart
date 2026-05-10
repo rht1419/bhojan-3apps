@@ -160,6 +160,18 @@ class NotificationService {
     await _client.dio.patch(ApiEndpoints.notificationsMarkAllRead);
   }
 
+  Future<int> clearAll() async {
+    final res = await _client.dio.delete(ApiEndpoints.notificationsClearAll);
+    final body = res.data;
+    if (body is Map<String, dynamic>) {
+      final raw = body['data'] ?? body;
+      if (raw is Map && raw['deleted'] != null) {
+        return (raw['deleted'] as num).toInt();
+      }
+    }
+    return 0;
+  }
+
   Future<NotificationPref> getPreferences() async {
     final res = await _client.get(ApiEndpoints.notificationPreferences);
     final body = res.data;

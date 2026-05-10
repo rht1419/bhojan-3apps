@@ -45,11 +45,55 @@ class _NotificationHistoryScreenState extends ConsumerState<NotificationHistoryS
           TextButton(
             onPressed: () => ref.read(notificationsProvider.notifier).markAllAsRead(),
             child: Text(
-              'Mark all as read',
+              'Mark all read',
               style: GoogleFonts.manrope(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: AppColors.primary,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () async {
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: Text('Clear notifications?', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800)),
+                  content: Text(
+                    'This removes all notifications from this device list. You cannot undo this.',
+                    style: GoogleFonts.manrope(fontSize: 14, color: Colors.grey.shade700),
+                  ),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: Text('Clear all', style: TextStyle(color: Colors.red.shade700, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                ),
+              );
+              if (ok != true || !context.mounted) return;
+              try {
+                await ref.read(notificationsProvider.notifier).clearAll();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Notifications cleared')),
+                  );
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Could not clear: $e')),
+                  );
+                }
+              }
+            },
+            child: Text(
+              'Clear all',
+              style: GoogleFonts.manrope(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Colors.grey.shade700,
               ),
             ),
           ),

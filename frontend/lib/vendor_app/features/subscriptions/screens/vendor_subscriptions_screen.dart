@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import 'package:bhojan_frontend/core/theme/app_colors.dart';
 import 'package:bhojan_frontend/core/theme/app_text_styles.dart';
 import 'package:bhojan_frontend/vendor_app/core/widgets/ops_app_bar.dart';
-import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
 import 'package:bhojan_frontend/vendor_app/features/subscriptions/models/vendor_subscription_model.dart';
 import 'package:bhojan_frontend/vendor_app/features/subscriptions/providers/vendor_subscriptions_provider.dart';
 
@@ -21,11 +20,57 @@ class VendorSubscriptionsScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF9FAFB),
-      appBar: const OpsAppBar(title: 'Subscriptions'),
+      appBar: OpsAppBar(
+        title: 'Subscriptions',
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: state.isLoading
+                ? null
+                : () => ref
+                    .read(vendorSubscriptionsProvider.notifier)
+                    .loadSubscriptions(),
+          ),
+        ],
+      ),
       body: state.isLoading && state.subscriptions.isEmpty
           ? const Center(child: CircularProgressIndicator())
-          : CustomScrollView(
-              slivers: [
+          : RefreshIndicator(
+              onRefresh: () => ref
+                  .read(vendorSubscriptionsProvider.notifier)
+                  .loadSubscriptions(),
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                if (state.errorMessage != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                      child: Material(
+                        color: AppColors.error.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.error_outline,
+                                  color: AppColors.error, size: 22,),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  state.errorMessage!,
+                                  style: const TextStyle(
+                                    color: AppColors.error,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 // Summary Header
                 SliverToBoxAdapter(
                   child: Padding(
@@ -51,8 +96,25 @@ class VendorSubscriptionsScreen extends ConsumerWidget {
                   ),
                 ),
                 
+                if (state.subscriptions.isEmpty && !state.isLoading)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Center(
+                        child: Text(
+                          state.errorMessage == null
+                              ? 'No active subscriptions yet.'
+                              : 'Pull to refresh or tap reload.',
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.bodyMedium
+                              .copyWith(color: Colors.grey.shade600),
+                        ),
+                      ),
+                    ),
+                  ),
                 const SliverToBoxAdapter(child: SizedBox(height: 80)),
               ],
+            ),
             ),
     );
   }
@@ -94,24 +156,34 @@ class _SubscriptionCard extends ConsumerWidget {
   final VendorSubscriptionModel subscription;
   const _SubscriptionCard({required this.subscription});
 
-  void _handlePauseResume(BuildContext context, WidgetRef ref) {
+  Future<void> _handlePauseResume(BuildContext context, WidgetRef ref) async {
     if (subscription.status == SubscriptionStatus.active) {
-      _showPauseDialog(context, ref);
+      await _showPauseDialog(context, ref);
     } else {
-      ref.read(vendorSubscriptionsProvider.notifier).resumeSubscription(subscription.id);
+      final ok = await ref
+          .read(vendorSubscriptionsProvider.notifier)
+          .resumeSubscription(subscription.id);
+      if (context.mounted && !ok) {
+        final err =
+            ref.read(vendorSubscriptionsProvider).errorMessage ?? 'Resume failed';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(err), backgroundColor: AppColors.error),
+        );
+      }
     }
   }
 
-  void _showPauseDialog(BuildContext context, WidgetRef ref) {
+  Future<void> _showPauseDialog(BuildContext context, WidgetRef ref) async {
     final controller = TextEditingController();
-    showDialog(
+    await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Pause Subscription'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Are you sure you want to pause this subscription? Orders will stop until resumed.'),
+            const Text(
+                'Are you sure you want to pause this subscription? Orders will stop until resumed.',),
             const SizedBox(height: 16),
             TextField(
               controller: controller,
@@ -123,11 +195,23 @@ class _SubscriptionCard extends ConsumerWidget {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),),
           ElevatedButton(
-            onPressed: () {
-              ref.read(vendorSubscriptionsProvider.notifier).pauseSubscription(subscription.id, controller.text);
-              Navigator.pop(context);
+            onPressed: () async {
+              final ok = await ref
+                  .read(vendorSubscriptionsProvider.notifier)
+                  .pauseSubscription(subscription.id, controller.text);
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+              if (context.mounted && !ok) {
+                final err = ref.read(vendorSubscriptionsProvider).errorMessage ??
+                    'Pause failed';
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                      content: Text(err), backgroundColor: AppColors.error,),
+                );
+              }
             },
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
             child: const Text('Pause', style: TextStyle(color: Colors.white)),

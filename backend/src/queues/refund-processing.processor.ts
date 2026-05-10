@@ -4,6 +4,7 @@ import type { Job } from 'bull';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FcmService } from '../notifications/fcm.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 type RefundWithRelations = Prisma.RefundGetPayload<{
   include: {
@@ -29,6 +30,7 @@ export class RefundProcessingProcessor {
   constructor(
     private readonly prisma: PrismaService,
     private readonly fcmService: FcmService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   @Process('process-refund')
@@ -108,12 +110,23 @@ export class RefundProcessingProcessor {
         }
       });
 
-      // 3. Send FCM Notification to User
-      const userTokens = refund.order.user.device_tokens.map((t) => t.fcm_token);
-      if (userTokens.length > 0) {
-        const title = 'Refund Processed';
-        const body = `A refund of ₹${Number(refund.amount).toFixed(2)} for your order #${refund.order.order_number} has been processed successfully.`;
+      const title = 'Refund Processed';
+      const body = `A refund of ₹${Number(refund.amount).toFixed(2)} for your order #${refund.order.order_number} has been processed successfully.`;
 
+      await this.prisma.notificationLog.create({
+        data: {
+          user_id: refund.order.user_id,
+          order_id: refund.order_id,
+          title,
+          body,
+          type: 'REFUND',
+          data: { deep_link: `/orders/${refund.order_id}/track` },
+        },
+      });
+
+      const prefs = await this.notificationsService.getPushPreferenceFlags(refund.order.user_id);
+      const userTokens = refund.order.user.device_tokens.map((t) => t.fcm_token);
+      if (userTokens.length > 0 && prefs.push_order_updates) {
         await this.fcmService.sendToTokens(userTokens, {
           title,
           body,
@@ -121,17 +134,7 @@ export class RefundProcessingProcessor {
             order_id: refund.order_id,
             refund_id,
             type: 'REFUND_PROCESSED',
-          },
-        });
-
-        // Log Notification
-        await this.prisma.notificationLog.create({
-          data: {
-            user_id: refund.order.user_id,
-            order_id: refund.order_id,
-            title,
-            body,
-            type: 'REFUND',
+            deep_link: `/orders/${refund.order_id}/track`,
           },
         });
       }

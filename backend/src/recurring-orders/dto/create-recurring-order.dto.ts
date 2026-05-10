@@ -82,6 +82,11 @@ export class CreateRecurringOrderDto {
   @IsDateString()
   start_date: string;
 
+  /** ISO-8601 instant (UTC recommended) for first auto-place; preserves user's pickup time. */
+  @IsOptional()
+  @IsDateString()
+  first_run_at?: string;
+
   @IsOptional()
   @IsUUID()
   delivery_time_slot?: string;
