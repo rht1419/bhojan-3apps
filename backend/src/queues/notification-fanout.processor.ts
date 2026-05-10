@@ -96,12 +96,12 @@ export class NotificationFanoutProcessor {
           const deliveryLogs = batch.map(t => ({
             broadcast_id: campaign_id,
             user_id: t.user_id,
-            fcm_token: t.fcm_token || null,
+            fcm_token: t.fcm_token || undefined,
             channel: channel,
             delivered: true, // Mark as delivered for simulated or attempted
           }));
 
-          await this.prisma.notificationDeliveryLog.createMany({ data: deliveryLogs });
+          await this.prisma.notificationDeliveryLog.createMany({ data: deliveryLogs as any });
           
           // Create inbox logs (only for the first channel to avoid duplicates in inbox)
           if (channel === channels[0]) {
@@ -140,7 +140,7 @@ export class NotificationFanoutProcessor {
 
       this.logger.log(`Fanout campaign ${campaign_id} completed. Total attempts: ${totalSentOverall}`);
     } catch (error) {
-      this.logger.error(`Fanout campaign ${campaign_id} failed: ${error.message}`);
+      this.logger.error(`Fanout campaign ${campaign_id} failed: ${error instanceof Error ? error.message : String(error)}`);
       throw error;
     }
   }

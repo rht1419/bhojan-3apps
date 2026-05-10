@@ -143,7 +143,7 @@ export class AdminBroadcastService {
     const channels = ['PUSH', 'EMAIL', 'SMS'];
     
     for (const ch of channels) {
-      const chLogs = logs.filter(l => l.channel === ch);
+      const chLogs = logs.filter(l => (l as any).channel === ch);
       if (chLogs.length > 0) {
         by_channel[ch] = {
           sent: chLogs.length,

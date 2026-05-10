@@ -241,7 +241,7 @@ export class VendorOrdersService {
       order_id: id,
       order_number: order.order_number,
       status,
-      ...(eta_mins ? { eta_mins, estimated_ready_at } : {}),
+      ...(eta_mins ? { eta_mins, estimated_ready_at: estimated_ready_at ?? undefined } : {}),
     });
 
     // Invalidate Cache
