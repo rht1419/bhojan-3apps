@@ -2,9 +2,7 @@ import { Processor, Process } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import type { Job } from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { VendorGateway } from '../vendor/gateways/vendor.gateway.js';
 import { FcmService } from '../notifications/fcm.service.js';
-import { OrdersGateway } from '../orders/gateways/orders.gateway.js';
 
 export interface OrderDispatchJob {
   order_id: string;
@@ -17,9 +15,7 @@ export class OrderDispatchProcessor {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly vendorGateway: VendorGateway,
     private readonly fcmService: FcmService,
-    private readonly ordersGateway: OrdersGateway,
   ) {}
 
   @Process('dispatch')
@@ -56,33 +52,8 @@ export class OrderDispatchProcessor {
         return;
       }
 
-      this.vendorGateway.emitNewOrder(vendor_profile_id, {
-        id: order.id,
-        order_id: order.id,
-        order_number: order.order_number,
-        status: order.status,
-        type: order.type,
-        delivery_type: order.delivery_type,
-        delivery_address: order.delivery_address,
-        is_priority: order.is_priority,
-        eta_minutes: order.eta_minutes,
-        eta_mins: order.eta_minutes,
-        scheduled_for: order.scheduled_for,
-        placed_at: order.placed_at,
-        total_amount: order.total_amount,
-        notes: order.notes,
-        user: order.user ? { full_name: order.user.full_name } : null,
-        items: (order.items ?? []).map((item: any) => ({
-          id: item.id,
-          name: item.name,
-          quantity: item.quantity,
-          unit_price: item.unit_price,
-          subtotal: item.subtotal,
-          addons: Array.isArray(item.addons) ? item.addons : [],
-          notes: item.notes ?? null,
-          variant: null,
-        })),
-      });
+      // Socket.IO new_order + user my_orders_refresh are emitted synchronously from OrdersService.emitPlacedOrderRealtime
+      // so UIs update even when this Bull job is delayed or Redis is slow.
 
       const fcmTokens = vendorProfile.user.device_tokens
         .filter((t) => t.app_type === 'VENDOR')
@@ -108,8 +79,6 @@ export class OrderDispatchProcessor {
 
       // Auto-reject is scheduled once in OrdersService (job id auto-reject:<orderId>).
       // Do not enqueue here — duplicate jobs used a legacy id and were not cancelled on accept.
-
-      this.ordersGateway.emitMyOrdersRefresh(order.user_id);
 
       this.logger.log(`Order ${order_id} dispatched to vendor ${vendor_profile_id}. Auto-reject scheduled.`);
     } catch (error) {

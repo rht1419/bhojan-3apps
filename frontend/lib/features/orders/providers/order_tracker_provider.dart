@@ -34,9 +34,8 @@ class OrderTrackerNotifier
 
   void _subscribeRealtime() {
     final socketService = ref.read(orderSocketServiceProvider);
-    socketService.connect().then((_) {
-      socketService.joinOrder(_orderId);
-    });
+    socketService.joinOrder(_orderId);
+    unawaited(socketService.connect());
 
     _socketSub?.cancel();
     _socketSub = socketService.events.listen((msg) {

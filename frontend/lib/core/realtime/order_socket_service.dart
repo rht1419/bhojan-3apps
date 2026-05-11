@@ -36,15 +36,34 @@ class OrderSocketService {
   Stream<OrderSocketMessage> get events => _controller.stream;
   bool get isConnected => _connected;
 
+  void _replayRoomJoins() {
+    if (_socket == null || !_socket!.connected) return;
+    for (final id in _joinedOrderIds) {
+      _socket!.emit('join_order', {'order_id': id});
+    }
+    if (_joinMyOrders) {
+      _socket!.emit('join_my_orders', {});
+    }
+  }
+
   Future<void> connect() async {
-    if (_connected) return;
+    if (_socket?.connected == true) {
+      _replayRoomJoins();
+      return;
+    }
+
+    _socket?.dispose();
+    _socket = null;
+    _connected = false;
+
     final token = await _storage.read(key: 'access_token');
     if (token == null) return;
 
     _socket = sio.io(
       '${AppConfig.apiBaseUrl}/orders',
       sio.OptionBuilder()
-          .setTransports(['websocket'])
+          // Polling fallback matches vendor app — some mobile networks block pure WebSocket.
+          .setTransports(['websocket', 'polling'])
           .setAuth({'token': token})
           .disableAutoConnect()
           .build(),
@@ -53,12 +72,12 @@ class OrderSocketService {
     _socket!.onConnect((_) {
       _connected = true;
       _emit(OrderSocketEvent.connected, {});
-      for (final id in _joinedOrderIds) {
-        _socket?.emit('join_order', {'order_id': id});
-      }
-      if (_joinMyOrders) {
-        _socket?.emit('join_my_orders', {});
-      }
+      _replayRoomJoins();
+    });
+
+    _socket!.on('connect_error', (_) {
+      _connected = false;
+      _emit(OrderSocketEvent.disconnected, {});
     });
 
     _socket!.onDisconnect((_) async {
@@ -113,6 +132,7 @@ class OrderSocketService {
 
   void dispose() {
     _joinedOrderIds.clear();
+    _joinMyOrders = false;
     disconnect();
     _controller.close();
   }
@@ -122,8 +142,10 @@ class OrderSocketService {
   }
 
   Map<String, dynamic> _toMap(dynamic raw) {
-    if (raw is Map<String, dynamic>) return raw;
-    if (raw is Map) return Map<String, dynamic>.from(raw);
+    var data = raw;
+    if (data is List && data.isNotEmpty) data = data.first;
+    if (data is Map<String, dynamic>) return data;
+    if (data is Map) return Map<String, dynamic>.from(data);
     return {};
   }
 }

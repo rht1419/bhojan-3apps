@@ -72,7 +72,9 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
 
   void _connectOrdersSocket() {
     final sock = ref.read(orderSocketServiceProvider);
-    sock.connect().then((_) => sock.joinMyOrders());
+    // Register intent before connect so the first onConnect replay includes join_my_orders.
+    sock.joinMyOrders();
+    unawaited(sock.connect());
     _ordersSocketSub?.cancel();
     _ordersSocketSub = sock.events.listen((msg) {
       if (msg.event == OrderSocketEvent.myOrdersRefresh) {

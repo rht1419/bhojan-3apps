@@ -38,7 +38,14 @@ class VendorSocketService {
   bool get isConnected => _connected;
 
   Future<void> connect() async {
-    if (_connected) return;
+    if (_socket?.connected == true) {
+      _emit(VendorSocketEvent.connected, {});
+      return;
+    }
+
+    _socket?.dispose();
+    _socket = null;
+    _connected = false;
 
     final token = await _storage.getAccessToken();
     if (token == null) {
