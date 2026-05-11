@@ -96,7 +96,20 @@ export class VendorGateway implements OnGatewayConnection {
 
   emitNewOrder(vendorProfileId: string, order: any) {
     const room = `vendor:${vendorProfileId}`;
-    const roomSize = this.server.sockets.adapter.rooms.get(room)?.size ?? 0;
+    let roomSize = 0;
+    
+    // Safely get room size without accessing adapter directly
+    try {
+      const adapter = this.server.sockets.adapter;
+      if (adapter && adapter.rooms) {
+        const roomSockets = adapter.rooms.get(room);
+        roomSize = roomSockets ? roomSockets.size : 0;
+      }
+    } catch (error) {
+      // If we can't get room size, just continue with 0
+      this.logger.warn(`[vendor-ws] Could not get room size for ${room}: ${error.message}`);
+    }
+    
     // #region agent log
     this.debugLog('H1', 'emit new_order to vendor room', {
       room,

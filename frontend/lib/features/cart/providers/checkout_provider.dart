@@ -150,6 +150,9 @@ class CheckoutNotifier extends StateNotifier<CheckoutState> {
       return null;
     }
 
+    // Debug: Log cart session ID to verify it's being sent correctly
+    print('DEBUG: Placing order with cart session ID: ${cart.cartSessionId}');
+
     state = state.copyWith(isSubmitting: true, error: null);
 
     try {

@@ -35,7 +35,7 @@ class OrderService {
     String? scheduledFor,
     String? notes,
   }) async {
-    final res = await _client.post(ApiEndpoints.placeOrder, data: {
+    final payload = {
       'cart_session_id': cartSessionId,
       'order_type': orderType,
       'payment_method': paymentMethod,
@@ -43,7 +43,11 @@ class OrderService {
       if (deliveryAddress != null) 'delivery_address': deliveryAddress,
       if (scheduledFor != null) 'scheduled_for': scheduledFor,
       if (notes != null) 'notes': {'instructions': notes},
-    });
+    };
+    
+    print('DEBUG: Order payload being sent: $payload');
+    
+    final res = await _client.post(ApiEndpoints.placeOrder, data: payload);
     final body = res.data as Map<String, dynamic>;
     final data = body['data'];
     final map = data is Map<String, dynamic> ? data : <String, dynamic>{};

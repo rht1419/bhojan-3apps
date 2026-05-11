@@ -27,6 +27,8 @@ export class OrdersController {
 
   @Post()
   placeOrder(@CurrentUser() user: JwtPayload, @Body() dto: PlaceOrderDto) {
+    console.log('DEBUG: OrdersController - Received order payload:', JSON.stringify(dto, null, 2));
+    console.log('DEBUG: OrdersController - User ID:', user.sub);
     return this.ordersService.placeOrder(user.sub, dto);
   }
 
