@@ -86,16 +86,13 @@ class VendorCard extends StatelessWidget {
                       // Bottom row: tags + wait time + view menu
                       Row(
                         children: [
-                          // Food type badges
+                          // Food type badges — reflect the vendor's actual menu
                           if (vendor.isFeatured) ...[
                             _buildBadge('PREMIUM', AppColors.primary,
                                 Icons.star_rounded),
                             const SizedBox(width: 8),
                           ] else ...[
-                            _buildBadge(
-                                'VEG', const Color(0xFF388E3C), Icons.circle,
-                                iconSize: 8),
-                            const SizedBox(width: 8),
+                            ..._buildFoodTypeBadges(vendor.foodTypes),
                           ],
                           // Wait time
                           if (vendor.estimatedWaitMins != null) ...[
@@ -291,6 +288,46 @@ class VendorCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  // ── Food-type badges ──────────────────────────────────────────────
+  // Renders one badge per kind of food the vendor offers (VEG / NON-VEG /
+  // VEGAN / JAIN). Falls back to "VEG" when no info is available so cards
+  // never look empty.
+  List<Widget> _buildFoodTypeBadges(List<String> foodTypes) {
+    const veg = Color(0xFF388E3C);
+    const nonVeg = Color(0xFFC62828);
+    const vegan = Color(0xFF2E7D32);
+    const jain = Color(0xFFEF6C00);
+
+    final types = foodTypes.map((t) => t.toUpperCase()).toSet();
+    final hasVeg = types.contains('VEG');
+    final hasNonVeg = types.contains('NON_VEG');
+    final hasVegan = types.contains('VEGAN');
+    final hasJain = types.contains('JAIN');
+
+    final badges = <Widget>[];
+    if (hasVeg) {
+      badges.add(_buildBadge('VEG', veg, Icons.circle, iconSize: 8));
+    }
+    if (hasNonVeg) {
+      if (badges.isNotEmpty) badges.add(const SizedBox(width: 6));
+      badges.add(_buildBadge('NON-VEG', nonVeg, Icons.circle, iconSize: 8));
+    }
+    if (hasVegan && !hasVeg) {
+      if (badges.isNotEmpty) badges.add(const SizedBox(width: 6));
+      badges.add(_buildBadge('VEGAN', vegan, Icons.eco_rounded, iconSize: 10));
+    }
+    if (hasJain && !hasVeg) {
+      if (badges.isNotEmpty) badges.add(const SizedBox(width: 6));
+      badges.add(_buildBadge('JAIN', jain, Icons.spa_rounded, iconSize: 10));
+    }
+
+    if (badges.isEmpty) {
+      badges.add(_buildBadge('VEG', veg, Icons.circle, iconSize: 8));
+    }
+    badges.add(const SizedBox(width: 8));
+    return badges;
   }
 
   // ── Badge ─────────────────────────────────────────────────────────

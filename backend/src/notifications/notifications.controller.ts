@@ -21,6 +21,16 @@ export class NotificationsController {
     return this.notificationsService.registerDevice(user.sub, dto);
   }
 
+  // Logout / role-switch cleanup so this device stops receiving pushes
+  // attributed to the previous user/shell.
+  @Delete('register-device')
+  unregisterDevice(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: { fcm_token?: string },
+  ) {
+    return this.notificationsService.unregisterDevice(user.sub, body?.fcm_token ?? '');
+  }
+
   // EP-144
   @Get()
   listNotifications(@CurrentUser() user: JwtPayload, @Query('cursor') cursor?: string, @Query('limit') limit?: string) {

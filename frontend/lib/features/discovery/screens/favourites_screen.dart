@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../models/vendor_card_model.dart';
 import '../services/discovery_service.dart';
+import '../widgets/discovery_remote_image.dart';
 
 class FavouritesScreen extends ConsumerStatefulWidget {
   const FavouritesScreen({super.key});
@@ -321,9 +322,11 @@ class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
                 width: double.infinity,
                 height: 160,
                 child: vendor.bannerUrl != null
-                    ? Image.asset(vendor.bannerUrl!,
+                    ? discoveryRemoteOrAssetImage(
+                        vendor.bannerUrl,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _bannerFallback())
+                        error: (_, __, ___) => _bannerFallback(),
+                      )
                     : _bannerFallback(),
               ),
             ),

@@ -104,6 +104,7 @@ export class DiscoveryService {
     },
     subsidyAmount: number,
     subsidyType: SubsidyType,
+    foodTypes: FoodType[] = [],
   ) {
     return {
       vendor_profile_id: mapping.vendor.id,
@@ -119,6 +120,7 @@ export class DiscoveryService {
       subsidy_per_meal: subsidyAmount,
       subsidy_type: subsidyType,
       accepts_orders: mapping.vendor.accepts_orders,
+      food_types: foodTypes,
     };
   }
 
@@ -234,9 +236,31 @@ export class DiscoveryService {
     });
     const holidayVendorIds = new Set(holidaysToday.map((h) => h.vendor_id));
 
+    // Compute distinct food types per vendor from active menu items so the UI
+    // can show accurate VEG / NON-VEG / VEGAN / JAIN badges instead of a
+    // hard-coded VEG label.
+    const foodTypeRows =
+      vendorIds.length === 0
+        ? []
+        : await this.prisma.menuItem.groupBy({
+            by: ['vendor_id', 'food_type'],
+            where: { vendor_id: { in: vendorIds }, is_active: true },
+          });
+    const foodTypesByVendor = new Map<string, FoodType[]>();
+    for (const row of foodTypeRows) {
+      const list = foodTypesByVendor.get(row.vendor_id) ?? [];
+      list.push(row.food_type);
+      foodTypesByVendor.set(row.vendor_id, list);
+    }
+
     const data = filtered
       .map((m) => {
-        const row = this.mapVendorRow(m, settings.subsidyAmount, settings.subsidyType);
+        const row = this.mapVendorRow(
+          m,
+          settings.subsidyAmount,
+          settings.subsidyType,
+          foodTypesByVendor.get(m.vendor.id) ?? [],
+        );
         const activeSlotCategoryIds = this.computeActiveSlotCategoryIdsFromSlots(m.vendor.schedule_slots);
         return {
           ...row,
@@ -502,7 +526,7 @@ export class DiscoveryService {
         message: 'q is required.',
       });
     const q = query.trim();
-    const cacheKey = `search:${tenantId}:${opts.site_id ?? 'all'}:${q.toLowerCase()}`;
+    const cacheKey = `search:v2:${tenantId}:${opts.site_id ?? 'all'}:${q.toLowerCase()}`;
     const cached = await this.redis.get(cacheKey);
     if (
       cached &&
@@ -533,6 +557,8 @@ export class DiscoveryService {
             id: true,
             business_name: true,
             cuisine: true,
+            logo_url: true,
+            banner_url: true,
             avg_rating: true,
             is_open: true,
           },
@@ -552,6 +578,8 @@ export class DiscoveryService {
       id: v.id,
       business_name: v.business_name,
       cuisine: v.cuisine,
+      logo_url: v.logo_url,
+      banner_url: v.banner_url,
       avg_rating: this.dec(v.avg_rating),
       is_open: v.is_open,
     }));
@@ -577,6 +605,7 @@ export class DiscoveryService {
         name: true,
         base_price: true,
         food_type: true,
+        image_url: true,
         attributes: true,
         vendor_profile: { select: { id: true, business_name: true } },
       },
@@ -590,6 +619,7 @@ export class DiscoveryService {
       vendor_profile_id: i.vendor_profile.id,
       vendor_name: i.vendor_profile.business_name,
       food_type: i.food_type,
+      image_url: i.image_url,
       attributes: i.attributes,
     }));
 

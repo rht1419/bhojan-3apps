@@ -86,13 +86,18 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
   Future<void> _loadData() async {
     if (_isFetching) return;
     _isFetching = true;
-    setState(() => _isLoading = true);
+    var keepLoadingForRestore = false;
+    if (mounted && _vendors.isEmpty) {
+      setState(() => _isLoading = true);
+    }
     try {
       final service = ref.read(discoveryServiceProvider);
       final tenantId = _tenantId;
       final siteId = _siteId;
-      final user = ref.read(authNotifierProvider).user;
-      final loc = ref.read(locationNotifierProvider).savedLocation;
+      final auth = ref.read(authNotifierProvider);
+      final user = auth.user;
+      final locationState = ref.read(locationNotifierProvider);
+      final loc = locationState.savedLocation;
 
       // ── DEBUG: Remove after fix ──
       debugPrint('[VendorHome] _loadData called');
@@ -101,13 +106,23 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
       debugPrint('[VendorHome] resolved tenantId=$tenantId, siteId=$siteId');
 
       if (tenantId.isEmpty || siteId.isEmpty) {
-        debugPrint('[VendorHome] EARLY RETURN: tenantId or siteId is empty — no vendors loaded');
+        debugPrint('[VendorHome] WAITING: tenantId or siteId is empty');
+        // On hard browser refresh the home screen can build before auth and
+        // saved location have been restored from storage. Do not clear cafes in
+        // that transient state; listeners below will call _loadData again when
+        // auth/location finishes loading.
+        final stillRestoring = auth.status == AuthStatus.initial ||
+            auth.status == AuthStatus.loading ||
+            locationState.isLoading;
         if (mounted) {
           setState(() {
-            _vendors = [];
-            _promotions = [];
-            _recentVendors = [];
-            _isLoading = false;
+            if (!stillRestoring) {
+              _vendors = [];
+              _promotions = [];
+              _recentVendors = [];
+            }
+            keepLoadingForRestore = stillRestoring && _vendors.isEmpty;
+            _isLoading = keepLoadingForRestore;
           });
         }
         return;
@@ -144,10 +159,15 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
           service.trackPromotionImpression(promotionId: promo.id);
         }
       }
+    } catch (e) {
+      debugPrint('[VendorHome] load failed: $e');
+      if (mounted && _vendors.isEmpty) {
+        setState(() => _isLoading = false);
+      }
     } finally {
       if (mounted) {
         setState(() {
-          _isLoading = false;
+          _isLoading = keepLoadingForRestore;
           _isFetching = false;
         });
       }
@@ -258,12 +278,20 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(authNotifierProvider, (prev, next) {
+      if (prev?.status != next.status || prev?.user?.id != next.user?.id) {
+        _loadData();
+      }
+    });
+
     ref.listen(locationNotifierProvider, (prev, next) {
       final prevSite = prev?.savedLocation?.siteId;
       final nextSite = next.savedLocation?.siteId;
       final prevTenant = prev?.savedLocation?.tenantId;
       final nextTenant = next.savedLocation?.tenantId;
-      if (prevSite != nextSite || prevTenant != nextTenant) {
+      if (prevSite != nextSite ||
+          prevTenant != nextTenant ||
+          prev?.isLoading != next.isLoading) {
         _loadData();
       }
     });
@@ -312,7 +340,7 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
             decoration: BoxDecoration(
               color: AppColors.primary,
               boxShadow: [
-                BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 10, offset: const Offset(0, -4)),
+                BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 10, offset: const Offset(0, -4)),
               ],
             ),
             child: Row(

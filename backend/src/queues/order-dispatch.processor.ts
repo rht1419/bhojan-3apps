@@ -60,10 +60,26 @@ export class OrderDispatchProcessor {
         .map((t) => t.fcm_token);
 
       if (fcmTokens.length > 0) {
+        // `tag` = order_id so all updates about this order replace the same
+        // notification on the vendor's device instead of stacking. Channel
+        // `bhojan_order_progress` is the high-importance, "ongoing" channel the
+        // client creates in NotificationService.
         await this.fcmService.sendToTokens(fcmTokens, {
           title: 'New Order Received',
           body: `Order #${order.order_number} has been placed.`,
-          data: { order_id, type: 'NEW_ORDER' },
+          data: {
+            order_id,
+            type: 'NEW_ORDER',
+            status: 'PLACED',
+            order_number: order.order_number,
+            is_terminal: 'false',
+            deep_link: `/vendor/orders/${order_id}`,
+          },
+          android: {
+            tag: `order:${order_id}`,
+            channelId: 'bhojan_order_progress',
+            notificationPriority: 'PRIORITY_MAX',
+          },
         });
       }
 

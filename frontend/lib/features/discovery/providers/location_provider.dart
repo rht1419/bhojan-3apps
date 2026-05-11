@@ -64,27 +64,34 @@ class LocationNotifier extends StateNotifier<LocationSelectionState> {
 
   /// Load persisted location from secure storage on startup / login.
   Future<void> _loadSavedLocation() async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final json = await _storage.read(_locationKey);
-      if (json == null) return;
+      if (json == null) {
+        state = state.copyWith(isLoading: false);
+        return;
+      }
       final map = jsonDecode(json) as Map<String, dynamic>;
       final loc = LocationState.fromJson(map);
       final prefsUserId = map['prefs_user_id'] as String?;
       final user = _ref.read(authNotifierProvider).user;
       if (user != null) {
         if (prefsUserId != null && prefsUserId != user.id) {
+          state = state.copyWith(isLoading: false);
           return;
         }
         if (prefsUserId == null &&
             user.role == 'USER' &&
             (user.tenantId?.isNotEmpty ?? false) &&
             loc.tenantId != user.tenantId) {
+          state = state.copyWith(isLoading: false);
           return;
         }
       }
-      state = state.copyWith(savedLocation: loc);
+      state = state.copyWith(savedLocation: loc, isLoading: false);
     } catch (_) {
       // No saved location — stay with null
+      state = state.copyWith(isLoading: false);
     }
   }
 

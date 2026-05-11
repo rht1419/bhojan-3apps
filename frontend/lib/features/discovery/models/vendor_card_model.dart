@@ -13,6 +13,9 @@ class VendorCardModel {
   final bool isFeatured;
   bool isFavourited;
   final SubsidyBadge? subsidyBadge;
+  /// Distinct food types available from this vendor's active menu items
+  /// (e.g. ['VEG', 'NON_VEG']). Used by the card to render accurate badges.
+  final List<String> foodTypes;
 
   VendorCardModel({
     required this.vendorProfileId,
@@ -27,9 +30,19 @@ class VendorCardModel {
     this.isFeatured = false,
     this.isFavourited = false,
     this.subsidyBadge,
+    this.foodTypes = const [],
   });
 
+  bool get hasVeg => foodTypes.contains('VEG') || foodTypes.contains('VEGAN') || foodTypes.contains('JAIN');
+  bool get hasNonVeg => foodTypes.contains('NON_VEG');
+
   factory VendorCardModel.fromJson(Map<String, dynamic> json) {
+    final foodTypesRaw = json['food_types'];
+    final foodTypes = <String>[
+      if (foodTypesRaw is List)
+        for (final v in foodTypesRaw) v.toString().toUpperCase(),
+    ];
+
     return VendorCardModel(
       vendorProfileId: json['vendor_profile_id'] as String? ??
           json['vendor_id'] as String? ??
@@ -48,6 +61,7 @@ class VendorCardModel {
       subsidyBadge: json['subsidy_badge'] != null
           ? SubsidyBadge.fromJson(json['subsidy_badge'] as Map<String, dynamic>)
           : null,
+      foodTypes: foodTypes,
     );
   }
 
@@ -79,6 +93,7 @@ class VendorCardModel {
       'is_featured': isFeatured,
       'is_favourited': isFavourited,
       'subsidy_badge': subsidyBadge?.toJson(),
+      'food_types': foodTypes,
     };
   }
 }

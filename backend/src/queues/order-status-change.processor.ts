@@ -106,15 +106,31 @@ export class OrderStatusChangeProcessor {
     const prefs = await this.notificationsService.getPushPreferenceFlags(user_id);
     const userTokens = order.user.device_tokens.map((t) => t.fcm_token);
     if (userTokens.length > 0 && prefs.push_order_updates) {
+      // Terminal statuses cancel the sticky/progress notification on the
+      // device; non-terminal ones evolve the same notification via `tag`.
+      const terminalStatuses: Array<typeof status> = [
+        'COMPLETED',
+        'CANCELLED',
+        'REJECTED',
+      ];
+      const isTerminal = terminalStatuses.includes(status as never);
+
       await this.fcmService.sendToTokens(userTokens, {
         title,
         body,
         data: {
           order_id,
           status: String(status),
+          order_number: order.order_number,
+          is_terminal: isTerminal ? 'true' : 'false',
           type: status === 'ETA_UPDATE' ? 'ETA_UPDATE' : 'ORDER_STATUS_UPDATE',
           deep_link: `/orders/${order_id}/track`,
           ...(eta_mins != null ? { eta_mins: String(eta_mins) } : {}),
+        },
+        android: {
+          tag: `order:${order_id}`,
+          channelId: 'bhojan_order_progress',
+          notificationPriority: 'PRIORITY_MAX',
         },
       });
     }
@@ -132,7 +148,23 @@ export class OrderStatusChangeProcessor {
         const vendorBody = `Order #${order.order_number} has been cancelled by an administrator.`;
         await this.fcmService.sendToTokens(
           vendorTokens.map((t) => t.fcm_token),
-          { title: vendorTitle, body: vendorBody, data: { order_id, status, type: 'ORDER_CANCELLED_ADMIN' } },
+          {
+            title: vendorTitle,
+            body: vendorBody,
+            data: {
+              order_id,
+              status,
+              order_number: order.order_number,
+              is_terminal: 'true',
+              type: 'ORDER_CANCELLED_ADMIN',
+              deep_link: `/vendor/orders/${order_id}`,
+            },
+            android: {
+              tag: `order:${order_id}`,
+              channelId: 'bhojan_order_progress',
+              notificationPriority: 'PRIORITY_MAX',
+            },
+          },
         );
       }
 

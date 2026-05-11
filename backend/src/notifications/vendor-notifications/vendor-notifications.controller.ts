@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards } from '@nestjs/common';
 import { VendorNotificationsService } from './vendor-notifications.service.js';
 import { RegisterDeviceDto } from '../dto/register-device.dto.js';
 import { JwtAuthGuard } from '../../auth/guards/jwt.guard.js';
@@ -18,6 +18,15 @@ export class VendorNotificationsController {
   @Post('register-device')
   registerDevice(@CurrentUser() user: JwtPayload, @Body() dto: RegisterDeviceDto) {
     return this.vendorNotificationsService.registerDevice(user.sub, dto);
+  }
+
+  // Logout / role-switch cleanup.
+  @Delete('register-device')
+  unregisterDevice(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: { fcm_token?: string },
+  ) {
+    return this.vendorNotificationsService.unregisterDevice(user.sub, body?.fcm_token ?? '');
   }
 
   @Get()

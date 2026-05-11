@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../cart/providers/cart_provider.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/vendor_card_model.dart';
 import '../models/search_result_model.dart';
@@ -13,6 +14,7 @@ import '../models/filter_state.dart';
 import '../providers/location_provider.dart';
 import '../utils/discovery_context.dart';
 import '../services/discovery_service.dart';
+import '../widgets/discovery_remote_image.dart';
 import '../widgets/filter_bottom_sheet.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
@@ -150,6 +152,66 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       default:
         return Colors.grey;
     }
+  }
+
+  Future<void> _addSearchItemToCart(SearchItemResult result) async {
+    final item = result.item;
+    if (!item.isAvailable) return;
+
+    final user = ref.read(authNotifierProvider).user;
+    final loc = ref.read(locationNotifierProvider).savedLocation;
+    final tenantId = discoveryTenantId(user, loc);
+    if (tenantId.isEmpty || result.vendorId.isEmpty || item.id.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to add item. Please retry.')),
+      );
+      return;
+    }
+
+    final existingCart = ref.read(cartProvider).value;
+    if (existingCart != null &&
+        existingCart.items.isNotEmpty &&
+        existingCart.vendorId != result.vendorId) {
+      final shouldReplace = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Replace existing cart?'),
+              content: Text(
+                'Your cart has items from ${existingCart.vendorName}. '
+                'Do you want to clear it and add this item instead?',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: const Text('Replace cart'),
+                ),
+              ],
+            ),
+          ) ??
+          false;
+      if (!shouldReplace) return;
+      await ref.read(cartProvider.notifier).clearCart();
+    }
+
+    final error = await ref.read(cartProvider.notifier).addItem(
+          vendorId: result.vendorId,
+          tenantId: tenantId,
+          menuItemId: item.id,
+          quantity: 1,
+        );
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(error ?? '${item.name} added to cart'),
+        backgroundColor: error == null ? AppColors.success : null,
+      ),
+    );
   }
 
   @override
@@ -447,18 +509,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             padding: const EdgeInsets.all(12),
             child: Row(children: [
               // Logo
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(12)),
-                child: Center(
-                    child: Text(vendor.businessName[0],
-                        style: GoogleFonts.plusJakartaSans(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.primary))),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: (vendor.logoUrl ?? vendor.bannerUrl) != null
+                      ? discoveryRemoteOrAssetImage(
+                          vendor.logoUrl ?? vendor.bannerUrl,
+                          fit: BoxFit.cover,
+                          error: (_, __, ___) => _vendorLogoFallback(vendor),
+                        )
+                      : _vendorLogoFallback(vendor),
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -506,6 +569,22 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
               ]),
             ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _vendorLogoFallback(VendorCardModel vendor) {
+    return Container(
+      color: AppColors.primary.withValues(alpha: 0.08),
+      child: Center(
+        child: Text(
+          vendor.businessName.isNotEmpty ? vendor.businessName[0] : '?',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: AppColors.primary,
           ),
         ),
       ),
@@ -606,12 +685,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       width: 60,
                       height: 60,
                       child: item.imageUrl != null
-                          ? Image.asset(item.imageUrl!,
+                          ? discoveryRemoteOrAssetImage(
+                              item.imageUrl,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Container(
+                              placeholder: Container(
                                   color: Colors.grey.shade100,
                                   child: Icon(Icons.restaurant,
-                                      size: 24, color: Colors.grey.shade300)))
+                                      size: 24, color: Colors.grey.shade300)),
+                              error: (_, __, ___) => Container(
+                                  color: Colors.grey.shade100,
+                                  child: Icon(Icons.restaurant,
+                                      size: 24, color: Colors.grey.shade300)),
+                            )
                           : Container(
                               color: Colors.grey.shade100,
                               child: Icon(Icons.restaurant,
@@ -622,18 +707,22 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     Positioned(
                       bottom: -2,
                       right: -2,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: AppColors.primary)),
-                        child: Text('ADD',
-                            style: GoogleFonts.manrope(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.primary)),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _addSearchItemToCart(result),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: AppColors.primary)),
+                          child: Text('ADD',
+                              style: GoogleFonts.manrope(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary)),
+                        ),
                       ),
                     ),
                 ]),

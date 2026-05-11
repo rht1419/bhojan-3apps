@@ -15,6 +15,27 @@ export interface FcmPayload {
   title: string;
   body: string;
   data?: Record<string, string>;
+  /**
+   * Android-specific tweaks used to render Swiggy/Zomato-style notifications.
+   *
+   * - `tag` makes successive pushes about the same order replace each other
+   *   instead of stacking (e.g. ACCEPTED → PREPARING → READY collapses into a
+   *   single, evolving notification).
+   * - `channelId` lets the client route order-progress messages to a dedicated
+   *   high-importance channel so the system honours sticky / ongoing semantics.
+   * - `notificationPriority` mirrors FCM's `notification_priority` ("max",
+   *   "high", "default", …).
+   */
+  android?: {
+    tag?: string;
+    channelId?: string;
+    notificationPriority?:
+      | 'PRIORITY_MIN'
+      | 'PRIORITY_LOW'
+      | 'PRIORITY_DEFAULT'
+      | 'PRIORITY_HIGH'
+      | 'PRIORITY_MAX';
+  };
 }
 
 @Injectable()
@@ -63,16 +84,38 @@ export class FcmService {
   }
 
   private toMessagePayload(payload: FcmPayload) {
+    const androidNotification: Record<string, unknown> = {};
+    if (payload.android?.tag) androidNotification.tag = payload.android.tag;
+    if (payload.android?.channelId) androidNotification.channel_id = payload.android.channelId;
+    if (payload.android?.notificationPriority) {
+      androidNotification.notification_priority = payload.android.notificationPriority;
+    }
+
+    // APNs uses `thread-id` to group like-titled notifications (e.g. all updates
+    // for the same order land in one expandable bundle on iOS).
+    const apnsHeaders: Record<string, string> = {};
+    if (payload.android?.tag) apnsHeaders['apns-collapse-id'] = payload.android.tag;
+
     return {
       notification: {
         title: payload.title,
         body: payload.body,
       },
       data: payload.data ?? {},
-      android: { priority: 'high' as const },
+      android: {
+        priority: 'high' as const,
+        ...(payload.android?.tag ? { collapse_key: payload.android.tag } : {}),
+        ...(Object.keys(androidNotification).length
+          ? { notification: androidNotification }
+          : {}),
+      },
       apns: {
+        ...(Object.keys(apnsHeaders).length ? { headers: apnsHeaders } : {}),
         payload: {
-          aps: { sound: 'default' },
+          aps: {
+            sound: 'default',
+            ...(payload.android?.tag ? { 'thread-id': payload.android.tag } : {}),
+          },
         },
       },
     };

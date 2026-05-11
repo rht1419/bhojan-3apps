@@ -64,8 +64,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       _departmentController.text = profile.department ?? '';
       _floorController.text = profile.floor ?? '';
       _buildingController.text = profile.building ?? '';
-      _dietaryPreference = profile.dietaryPreference;
-      _language = profile.language ?? 'en';
+      _dietaryPreference = _normalizeDietary(profile.dietaryPreference);
+      _language = _normalizeLanguage(profile.language);
       _notificationsEnabled = profile.notificationsEnabled ?? true;
       _avatarUrl = profile.avatarUrl;
       setState(() => _isLoading = false);
@@ -75,6 +75,37 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to load profile: $e')));
       }
     }
+  }
+
+  /// Map backend dietary values to one of the dropdown options.
+  /// Unknown values (e.g. "NONE", "none", null) are treated as no selection
+  /// to avoid Material `DropdownButton` assertion failure.
+  String? _normalizeDietary(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    if (_dietaryOptions.contains(trimmed)) return trimmed;
+    final lower = trimmed.toLowerCase();
+    const aliases = <String, String>{
+      'veg': 'Vegetarian',
+      'vegetarian': 'Vegetarian',
+      'non-veg': 'Non-Vegetarian',
+      'non_veg': 'Non-Vegetarian',
+      'nonveg': 'Non-Vegetarian',
+      'non-vegetarian': 'Non-Vegetarian',
+      'vegan': 'Vegan',
+      'jain': 'Jain',
+      'egg': 'Eggetarian',
+      'eggetarian': 'Eggetarian',
+    };
+    return aliases[lower];
+  }
+
+  String _normalizeLanguage(String? raw) {
+    if (raw == null) return 'en';
+    final trimmed = raw.trim().toLowerCase();
+    if (_languageOptions.containsKey(trimmed)) return trimmed;
+    return 'en';
   }
 
   Future<void> _pickAvatar() async {

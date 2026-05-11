@@ -29,6 +29,19 @@ export class NotificationsService {
     return { success: true };
   }
 
+  /**
+   * Remove the caller's claim on a device FCM token (called on logout).
+   * Idempotent: tolerant of a token that no longer exists or belongs to a
+   * different user — we silently no-op so stale clients don't error out.
+   */
+  async unregisterDevice(userId: string, fcmToken: string) {
+    if (!fcmToken) return { success: true };
+    await this.prisma.deviceToken.deleteMany({
+      where: { fcm_token: fcmToken, user_id: userId },
+    });
+    return { success: true };
+  }
+
   async listNotifications(userId: string, cursor?: string, limit = 20) {
     const take = Math.min(limit, 50);
     const where: { user_id: string; sent_at?: { lt: Date } } = { user_id: userId };

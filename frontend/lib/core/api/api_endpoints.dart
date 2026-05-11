@@ -133,6 +133,10 @@ class ApiEndpoints {
   static const String notifications = '/notifications'; // EP-144 GET
   static const String notificationsRegisterDevice =
       '/notifications/register-device'; // EP-143 POST
+  /// DELETE — drop this device's USER token (called on logout / role switch)
+  /// so pushes addressed to the previous user no longer ring this phone.
+  static const String notificationsUnregisterDevice =
+      '/notifications/register-device';
   static String notificationMarkRead(String id) =>
       '/notifications/$id/read'; // EP-145 PATCH
   static const String notificationsMarkAllRead =
@@ -195,6 +199,9 @@ class ApiEndpoints {
   static const String vendorNotificationsTest = '/vendor/notifications/test';
   /// EP-148 POST — register FCM token for vendor app (app_type VENDOR)
   static const String vendorNotificationsRegisterDevice =
+      '/vendor/notifications/register-device';
+  /// DELETE — drop this device's VENDOR token on vendor logout.
+  static const String vendorNotificationsUnregisterDevice =
       '/vendor/notifications/register-device';
 
   // ── Admin App — Orders (EP-151 → EP-156) ────────────────────────

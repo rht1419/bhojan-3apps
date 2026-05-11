@@ -21,6 +21,18 @@ export class VendorNotificationsService {
     return { success: true };
   }
 
+  /**
+   * Idempotent unregister called on logout to stop this device from receiving
+   * pushes that were addressed to the previous vendor session.
+   */
+  async unregisterDevice(userId: string, fcmToken: string) {
+    if (!fcmToken) return { success: true };
+    await this.prisma.deviceToken.deleteMany({
+      where: { fcm_token: fcmToken, user_id: userId },
+    });
+    return { success: true };
+  }
+
   async listNotifications(userId: string) {
     const notifications = await this.prisma.notificationLog.findMany({
       where: { user_id: userId },

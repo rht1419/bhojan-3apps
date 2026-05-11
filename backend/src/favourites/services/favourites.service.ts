@@ -42,19 +42,46 @@ export class FavouritesService {
                         id: true,
                         business_name: true,
                         logo_url: true,
+                        banner_url: true,
                         cuisine: true,
                         avg_rating: true,
+                        rating_count: true,
+                        is_open: true,
+                        accepts_orders: true,
                     },
                 },
             },
         });
 
+        // Distinct food types per vendor so the Saved card can render accurate
+        // VEG / NON-VEG / VEGAN / JAIN badges.
+        const vendorIds = favourites.map((f) => f.vendor.id);
+        const foodTypeRows =
+            vendorIds.length === 0
+                ? []
+                : await this.prisma.menuItem.groupBy({
+                      by: ['vendor_id', 'food_type'],
+                      where: { vendor_id: { in: vendorIds }, is_active: true },
+                  });
+        const foodTypesByVendor = new Map<string, string[]>();
+        for (const row of foodTypeRows) {
+            const list = foodTypesByVendor.get(row.vendor_id) ?? [];
+            list.push(row.food_type);
+            foodTypesByVendor.set(row.vendor_id, list);
+        }
+
         const result = favourites.map((f) => ({
             vendor_profile_id: f.vendor.id,
             business_name: f.vendor.business_name,
             logo_url: f.vendor.logo_url,
+            banner_url: f.vendor.banner_url,
             cuisine: f.vendor.cuisine,
             avg_rating: Number(f.vendor.avg_rating), // Decimal → number
+            rating_count: f.vendor.rating_count,
+            is_open: f.vendor.is_open,
+            accepts_orders: f.vendor.accepts_orders,
+            food_types: foodTypesByVendor.get(f.vendor.id) ?? [],
+            is_favourited: true,
             favourited_at: f.created_at,
         }));
 

@@ -3,14 +3,19 @@ import 'package:intl/intl.dart';
 import '../models/order_model.dart' show DeliveryType;
 
 /// Short customer-facing order ref.
-/// Examples: `BHJ-20260506-0042` → `#0042`, `VIRSLBD4243162` → `#4243162` (numeric tail).
-/// Replaces bare order UUIDs in stored push copy with the same short ref as [shortOrderDisplay] for ids.
+/// Examples: `BHJ-20260506-0042` → `#0042`, `ORD-1778480201656-217` → `#217`,
+/// `VIRSLBD4243162` → `#4243162` (numeric tail).
+/// Replaces long order refs in stored push copy with the same short ref as [shortOrderDisplay].
 String sanitizeNotificationOrderIds(String text) {
-  return text.replaceAllMapped(
+  final withoutUuids = text.replaceAllMapped(
     RegExp(
-      r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}',
+      r'#?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}',
     ),
-    (m) => shortOrderDisplay(null, orderId: m.group(0)!),
+    (m) => shortOrderDisplay(null, orderId: m.group(0)!.replaceFirst('#', '')),
+  );
+  return withoutUuids.replaceAllMapped(
+    RegExp(r'#?\b[A-Z]{2,}-[A-Za-z0-9-]*\d[A-Za-z0-9-]*\b'),
+    (m) => shortOrderDisplay(m.group(0)!.replaceFirst('#', '')),
   );
 }
 

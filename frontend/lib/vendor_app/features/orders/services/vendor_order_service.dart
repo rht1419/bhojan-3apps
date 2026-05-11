@@ -101,9 +101,39 @@ class VendorOrderService {
   }
 
   /// EP-137 GET /vendor/orders/capacity-check
+  ///
+  /// Normalises backend keys (`current_active_orders`, `concurrent_max`,
+  /// `accepts_orders`) into the shape the orders provider expects
+  /// (`current_active`, `max_capacity`, `is_accepting_orders`).
   Future<Map<String, dynamic>> getCapacity() async {
     final res = await _client.get(ApiEndpoints.vendorCapacityCheck);
-    return (res.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    final raw = (res.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+
+    int? _asInt(dynamic v) {
+      if (v is int) return v;
+      if (v is num) return v.toInt();
+      if (v is String) return int.tryParse(v);
+      return null;
+    }
+
+    bool? _asBool(dynamic v) {
+      if (v is bool) return v;
+      if (v is String) {
+        if (v.toLowerCase() == 'true') return true;
+        if (v.toLowerCase() == 'false') return false;
+      }
+      return null;
+    }
+
+    return {
+      'current_active':
+          _asInt(raw['current_active']) ?? _asInt(raw['current_active_orders']) ?? 0,
+      'max_capacity':
+          _asInt(raw['max_capacity']) ?? _asInt(raw['concurrent_max']) ?? 20,
+      'is_accepting_orders':
+          _asBool(raw['is_accepting_orders']) ?? _asBool(raw['accepts_orders']) ?? true,
+      'utilization_pct': _asInt(raw['utilization_pct']) ?? 0,
+    };
   }
 
   /// EP-135 PATCH /vendor/settings/capacity — toggle accepting orders
