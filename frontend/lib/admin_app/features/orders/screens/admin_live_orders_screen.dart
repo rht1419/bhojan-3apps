@@ -9,6 +9,7 @@ import 'package:bhojan_frontend/features/orders/models/order_tracker_model.dart'
 import 'package:bhojan_frontend/admin_app/features/orders/providers/admin_orders_provider.dart';
 import 'package:bhojan_frontend/admin_app/features/orders/services/admin_orders_service.dart';
 import 'package:bhojan_frontend/admin_app/features/orders/models/admin_order_model.dart';
+import 'package:bhojan_frontend/features/orders/utils/order_display_utils.dart';
 
 class AdminLiveOrdersScreen extends ConsumerStatefulWidget {
   const AdminLiveOrdersScreen({super.key});
@@ -304,7 +305,10 @@ class _AdminLiveOrdersScreenState extends ConsumerState<AdminLiveOrdersScreen> {
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 title: Row(
                   children: [
-                    Text(order.orderNumber, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                    Text(
+                      shortOrderDisplay(order.orderNumber, orderId: order.orderId),
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
                     const SizedBox(width: 8),
                     _buildStatusChip(order.status),
                     const Spacer(),

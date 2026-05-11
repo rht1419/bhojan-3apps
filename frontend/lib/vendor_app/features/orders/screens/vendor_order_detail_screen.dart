@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'package:bhojan_frontend/core/theme/app_colors.dart';
+import 'package:bhojan_frontend/features/orders/utils/order_display_utils.dart';
 import '../../../core/widgets/ops_app_bar.dart';
 import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
 import '../../../core/widgets/confirm_action_dialog.dart';
@@ -102,11 +104,20 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
   @override
   Widget build(BuildContext context) {
     final stateAsync = ref.watch(vendorOrdersProvider);
+    final appBarTitle = stateAsync.maybeWhen(
+      data: (state) {
+        final idx = state.orders.indexWhere((o) => o.id == widget.orderId);
+        if (idx == -1) return 'Order';
+        final o = state.orders[idx];
+        return 'Order ${shortOrderDisplay(o.orderNumber, orderId: o.id)}';
+      },
+      orElse: () => 'Order',
+    );
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF9FAFB),
+      backgroundColor: AppColors.neutral,
       appBar: OpsAppBar(
-        title: 'Order #${widget.orderId}',
+        title: appBarTitle,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.pop(),
@@ -133,15 +144,13 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
-                    _buildHeaderBlock(order),
+                    _buildOrderTitleRow(order),
                     const SizedBox(height: 16),
                     _buildTimelineStepper(order.status),
                     const SizedBox(height: 16),
                     _buildCustomerContextCard(order),
                     const SizedBox(height: 16),
-                    _buildItemsTable(items),
-                    const SizedBox(height: 16),
-                    _buildChargesSummary(subtotal, taxes, deliveryFee, total),
+                    _buildDetailedBillCard(order, items, subtotal, taxes, deliveryFee, total),
                   ],
                 ),
               ),
@@ -155,33 +164,320 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
     );
   }
 
-  Widget _buildHeaderBlock(VendorOrderModel order) {
+  Widget _buildOrderTitleRow(VendorOrderModel order) {
+    final shortRef =
+        shortOrderDisplay(order.orderNumber, orderId: order.id);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                shortRef,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            StatusChip(status: order.status),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Created: ${order.timeElapsed} ago · ${order.orderType}',
+          style: GoogleFonts.manrope(
+            color: Colors.grey.shade600,
+            fontWeight: FontWeight.w600,
+            fontSize: 13,
+          ),
+        ),
+        const SizedBox(height: 4),
+        SelectableText(
+          order.id,
+          style: GoogleFonts.manrope(fontSize: 11, color: Colors.grey.shade500),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDetailedBillCard(
+    VendorOrderModel order,
+    List<VendorOrderItem> items,
+    double subtotal,
+    double taxes,
+    double deliveryFee,
+    double total,
+  ) {
+    final shortRef =
+        shortOrderDisplay(order.orderNumber, orderId: order.id);
+    final platformFee = (total - subtotal - taxes).clamp(0.0, double.infinity);
+
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.grey.shade200),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('#${order.id}', style: GoogleFonts.plusJakartaSans(fontSize: 24, fontWeight: FontWeight.w800)),
-              StatusChip(status: order.status),
+              Text(
+                'Detailed Bill',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              Flexible(
+                child: Text(
+                  formatBillTimestamp(order.createdAt),
+                  textAlign: TextAlign.end,
+                  style: GoogleFonts.manrope(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+              ),
             ],
           ),
+          const SizedBox(height: 16),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  width: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.billingAccent,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Order ID',
+                        style: GoogleFonts.manrope(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        shortRef,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _vendorDeliveryPlainLabel(order.deliveryType),
+                        style: GoogleFonts.manrope(
+                          fontSize: 13,
+                          color: Colors.grey.shade700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Divider(height: 1),
+          const SizedBox(height: 8),
+          _billTableHeaderRow(),
+          const SizedBox(height: 8),
+          ...items.map(
+            (item) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.name,
+                          style: GoogleFonts.manrope(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
+                        ),
+                        if (item.variant != null && item.variant!.isNotEmpty)
+                          Text(
+                            item.variant!,
+                            style: GoogleFonts.manrope(
+                              fontSize: 11,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                        if (item.addons.isNotEmpty)
+                          Text(
+                            '+ ${item.addons.join(', ')}',
+                            style: GoogleFonts.manrope(
+                              fontSize: 11,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                        if (item.notes != null && item.notes!.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(Icons.note_alt_outlined,
+                                    size: 12, color: Colors.orange.shade700),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    item.notes!,
+                                    style: GoogleFonts.manrope(
+                                      fontSize: 11,
+                                      color: Colors.orange.shade800,
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    '×${item.quantity}',
+                    style: GoogleFonts.manrope(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.grey.shade700,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    '₹${item.lineTotal.toStringAsFixed(2)}',
+                    style: GoogleFonts.manrope(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Divider(height: 1),
+          const SizedBox(height: 12),
+          _billSummaryLine('Item total', subtotal),
+          if (platformFee > 0.009) ...[
+            const SizedBox(height: 8),
+            _billSummaryLine('Platform / other', platformFee),
+          ],
+          if (taxes > 0.009) ...[
+            const SizedBox(height: 8),
+            _billSummaryLine('Taxes & charges', taxes),
+          ],
+          if (deliveryFee > 0.009) ...[
+            const SizedBox(height: 8),
+            _billSummaryLine('Delivery', deliveryFee),
+          ],
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Created: ${order.timeElapsed} ago', style: GoogleFonts.manrope(color: Colors.grey.shade600, fontWeight: FontWeight.w600)),
-              Text(order.orderType, style: GoogleFonts.manrope(color: Colors.grey.shade600, fontWeight: FontWeight.w700)),
+              Text(
+                'Total bill',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              Text(
+                '₹${total.toStringAsFixed(2)}',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.billingAccent,
+                ),
+              ),
             ],
-          )
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.info_outline, size: 16, color: Colors.amber.shade800),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Inclusive of taxes & charges',
+                  style: GoogleFonts.manrope(
+                    fontSize: 12,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _billTableHeaderRow() {
+    final s = GoogleFonts.manrope(
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      color: Colors.grey.shade600,
+    );
+    return Row(
+      children: [
+        Expanded(child: Text('Item', style: s)),
+        Text('Qty.', style: s),
+        const SizedBox(width: 12),
+        Text('Price', style: s),
+      ],
+    );
+  }
+
+  Widget _billSummaryLine(String label, double amount) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: GoogleFonts.manrope(
+            color: Colors.grey.shade700,
+            fontWeight: FontWeight.w600,
+            fontSize: 13,
+          ),
+        ),
+        Text(
+          '₹${amount.toStringAsFixed(2)}',
+          style: GoogleFonts.manrope(fontWeight: FontWeight.w600, fontSize: 13),
+        ),
+      ],
     );
   }
 
@@ -245,104 +541,15 @@ class _VendorOrderDetailScreenState extends ConsumerState<VendorOrderDetailScree
     );
   }
 
-  Widget _buildItemsTable(List<VendorOrderItem> items) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Items', style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w700)),
-          const Divider(height: 24),
-          ...items.map((item) => Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(4)),
-                  child: Text('${item.quantity}x', style: GoogleFonts.manrope(fontWeight: FontWeight.w800)),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(item.name, style: GoogleFonts.manrope(fontWeight: FontWeight.w700, fontSize: 14)),
-                      if (item.variant != null)
-                        Text(item.variant!, style: GoogleFonts.manrope(fontSize: 12, color: Colors.grey.shade600)),
-                      if (item.addons.isNotEmpty)
-                        Text('+ ${item.addons.join(', ')}', style: GoogleFonts.manrope(fontSize: 12, color: Colors.grey.shade600)),
-                      if (item.notes != null && item.notes!.isNotEmpty)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(Icons.note_alt_outlined, size: 12, color: Colors.orange.shade700),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                item.notes!,
-                                style: GoogleFonts.manrope(fontSize: 12, color: Colors.orange.shade800, fontStyle: FontStyle.italic),
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-                ),
-                Text('₹${item.lineTotal.toStringAsFixed(0)}', style: GoogleFonts.manrope(fontWeight: FontWeight.w700)),
-              ],
-            ),
-          )),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildChargesSummary(double subtotal, double taxes, double deliveryFee, double total) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Charges', style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w700)),
-          const Divider(height: 24),
-          _buildChargeRow('Subtotal', subtotal),
-          const SizedBox(height: 8),
-          _buildChargeRow('Taxes', taxes),
-          const SizedBox(height: 8),
-          if (deliveryFee > 0) _buildChargeRow('Delivery Fee', deliveryFee),
-          const Divider(height: 24),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Total', style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800)),
-              Text('₹${total.toStringAsFixed(2)}', style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w800, color: const Color(0xFF004D2C))),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildChargeRow(String label, double amount) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(label, style: GoogleFonts.manrope(color: Colors.grey.shade600, fontWeight: FontWeight.w500)),
-        Text('₹${amount.toStringAsFixed(2)}', style: GoogleFonts.manrope(fontWeight: FontWeight.w600)),
-      ],
-    );
+  String _vendorDeliveryPlainLabel(String deliveryType) {
+    switch (deliveryType.toUpperCase()) {
+      case 'TAKEAWAY':
+        return 'Takeaway';
+      case 'DESK_DELIVERY':
+        return 'Desk delivery';
+      default:
+        return 'Dine in';
+    }
   }
 
   Widget _buildTimelineStepper(OpsOrderStatus currentStatus) {

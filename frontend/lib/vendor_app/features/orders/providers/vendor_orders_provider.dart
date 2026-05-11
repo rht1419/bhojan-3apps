@@ -217,7 +217,10 @@ class VendorOrdersNotifier
 
     final currentState = state.value!;
     final exists = currentState.orders.any((o) => o.id == id);
-    if (!exists) return; // order not in local list — let next poll pick it up
+    if (!exists) {
+      _fetchAndAddNewOrder(id);
+      return;
+    }
 
     final updated = currentState.orders
         .map((o) => o.id == id ? o.copyWith(status: newStatus) : o)

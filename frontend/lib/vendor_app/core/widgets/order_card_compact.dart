@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:bhojan_frontend/features/orders/utils/order_display_utils.dart';
 import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
 
 class OrderCardCompact extends StatelessWidget {
   final String orderId;
+  /// Human-readable order number from API (same as customer app).
+  final String? orderNumber;
   final String timeElapsed;
   final int itemsCount;
   final double amount;
@@ -22,6 +25,7 @@ class OrderCardCompact extends StatelessWidget {
   const OrderCardCompact({
     super.key,
     required this.orderId,
+    this.orderNumber,
     required this.timeElapsed,
     required this.itemsCount,
     required this.amount,
@@ -112,7 +116,7 @@ class OrderCardCompact extends StatelessWidget {
                           Row(
                             children: [
                               Text(
-                                '#$orderId',
+                                shortOrderDisplay(orderNumber, orderId: orderId),
                                 style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800),
                               ),
                               const SizedBox(width: 8),

@@ -105,6 +105,68 @@ class OrdersNotifier extends StateNotifier<AsyncValue<List<OrderSummary>>> {
   Future<void> filterByStatus(String? status) =>
       _loadOrders(status: status, silent: false);
 
+  void applyRealtimeUpdate({
+    required String orderId,
+    required OrderStatus status,
+    String? rejectionReason,
+  }) {
+    if (!state.hasValue) return;
+    final current = state.value!;
+    final updated = current.map((o) {
+      if (o.orderId != orderId) return o;
+      return _copyOrder(
+        o,
+        status: status,
+        category: _categoryForStatus(status),
+        rejectionReason: rejectionReason ?? o.rejectionReason,
+      );
+    }).toList();
+    state = AsyncValue.data(updated);
+  }
+
+  OrderCategory _categoryForStatus(OrderStatus status) {
+    switch (status) {
+      case OrderStatus.placed:
+      case OrderStatus.accepted:
+      case OrderStatus.preparing:
+      case OrderStatus.ready:
+        return OrderCategory.active;
+      case OrderStatus.completed:
+      case OrderStatus.cancelled:
+      case OrderStatus.rejected:
+        return OrderCategory.past;
+    }
+  }
+
+  OrderSummary _copyOrder(
+    OrderSummary o, {
+    required OrderStatus status,
+    required OrderCategory category,
+    bool? hasRating,
+    String? rejectionReason,
+  }) {
+    return OrderSummary(
+      orderId: o.orderId,
+      orderNumber: o.orderNumber,
+      vendorName: o.vendorName,
+      vendorLogoUrl: o.vendorLogoUrl,
+      placedAt: o.placedAt,
+      itemCount: o.itemCount,
+      primaryItemName: o.primaryItemName,
+      totalAmount: o.totalAmount,
+      status: status,
+      category: category,
+      deliveryType: o.deliveryType,
+      deliveryAddress: o.deliveryAddress,
+      hasRating: hasRating ?? o.hasRating,
+      type: o.type,
+      vendorProfileId: o.vendorProfileId,
+      tenantId: o.tenantId,
+      itemsPreviewLine: o.itemsPreviewLine,
+      rejectionReason: rejectionReason,
+    );
+  }
+
   Future<void> cancelOrder(String orderId, {String? reason}) async {
     try {
       await _ref.read(orderServiceProvider).cancelOrder(orderId, reason: reason);
@@ -112,24 +174,10 @@ class OrdersNotifier extends StateNotifier<AsyncValue<List<OrderSummary>>> {
       if (state.hasValue) {
         final updated = state.value!.map((o) {
           if (o.orderId == orderId) {
-            return OrderSummary(
-              orderId: o.orderId,
-              orderNumber: o.orderNumber,
-              vendorName: o.vendorName,
-              vendorLogoUrl: o.vendorLogoUrl,
-              placedAt: o.placedAt,
-              itemCount: o.itemCount,
-              primaryItemName: o.primaryItemName,
-              totalAmount: o.totalAmount,
+            return _copyOrder(
+              o,
               status: OrderStatus.cancelled,
               category: OrderCategory.past,
-              deliveryType: o.deliveryType,
-              deliveryAddress: o.deliveryAddress,
-              hasRating: o.hasRating,
-              type: o.type,
-              vendorProfileId: o.vendorProfileId,
-              tenantId: o.tenantId,
-              itemsPreviewLine: o.itemsPreviewLine,
               rejectionReason: o.rejectionReason,
             );
           }
@@ -155,24 +203,11 @@ class OrdersNotifier extends StateNotifier<AsyncValue<List<OrderSummary>>> {
     if (state.hasValue) {
       final updated = state.value!.map((o) {
         if (o.orderId == orderId) {
-          return OrderSummary(
-            orderId: o.orderId,
-            orderNumber: o.orderNumber,
-            vendorName: o.vendorName,
-            vendorLogoUrl: o.vendorLogoUrl,
-            placedAt: o.placedAt,
-            itemCount: o.itemCount,
-            primaryItemName: o.primaryItemName,
-            totalAmount: o.totalAmount,
+          return _copyOrder(
+            o,
             status: o.status,
             category: o.category,
-            deliveryType: o.deliveryType,
-            deliveryAddress: o.deliveryAddress,
             hasRating: true,
-            type: o.type,
-            vendorProfileId: o.vendorProfileId,
-            tenantId: o.tenantId,
-            itemsPreviewLine: o.itemsPreviewLine,
             rejectionReason: o.rejectionReason,
           );
         }

@@ -31,6 +31,8 @@ class VendorSocketService {
 
   sio.Socket? _socket;
   bool _connected = false;
+  Timer? _reconnectTimer;
+  int _reconnectAttempts = 0;
 
   VendorSocketService(this._storage);
 
@@ -67,20 +69,20 @@ class VendorSocketService {
 
     _socket!.onConnect((_) {
       _connected = true;
+      _reconnectAttempts = 0;
       _emit(VendorSocketEvent.connected, {});
     });
 
     _socket!.on('connect_error', (_) {
       _connected = false;
       _emit(VendorSocketEvent.disconnected, {});
+      _scheduleReconnect();
     });
 
     _socket!.onDisconnect((_) async {
       _connected = false;
       _emit(VendorSocketEvent.disconnected, {});
-      // Wait briefly then reconnect with latest token (handles JWT expiry)
-      await Future.delayed(const Duration(seconds: 3));
-      await reconnect();
+      _scheduleReconnect();
     });
 
     _socket!.on('new_order', (data) {
@@ -107,6 +109,7 @@ class VendorSocketService {
   }
 
   Future<void> reconnect() async {
+    if (_socket?.connected == true) return;
     final newToken = await _storage.getAccessToken();
     if (newToken == null) {
       // Token not yet available — retry once after 3 seconds
@@ -120,7 +123,17 @@ class VendorSocketService {
     _socket?.connect();
   }
 
+  void _scheduleReconnect() {
+    if (_reconnectTimer?.isActive == true) return;
+    final delaySeconds = (_reconnectAttempts + 1).clamp(1, 5);
+    _reconnectAttempts = (_reconnectAttempts + 1).clamp(0, 5);
+    _reconnectTimer = Timer(Duration(seconds: delaySeconds), () {
+      reconnect();
+    });
+  }
+
   void disconnect() {
+    _reconnectTimer?.cancel();
     _socket?.disconnect();
     _socket?.dispose();
     _socket = null;

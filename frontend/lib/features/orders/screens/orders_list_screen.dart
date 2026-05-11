@@ -78,10 +78,36 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
     unawaited(sock.connect());
     _ordersSocketSub?.cancel();
     _ordersSocketSub = sock.events.listen((msg) {
-      if (msg.event == OrderSocketEvent.myOrdersRefresh) {
-        ref.read(ordersProvider.notifier).refresh(silent: true);
+      switch (msg.event) {
+        case OrderSocketEvent.orderAccepted:
+        case OrderSocketEvent.orderRejected:
+        case OrderSocketEvent.orderStatusUpdate:
+        case OrderSocketEvent.orderCancelledByAdmin:
+          _handleRealtimeOrderEvent(msg);
+          break;
+        case OrderSocketEvent.myOrdersRefresh:
+          // Keep list sync for out-of-band updates not covered by status events.
+          ref.read(ordersProvider.notifier).refresh(silent: true);
+          break;
+        default:
+          break;
       }
     });
+  }
+
+  void _handleRealtimeOrderEvent(OrderSocketMessage msg) {
+    final data = msg.data;
+    final orderId = (data['order_id'] ?? data['id']) as String?;
+    if (orderId == null || orderId.isEmpty) return;
+    final rawStatus = (data['status'] as String?)?.toUpperCase();
+    if (rawStatus == null || rawStatus.isEmpty) return;
+    final status = orderStatusFromString(rawStatus);
+    final rejectReason = data['reject_reason'] as String?;
+    ref.read(ordersProvider.notifier).applyRealtimeUpdate(
+      orderId: orderId,
+      status: status,
+      rejectionReason: rejectReason,
+    );
   }
 
   void _restartAutoRefresh() {

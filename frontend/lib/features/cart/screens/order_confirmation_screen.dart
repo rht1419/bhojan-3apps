@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../orders/utils/order_display_utils.dart';
 
 class OrderConfirmationScreen extends ConsumerWidget {
   final String orderId;
+  /// Backend `order_number` for short display (e.g. matches Order Details / My Orders).
+  final String? orderNumber;
   final String? vendorName;
   final String? itemName;
   final String? deliveryTypeLabel;
@@ -14,6 +18,7 @@ class OrderConfirmationScreen extends ConsumerWidget {
   const OrderConfirmationScreen({
     super.key,
     required this.orderId,
+    this.orderNumber,
     this.vendorName,
     this.itemName,
     this.deliveryTypeLabel,
@@ -68,19 +73,46 @@ class OrderConfirmationScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 8),
 
-                        // --- Order Number ---
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              'Order #$orderId',
-                              style: AppTextStyles.bodyLarge
-                                  .copyWith(color: Colors.grey.shade700),
-                            ),
-                            const SizedBox(width: 8),
-                            Icon(Icons.copy,
-                                size: 16, color: Colors.grey.shade600),
-                          ],
+                        // --- Order ref (short display; same logic as My Orders / details) ---
+                        Builder(
+                          builder: (context) {
+                            final display =
+                                shortOrderDisplay(orderNumber, orderId: orderId);
+                            return InkWell(
+                              onTap: () {
+                                Clipboard.setData(ClipboardData(text: orderId));
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Order ID copied'),
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                );
+                              },
+                              borderRadius: BorderRadius.circular(8),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 4),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Order $display',
+                                      style: AppTextStyles.bodyLarge.copyWith(
+                                        color: Colors.grey.shade700,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Icon(
+                                      Icons.copy,
+                                      size: 16,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
                         ),
                         const SizedBox(height: 32),
 

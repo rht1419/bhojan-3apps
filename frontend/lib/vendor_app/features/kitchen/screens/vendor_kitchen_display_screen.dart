@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'package:bhojan_frontend/features/orders/utils/order_display_utils.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/models/vendor_order_model.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/providers/vendor_orders_provider.dart';
 import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
@@ -252,7 +253,7 @@ class _VendorKitchenDisplayScreenState
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '#${order.orderNumber.isNotEmpty ? order.orderNumber : order.id}',
+                  shortOrderDisplay(order.orderNumber, orderId: order.id),
                   style: GoogleFonts.plusJakartaSans(
                       color: Colors.white, fontWeight: FontWeight.w900, fontSize: 22),
                 ),

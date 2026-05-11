@@ -28,6 +28,8 @@ class OrderSocketService {
 
   sio.Socket? _socket;
   bool _connected = false;
+  Timer? _reconnectTimer;
+  int _reconnectAttempts = 0;
   final Set<String> _joinedOrderIds = {};
   bool _joinMyOrders = false;
 
@@ -71,6 +73,7 @@ class OrderSocketService {
 
     _socket!.onConnect((_) {
       _connected = true;
+      _reconnectAttempts = 0;
       _emit(OrderSocketEvent.connected, {});
       _replayRoomJoins();
     });
@@ -78,13 +81,13 @@ class OrderSocketService {
     _socket!.on('connect_error', (_) {
       _connected = false;
       _emit(OrderSocketEvent.disconnected, {});
+      _scheduleReconnect();
     });
 
     _socket!.onDisconnect((_) async {
       _connected = false;
       _emit(OrderSocketEvent.disconnected, {});
-      await Future.delayed(const Duration(seconds: 3));
-      await reconnect();
+      _scheduleReconnect();
     });
 
     _socket!.on('order_status_update', (data) =>
@@ -117,13 +120,24 @@ class OrderSocketService {
   }
 
   Future<void> reconnect() async {
+    if (_socket?.connected == true) return;
     final token = await _storage.read(key: 'access_token');
     if (token == null) return;
     _socket?.auth = {'token': token};
     _socket?.connect();
   }
 
+  void _scheduleReconnect() {
+    if (_reconnectTimer?.isActive == true) return;
+    final delaySeconds = (_reconnectAttempts + 1).clamp(1, 5);
+    _reconnectAttempts = (_reconnectAttempts + 1).clamp(0, 5);
+    _reconnectTimer = Timer(Duration(seconds: delaySeconds), () {
+      reconnect();
+    });
+  }
+
   void disconnect() {
+    _reconnectTimer?.cancel();
     _socket?.disconnect();
     _socket?.dispose();
     _socket = null;

@@ -9,6 +9,7 @@ import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/models/vendor_order_model.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/providers/vendor_orders_provider.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/widgets/reject_order_modal.dart';
+import 'package:bhojan_frontend/features/orders/utils/order_display_utils.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/widgets/vendor_capacity_widget.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
@@ -152,6 +153,7 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
                     return OrderCardCompact(
                       key: ValueKey(order.id),
                       orderId: order.id,
+                      orderNumber: order.orderNumber.isNotEmpty ? order.orderNumber : null,
                       timeElapsed: order.timeElapsed,
                       itemsCount: order.itemsCount,
                       amount: order.amount,
@@ -182,8 +184,15 @@ class _VendorOrdersScreenState extends ConsumerState<VendorOrdersScreen> {
                          order.status.name.toLowerCase() == _selectedStatusFilter.toLowerCase();
       bool typeMatch = _selectedTypeFilter == 'All' || 
                        order.orderType.toLowerCase() == _selectedTypeFilter.toLowerCase();
-      bool searchMatch = _searchQuery.isEmpty || 
-                         order.id.toLowerCase().contains(_searchQuery.toLowerCase());
+      final q = _searchQuery.toLowerCase();
+      final shortRef = shortOrderDisplay(
+        order.orderNumber.isNotEmpty ? order.orderNumber : null,
+        orderId: order.id,
+      ).toLowerCase();
+      bool searchMatch = _searchQuery.isEmpty ||
+          order.id.toLowerCase().contains(q) ||
+          order.orderNumber.toLowerCase().contains(q) ||
+          shortRef.contains(q);
       return statusMatch && typeMatch && searchMatch;
     }).toList();
   }

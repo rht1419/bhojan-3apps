@@ -517,14 +517,15 @@ class CheckoutScreen extends ConsumerWidget {
                   child: ElevatedButton(
                     onPressed: checkoutState.isValid && !checkoutState.isSubmitting
                         ? () async {
-                            final orderId = await ref.read(checkoutProvider.notifier).submitOrder();
-                            if (orderId != null && context.mounted) {
+                            final placed = await ref.read(checkoutProvider.notifier).submitOrder();
+                            if (placed != null && context.mounted) {
                               context.push(
-                                '/order-confirmation/$orderId',
+                                '/order-confirmation/${placed.orderId}',
                                 extra: {
                                   'vendorName': cart.vendorName,
                                   'itemName': cart.items.isNotEmpty ? cart.items.first.name : null,
                                   'deliveryType': checkoutState.deliveryType.label,
+                                  'orderNumber': placed.orderNumber,
                                 },
                               );
                             }

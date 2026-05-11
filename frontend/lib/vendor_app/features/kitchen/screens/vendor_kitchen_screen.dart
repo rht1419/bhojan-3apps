@@ -8,6 +8,7 @@ import 'package:bhojan_frontend/vendor_app/core/widgets/realtime_connection_bann
 import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/models/vendor_order_model.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/providers/vendor_orders_provider.dart';
+import 'package:bhojan_frontend/features/orders/utils/order_display_utils.dart';
 import 'package:bhojan_frontend/vendor_app/features/kitchen/widgets/kitchen_ticket_card.dart';
 
 class VendorKitchenScreen extends ConsumerStatefulWidget {
@@ -19,9 +20,9 @@ class VendorKitchenScreen extends ConsumerStatefulWidget {
 }
 
 class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
-  void _advanceWithUndo(BuildContext context, String orderId) {
+  void _advanceWithUndo(BuildContext context, VendorOrderModel order) {
     final notifier = ref.read(vendorOrdersProvider.notifier);
-    final error = notifier.advanceOrder(orderId);
+    final error = notifier.advanceOrder(order.id);
     
     if (error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -37,7 +38,7 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Order #$orderId advanced'),
+        content: Text('Order ${shortOrderDisplay(order.orderNumber, orderId: order.id)} advanced'),
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 5),
         action: SnackBarAction(
@@ -127,7 +128,7 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
                         'Vendor accepted — start cooking',
                         accepted,
                         Colors.indigo.shade100,
-                        (id) => _advanceWithUndo(context, id),
+                        (order) => _advanceWithUndo(context, order),
                         'Start Preparing',
                         Colors.indigo,
                       ),
@@ -138,7 +139,7 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
                         'In the kitchen now',
                         preparing,
                         Colors.orange.shade100,
-                        (id) => _advanceWithUndo(context, id),
+                        (order) => _advanceWithUndo(context, order),
                         'Mark Ready',
                         Colors.orange.shade700,
                       ),
@@ -149,7 +150,7 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
                         'Waiting for pickup / serve',
                         ready,
                         Colors.green.shade100,
-                        (id) => _advanceWithUndo(context, id),
+                        (order) => _advanceWithUndo(context, order),
                         'Complete',
                         Colors.green.shade700,
                       ),
@@ -194,7 +195,7 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
     String subtitle,
     List<VendorOrderModel> orders,
     Color headerColor,
-    Function(String) onAction,
+    void Function(VendorOrderModel) onAction,
     String actionLabel,
     Color actionColor,
   ) {
@@ -244,7 +245,7 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
                 ? Center(
                     child: Text('No orders', style: GoogleFonts.manrope(color: Colors.grey.shade500)),
                   )
-                : SingleChildScrollView(
+                : Padding(
                     padding: const EdgeInsets.all(12),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -256,7 +257,7 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
                               order: order,
                               primaryActionLabel: actionLabel,
                               primaryActionColor: actionColor,
-                              onPrimaryAction: () => onAction(order.id),
+                              onPrimaryAction: () => onAction(order),
                               onTap: () => context.push('/vendor/orders/${order.id}'),
                               onRushFlag: () =>
                                   ref.read(vendorOrdersProvider.notifier).setRushFlag(order.id),

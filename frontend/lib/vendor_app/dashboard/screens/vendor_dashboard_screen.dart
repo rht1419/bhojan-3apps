@@ -8,6 +8,7 @@ import '../../menu/providers/vendor_menu_provider.dart';
 import '../../features/orders/providers/vendor_orders_provider.dart';
 import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/widgets/reject_order_modal.dart';
+import 'package:bhojan_frontend/features/orders/utils/order_display_utils.dart';
 
 class VendorDashboardScreen extends ConsumerWidget {
   const VendorDashboardScreen({super.key});
@@ -140,7 +141,8 @@ class VendorDashboardScreen extends ConsumerWidget {
                     padding: const EdgeInsets.only(bottom: 12.0),
                     child: _buildOrderCard(
                       context, 
-                      '#${o.id}', 
+                      o.id,
+                      shortOrderDisplay(o.orderNumber, orderId: o.id), 
                       '${o.itemsCount} items (${o.orderType})', 
                       '₹${o.amount.toStringAsFixed(0)}', 
                       o.status.name.toUpperCase(), 
@@ -281,8 +283,17 @@ class VendorDashboardScreen extends ConsumerWidget {
     }
   }
 
-  Widget _buildOrderCard(BuildContext context, String id, String items, String price, String status, Color statusColor, {VoidCallback? onAccept, VoidCallback? onReject}) {
-    final orderId = id.replaceAll('#', '');
+  Widget _buildOrderCard(
+    BuildContext context,
+    String orderId,
+    String displayId,
+    String items,
+    String price,
+    String status,
+    Color statusColor, {
+    VoidCallback? onAccept,
+    VoidCallback? onReject,
+  }) {
     return InkWell(
       onTap: () => context.push('/vendor/orders/$orderId'),
       borderRadius: BorderRadius.circular(16),
@@ -300,7 +311,7 @@ class VendorDashboardScreen extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(id, style: AppTextStyles.headlineSmall),
+              Text(displayId, style: AppTextStyles.headlineSmall),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(

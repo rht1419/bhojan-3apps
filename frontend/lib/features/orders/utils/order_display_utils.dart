@@ -4,6 +4,16 @@ import '../models/order_model.dart' show DeliveryType;
 
 /// Short customer-facing order ref.
 /// Examples: `BHJ-20260506-0042` → `#0042`, `VIRSLBD4243162` → `#4243162` (numeric tail).
+/// Replaces bare order UUIDs in stored push copy with the same short ref as [shortOrderDisplay] for ids.
+String sanitizeNotificationOrderIds(String text) {
+  return text.replaceAllMapped(
+    RegExp(
+      r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}',
+    ),
+    (m) => shortOrderDisplay(null, orderId: m.group(0)!),
+  );
+}
+
 String shortOrderDisplay(String? orderNumber, {String? orderId}) {
   final raw = (orderNumber != null && orderNumber.trim().isNotEmpty)
       ? orderNumber.trim()

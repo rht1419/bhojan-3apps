@@ -295,6 +295,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           final extra = state.extra as Map<String, dynamic>?;
           return OrderConfirmationScreen(
             orderId: id,
+            orderNumber: extra?['orderNumber'] as String?,
             vendorName: extra?['vendorName'] as String?,
             itemName: extra?['itemName'] as String?,
             deliveryTypeLabel: extra?['deliveryType'] as String?,

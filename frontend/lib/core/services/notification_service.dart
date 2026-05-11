@@ -7,6 +7,7 @@ import '../config/app_config.dart';
 import '../api/api_client.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/notifications/providers/notifications_provider.dart';
+import '../../features/orders/utils/order_display_utils.dart';
 import '../../vendor_app/auth/providers/vendor_auth_provider.dart';
 
 final notificationServiceProvider = Provider((ref) {
@@ -125,8 +126,12 @@ class NotificationService {
       if (notification != null && android != null) {
         _localNotifications.show(
           notification.hashCode,
-          notification.title,
-          notification.body,
+          notification.title != null
+              ? sanitizeNotificationOrderIds(notification.title!)
+              : null,
+          notification.body != null
+              ? sanitizeNotificationOrderIds(notification.body!)
+              : null,
           NotificationDetails(
             android: AndroidNotificationDetails(
               channel.id,
