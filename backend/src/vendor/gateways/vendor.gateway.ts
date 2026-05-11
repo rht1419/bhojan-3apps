@@ -22,6 +22,23 @@ export class VendorGateway implements OnGatewayConnection {
   server!: Server;
 
   private readonly logger = new Logger(VendorGateway.name);
+  // #region agent log
+  private debugLog(hypothesisId: string, message: string, data: Record<string, unknown> = {}) {
+    fetch('http://127.0.0.1:7553/ingest/b6478067-37c7-4bb5-a9c3-dc36a519c469', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': '5d9a04' },
+      body: JSON.stringify({
+        sessionId: '5d9a04',
+        runId: 'vendor-live-order-initial',
+        hypothesisId,
+        location: 'backend/src/vendor/gateways/vendor.gateway.ts',
+        message,
+        data,
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+  }
+  // #endregion
 
   constructor(
     private readonly jwtService: JwtService,
@@ -33,6 +50,9 @@ export class VendorGateway implements OnGatewayConnection {
     try {
       const token = client.handshake.auth?.token;
       if (!token) {
+        // #region agent log
+        this.debugLog('H2', 'vendor socket rejected: missing token', { clientId: client.id });
+        // #endregion
         this.logger.warn(`[vendor-ws] Client ${client.id} rejected: no token`);
         client.disconnect();
         return;
@@ -48,6 +68,9 @@ export class VendorGateway implements OnGatewayConnection {
       });
 
       if (!vendorProfile) {
+        // #region agent log
+        this.debugLog('H2', 'vendor socket rejected: vendor profile missing', { clientId: client.id, userId });
+        // #endregion
         this.logger.warn(`[vendor-ws] Client ${client.id} rejected: no vendor profile for user ${userId}`);
         client.disconnect();
         return;
@@ -55,15 +78,34 @@ export class VendorGateway implements OnGatewayConnection {
 
       const room = `vendor:${vendorProfile.id}`;
       client.join(room);
+      // #region agent log
+      this.debugLog('H2', 'vendor socket joined room', { clientId: client.id, room, vendorProfileId: vendorProfile.id });
+      // #endregion
       this.logger.log(`[vendor-ws] Client ${client.id} joined room ${room}`);
     } catch (error) {
+      // #region agent log
+      this.debugLog('H2', 'vendor socket rejected: jwt verify/connection error', {
+        clientId: client.id,
+        error: (error as Error).message,
+      });
+      // #endregion
       this.logger.error(`[vendor-ws] Client ${client.id} rejected: ${(error as Error).message}`);
       client.disconnect();
     }
   }
 
   emitNewOrder(vendorProfileId: string, order: any) {
-    this.server.to(`vendor:${vendorProfileId}`).emit('new_order', order);
+    const room = `vendor:${vendorProfileId}`;
+    const roomSize = this.server.sockets.adapter.rooms.get(room)?.size ?? 0;
+    // #region agent log
+    this.debugLog('H1', 'emit new_order to vendor room', {
+      room,
+      roomSize,
+      orderId: order?.id ?? order?.order_id ?? null,
+      orderNumber: order?.order_number ?? null,
+    });
+    // #endregion
+    this.server.to(room).emit('new_order', order);
   }
 
   emitOrderCancelled(vendorProfileId: string, payload: any) {

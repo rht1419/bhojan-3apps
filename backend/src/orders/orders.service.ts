@@ -24,9 +24,29 @@ import { autoRejectJobId, orderAutoRejectDelayMs } from '../common/order-auto-re
 @Injectable()
 export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
+  // #region agent log
+  private debugLog(hypothesisId: string, message: string, data: Record<string, unknown> = {}) {
+    fetch('http://127.0.0.1:7553/ingest/b6478067-37c7-4bb5-a9c3-dc36a519c469', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': '5d9a04' },
+      body: JSON.stringify({
+        sessionId: '5d9a04',
+        runId: 'vendor-live-order-initial',
+        hypothesisId,
+        location: 'backend/src/orders/orders.service.ts',
+        message,
+        data,
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+  }
+  // #endregion
 
   /** Push new order to vendor room + refresh user "My orders" — must not depend on Bull workers. */
   private async emitPlacedOrderRealtime(orderId: string): Promise<void> {
+    // #region agent log
+    this.debugLog('H1', 'emitPlacedOrderRealtime started', { orderId });
+    // #endregion
     const full = await this.prisma.order.findUnique({
       where: { id: orderId },
       include: {
@@ -34,7 +54,20 @@ export class OrdersService {
         user: { select: { full_name: true } },
       },
     });
-    if (!full) return;
+    if (!full) {
+      // #region agent log
+      this.debugLog('H1', 'emitPlacedOrderRealtime order lookup missing', { orderId });
+      // #endregion
+      return;
+    }
+    // #region agent log
+    this.debugLog('H1', 'emitPlacedOrderRealtime found order and vendor', {
+      orderId: full.id,
+      vendorId: full.vendor_id,
+      userId: full.user_id,
+      status: full.status,
+    });
+    // #endregion
 
     this.logger.log(`[realtime] emitting new_order for order ${orderId} to vendor:${full.vendor_id}`);
     this.vendorGateway.emitNewOrder(full.vendor_id, {
@@ -66,6 +99,12 @@ export class OrdersService {
     });
 
     this.ordersGateway.emitMyOrdersRefresh(full.user_id);
+    // #region agent log
+    this.debugLog('H1', 'emitPlacedOrderRealtime finished emits', {
+      orderId: full.id,
+      vendorId: full.vendor_id,
+    });
+    // #endregion
   }
 
   constructor(
