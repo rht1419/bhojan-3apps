@@ -302,7 +302,7 @@ export class VendorOrdersService {
     });
 
     // Invalidate Cache
-    await this.redis.keys(`vendor_orders:${vendor.id}:*`).then(keys => {
+    await this.redis.keys(`vendor_orders:v3:${vendor.id}:*`).then(keys => {
       if (keys.length) this.redis.del(...keys);
     });
 
@@ -427,7 +427,7 @@ export class VendorOrdersService {
       });
     }
 
-    await this.redis.keys(`vendor_orders:${vendor.id}:*`).then(keys => {
+    await this.redis.keys(`vendor_orders:v3:${vendor.id}:*`).then(keys => {
       if (keys.length) this.redis.del(...keys);
     });
 
@@ -478,7 +478,7 @@ export class VendorOrdersService {
       eta_mins,
     });
 
-    await this.redis.keys(`vendor_orders:${vendor.id}:*`).then(keys => {
+    await this.redis.keys(`vendor_orders:v3:${vendor.id}:*`).then(keys => {
       if (keys.length) this.redis.del(...keys);
     });
 
@@ -518,7 +518,7 @@ export class VendorOrdersService {
       },
     });
 
-    await this.redis.keys(`vendor_orders:${vendor.id}:*`).then(keys => {
+    await this.redis.keys(`vendor_orders:v3:${vendor.id}:*`).then(keys => {
       if (keys.length) this.redis.del(...keys);
     });
 
@@ -564,7 +564,7 @@ export class VendorOrdersService {
           order_number: order.order_number,
         });
       }
-      await this.redis.keys(`vendor_orders:${vendorId}:*`).then(keys => {
+      await this.redis.keys(`vendor_orders:v3:${vendorId}:*`).then(keys => {
         if (keys.length) this.redis.del(...keys);
       });
     }
@@ -621,7 +621,7 @@ export class VendorOrdersService {
 
     this.ordersGateway.emitOrderStatusUpdate(id, { order_id: id, event: 'priority_responded', status: dto.action });
 
-    await this.redis.keys(`vendor_orders:${vendor.id}:*`).then(keys => {
+    await this.redis.keys(`vendor_orders:v3:${vendor.id}:*`).then(keys => {
       if (keys.length) this.redis.del(...keys);
     });
 
@@ -676,7 +676,7 @@ export class VendorOrdersService {
       }
     }
 
-    await this.redis.keys(`vendor_orders:${vendor.id}:*`).then(keys => {
+    await this.redis.keys(`vendor_orders:v3:${vendor.id}:*`).then(keys => {
       if (keys.length) this.redis.del(...keys);
     });
 
@@ -782,7 +782,7 @@ export class VendorOrdersService {
       });
     }
 
-    await this.redis.keys(`vendor_orders:${vendor.id}:*`).then(keys => {
+    await this.redis.keys(`vendor_orders:v3:${vendor.id}:*`).then(keys => {
       if (keys.length) this.redis.del(...keys);
     });
 

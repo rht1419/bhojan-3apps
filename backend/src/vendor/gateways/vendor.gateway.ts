@@ -1,4 +1,5 @@
 import { WebSocketGateway, WebSocketServer, OnGatewayConnection } from '@nestjs/websockets';
+import { Logger } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -20,6 +21,8 @@ export class VendorGateway implements OnGatewayConnection {
   @WebSocketServer()
   server!: Server;
 
+  private readonly logger = new Logger(VendorGateway.name);
+
   constructor(
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
@@ -30,6 +33,7 @@ export class VendorGateway implements OnGatewayConnection {
     try {
       const token = client.handshake.auth?.token;
       if (!token) {
+        this.logger.warn(`[vendor-ws] Client ${client.id} rejected: no token`);
         client.disconnect();
         return;
       }
@@ -38,18 +42,22 @@ export class VendorGateway implements OnGatewayConnection {
         secret: this.config.getOrThrow<string>('JWT_SECRET'),
       });
       const userId = payload.sub;
-      
+
       const vendorProfile = await this.prisma.vendorProfile.findUnique({
         where: { user_id: userId }
       });
-      
+
       if (!vendorProfile) {
+        this.logger.warn(`[vendor-ws] Client ${client.id} rejected: no vendor profile for user ${userId}`);
         client.disconnect();
         return;
       }
-      
-      client.join(`vendor:${vendorProfile.id}`);
+
+      const room = `vendor:${vendorProfile.id}`;
+      client.join(room);
+      this.logger.log(`[vendor-ws] Client ${client.id} joined room ${room}`);
     } catch (error) {
+      this.logger.error(`[vendor-ws] Client ${client.id} rejected: ${(error as Error).message}`);
       client.disconnect();
     }
   }

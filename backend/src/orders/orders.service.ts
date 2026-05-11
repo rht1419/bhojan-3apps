@@ -5,10 +5,12 @@ import {
   ForbiddenException,
   Inject,
   forwardRef,
+  Logger,
 } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import type { Queue } from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { RedisService } from '../redis/redis.service.js';
 import { OrdersGateway } from './gateways/orders.gateway.js';
 import { RatingsService } from '../ratings/services/ratings.service.js';
 import { PlaceOrderDto } from './dto/place-order.dto.js';
@@ -21,6 +23,8 @@ import { autoRejectJobId, orderAutoRejectDelayMs } from '../common/order-auto-re
 
 @Injectable()
 export class OrdersService {
+  private readonly logger = new Logger(OrdersService.name);
+
   /** Push new order to vendor room + refresh user "My orders" — must not depend on Bull workers. */
   private async emitPlacedOrderRealtime(orderId: string): Promise<void> {
     const full = await this.prisma.order.findUnique({
@@ -32,6 +36,7 @@ export class OrdersService {
     });
     if (!full) return;
 
+    this.logger.log(`[realtime] emitting new_order for order ${orderId} to vendor:${full.vendor_id}`);
     this.vendorGateway.emitNewOrder(full.vendor_id, {
       id: full.id,
       order_id: full.id,
@@ -65,6 +70,7 @@ export class OrdersService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
     private readonly ordersGateway: OrdersGateway,
     @Inject(forwardRef(() => VendorGateway))
     private readonly vendorGateway: VendorGateway,
@@ -261,6 +267,9 @@ export class OrdersService {
     }
 
     await this.emitPlacedOrderRealtime(order.id);
+    await this.redis.keys(`vendor_orders:v3:${order.vendor_id}:*`).then(keys => {
+      if (keys.length) this.redis.del(...keys);
+    });
 
     const rejectDelay = orderAutoRejectDelayMs();
     await this.autoStatusQueue.add(
@@ -374,6 +383,9 @@ export class OrdersService {
     }
 
     await this.emitPlacedOrderRealtime(order.id);
+    await this.redis.keys(`vendor_orders:v3:${order.vendor_id}:*`).then(keys => {
+      if (keys.length) this.redis.del(...keys);
+    });
 
     const rejectDelayRecurring = orderAutoRejectDelayMs();
     await this.autoStatusQueue.add(
