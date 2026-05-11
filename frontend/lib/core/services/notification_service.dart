@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../../core/api/api_client.dart';
+import '../../core/config/app_config.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/notifications/providers/notifications_provider.dart';
 
@@ -15,12 +16,18 @@ final notificationServiceProvider = Provider((ref) {
 class NotificationService {
   final ApiClient _apiClient;
   final Ref _ref;
-  final FirebaseMessaging _messaging = FirebaseMessaging.instance;
+  
+  // Lazy access to avoid crashes if initialization failed
+  FirebaseMessaging get _messaging => FirebaseMessaging.instance;
   final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
 
   NotificationService(this._apiClient, this._ref);
 
   Future<void> initialize() async {
+    if (kIsWeb || !AppConfig.firebaseInitialized) {
+      debugPrint('[NOTIF] Skipping NotificationService init (Web or Firebase not ready)');
+      return;
+    }
     debugPrint('[NOTIF] Initializing NotificationService...');
 
     // 1. Setup Local Notifications (for Foreground Popups)

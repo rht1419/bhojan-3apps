@@ -15,7 +15,7 @@ class AppConfig {
       final v = dotenv.maybeGet('API_BASE_URL')?.trim();
       if (v != null && v.isNotEmpty) return v;
     }
-    return 'http://187.127.160.79';
+    return 'http://192.168.43.243:3000';
   }
 
   /// Supabase project URL — `--dart-define=SUPABASE_URL` wins, then [assets/app.env.example].

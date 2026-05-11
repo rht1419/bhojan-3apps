@@ -1,5 +1,6 @@
 import 'package:bhojan_frontend/features/auth/providers/auth_provider.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/notification_service.dart';
@@ -79,12 +80,16 @@ class NotificationsNotifier extends StateNotifier<AsyncValue<List<BhojanNotifica
   Future<void> load() async => _load();
 
   Future<void> _load() async {
+    if (state is AsyncLoading && state.hasValue) return; // Already loading
     state = const AsyncValue.loading();
     try {
       final response = await _ref.read(notificationServiceProvider).list(limit: 50);
-      state = AsyncValue.data(response.items.map(_mapToModel).toList());
+      final mapped = response.items.map(_mapToModel).toList();
+      debugPrint('[Notifications] Loaded ${mapped.length} notifications. Unread=${response.unreadCount}');
+      state = AsyncValue.data(mapped);
     } on DioException catch (e, st) {
       final code = e.response?.statusCode;
+      debugPrint('[Notifications] DioError: $code - ${e.message}');
       if (code == 401 || code == 403) {
         state = AsyncValue.error(
           'Notifications are not available for this account.',
@@ -97,6 +102,7 @@ class NotificationsNotifier extends StateNotifier<AsyncValue<List<BhojanNotifica
         st,
       );
     } catch (e, st) {
+      debugPrint('[Notifications] Unknown Error: $e');
       state = AsyncValue.error(e, st);
     }
   }

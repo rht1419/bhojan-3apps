@@ -13,8 +13,8 @@ class AppConstants {
   static const String userProfileKey  = 'user_profile';
 
   // Timeouts
-  static const int connectionTimeoutMs = 15000;
-  static const int receiveTimeoutMs    = 15000;
+  static const int connectionTimeoutMs = 30000;
+  static const int receiveTimeoutMs    = 30000;
 
   // OTP
   static const int otpLength          = 6;

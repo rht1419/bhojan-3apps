@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -16,8 +17,14 @@ Future<void> main() async {
 
   // Initialize Firebase
   try {
-    await Firebase.initializeApp();
-    AppConfig.firebaseInitialized = true;
+    if (kIsWeb) {
+      // On Web, options are required. If you have them, pass them here.
+      // Otherwise, we skip to avoid crashing the app.
+      debugPrint('[FIREBASE] Web detected. Skipping default init without options.');
+    } else {
+      await Firebase.initializeApp();
+      AppConfig.firebaseInitialized = true;
+    }
   } catch (e) {
     debugPrint('Failed to initialize Firebase: $e');
   }

@@ -82,6 +82,14 @@ class AdminBroadcastService {
     }
     throw Exception(resData['message'] ?? 'Failed to get target count');
   }
+
+  Future<void> deleteBroadcast(String id) async {
+    final response = await _apiClient.delete('${ApiEndpoints.adminBroadcast}/$id');
+    final resData = response.data as Map<String, dynamic>;
+    if (resData['success'] != true) {
+      throw Exception(resData['message'] ?? 'Failed to delete broadcast');
+    }
+  }
 }
 
 final adminBroadcastServiceProvider = Provider<AdminBroadcastService>((ref) {

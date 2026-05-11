@@ -29,19 +29,7 @@ async function bootstrap() {
   const localhostWithPortPattern = /^http:\/\/localhost:\d+$/;
 
   app.enableCors({
-    origin: (origin, callback) => {
-      if (!origin) {
-        callback(null, true);
-        return;
-      }
-
-      if (allowedOrigins.has(origin) || localhostWithPortPattern.test(origin)) {
-        callback(null, true);
-        return;
-      }
-
-      callback(new Error(`CORS blocked for origin: ${origin}`), false);
-    },
+    origin: true, // Allow all origins for easier local dev debugging with physical devices
     credentials: true,
   });
 
@@ -60,7 +48,7 @@ async function bootstrap() {
   });
 
   const port = process.env['PORT'] ?? 3000;
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
   const base = `http://localhost:${port}`;
   console.log(`Bhojan backend running on ${base}`);
   console.log(`API docs (Swagger UI): ${base}/${SWAGGER_PATH}`);

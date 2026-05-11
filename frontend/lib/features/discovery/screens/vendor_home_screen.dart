@@ -33,6 +33,7 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
   List<PromotionModel> _promotions = [];
   bool _isLoading = true;
   bool _isRefreshing = false;
+  bool _isFetching = false; // Guard for concurrent fetches
 
   @override
   void initState() {
@@ -83,6 +84,8 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
   }
 
   Future<void> _loadData() async {
+    if (_isFetching) return;
+    _isFetching = true;
     setState(() => _isLoading = true);
     try {
       final service = ref.read(discoveryServiceProvider);
@@ -141,11 +144,12 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
           service.trackPromotionImpression(promotionId: promo.id);
         }
       }
-    } catch (e, st) {
-      debugPrint('[VendorHome] ERROR in _loadData: $e');
-      debugPrint('[VendorHome] Stack: $st');
+    } finally {
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _isLoading = false;
+          _isFetching = false;
+        });
       }
     }
   }
@@ -493,24 +497,13 @@ class _VendorHomeScreenState extends ConsumerState<VendorHomeScreen> {
 
   Widget _shimmerBox(
       {required double width, required double height, double radius = 12}) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.3, end: 1.0),
-      duration: const Duration(milliseconds: 1200),
-      curve: Curves.easeInOut,
-      builder: (context, value, child) {
-        return Opacity(
-          opacity: value < 0.65 ? value : 1.3 - value,
-          child: Container(
-            width: width,
-            height: height,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade200,
-              borderRadius: BorderRadius.circular(radius),
-            ),
-          ),
-        );
-      },
-      onEnd: () {},
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: Colors.grey.shade200,
+        borderRadius: BorderRadius.circular(radius),
+      ),
     );
   }
 

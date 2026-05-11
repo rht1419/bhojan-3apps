@@ -71,7 +71,21 @@ export class NotificationFanoutProcessor {
 
       let totalSentOverall = 0;
 
-      // 2. Process each channel
+      // 2. Create inbox logs for all resolved users once (EP-144)
+      const inboxLogs = users.map(u => ({
+        user_id: u.id,
+        title,
+        body,
+        type: 'BROADCAST',
+        data: { ...(data || {}), broadcast_id: campaign_id },
+      }));
+      // Using batching for inbox logs if audience is large
+      for (let i = 0; i < inboxLogs.length; i += 500) {
+        const batch = inboxLogs.slice(i, i + 500);
+        await this.prisma.notificationLog.createMany({ data: batch });
+      }
+
+      // 3. Process each channel
       for (const channel of channels) {
         let targets: { user_id: string; fcm_token?: string; recipient?: string }[] = [];
 
@@ -126,28 +140,6 @@ export class NotificationFanoutProcessor {
 
           await this.prisma.notificationDeliveryLog.createMany({ data: deliveryLogs as any });
           
-          // Create inbox logs (only for the first channel to avoid duplicates in inbox)
-          if (channel === channels[0]) {
-            const notificationLogs = batch.map(t => ({
-              user_id: t.user_id,
-              title,
-              body,
-              type: 'BROADCAST',
-              data: { ...(data || {}), broadcast_id: campaign_id },
-            }));
-            // Use createMany but ignore duplicates if multiple tokens for same user? 
-            // Actually, NotificationLog is per user, not per token.
-            const uniqueUserIds = [...new Set(batch.map(t => t.user_id))];
-            const uniqueNotifLogs = uniqueUserIds.map(uid => ({
-              user_id: uid,
-              title,
-              body,
-              type: 'BROADCAST',
-              data: { ...(data || {}), broadcast_id: campaign_id },
-            }));
-            await this.prisma.notificationLog.createMany({ data: uniqueNotifLogs });
-          }
-
           totalSentOverall += batch.length;
         }
       }

@@ -60,13 +60,34 @@ class AdminBroadcastHistoryScreen extends ConsumerWidget {
   }
 }
 
-class _BroadcastCard extends StatelessWidget {
+class _BroadcastCard extends ConsumerWidget {
   final AdminBroadcastModel broadcast;
   final VoidCallback onViewReport;
   const _BroadcastCard({required this.broadcast, required this.onViewReport});
 
+  void _confirmDelete(BuildContext context, WidgetRef ref) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Broadcast?'),
+        content: const Text('This will permanently delete this broadcast and all its delivery analytics. This action cannot be undone and will free up database storage.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () {
+              ref.read(adminBroadcastProvider.notifier).deleteBroadcast(broadcast.id);
+              Navigator.pop(context);
+            },
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Delete Permanently'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(20),
@@ -84,6 +105,13 @@ class _BroadcastCard extends StatelessWidget {
               const Spacer(),
               Text(DateFormat('MMM dd, HH:mm').format(broadcast.sentAt), 
                 style: const TextStyle(fontSize: 11, color: Colors.grey)),
+              const SizedBox(width: 8),
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: () => _confirmDelete(context, ref),
+                icon: const Icon(Icons.delete_outline, color: Colors.grey, size: 18),
+              ),
             ],
           ),
           const SizedBox(height: 12),

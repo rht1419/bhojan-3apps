@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, Query, UseGuards, ParseIntPipe, DefaultValuePipe } from '@nestjs/common';
+import { Controller, Get, Post, Delete, Body, Param, Query, UseGuards, ParseIntPipe, DefaultValuePipe } from '@nestjs/common'; 
 import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
 import { AdminBroadcastService } from './admin-broadcast.service.js';
 import { JwtAuthGuard } from '../../auth/guards/jwt.guard.js';
@@ -51,5 +51,11 @@ export class AdminBroadcastController {
   ) {
     const channelList = channels?.split(',').map(c => c.trim()) || ['PUSH'];
     return this.adminBroadcastService.getTargetCount({ type, tenant_id, vendor_id, role, channels: channelList });
+  }
+  
+  @Delete('broadcast/:id')
+  @Roles(Role.SUPER_ADMIN, Role.OPS_ADMIN)
+  deleteBroadcast(@Param('id') id: string) {
+    return this.adminBroadcastService.deleteBroadcast(id);
   }
 }

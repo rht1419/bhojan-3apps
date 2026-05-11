@@ -45,6 +45,17 @@ class AdminBroadcastNotifier extends StateNotifier<AdminBroadcastState> {
       rethrow;
     }
   }
+
+  Future<void> deleteBroadcast(String id) async {
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      await _service.deleteBroadcast(id);
+      await loadBroadcasts();
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
+      rethrow;
+    }
+  }
 }
 
 final adminBroadcastProvider = StateNotifierProvider<AdminBroadcastNotifier, AdminBroadcastState>((ref) {

@@ -205,4 +205,19 @@ export class AdminBroadcastService {
       estimated_reach_percent: parseFloat(reach_percent.toFixed(1))
     };
   }
+
+  async deleteBroadcast(id: string) {
+    const broadcast = await this.prisma.notificationBroadcast.findUnique({
+      where: { id },
+    });
+
+    if (!broadcast) throw new BadRequestException('Broadcast not found');
+
+    // Due to onDelete: Cascade, notification_delivery_logs will be deleted automatically
+    await this.prisma.notificationBroadcast.delete({
+      where: { id },
+    });
+
+    return { success: true, message: 'Broadcast permanently deleted' };
+  }
 }
