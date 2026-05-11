@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:socket_io_client/socket_io_client.dart' as sio;
+import '../api/api_client.dart';
+import '../api/api_endpoints.dart';
 import '../config/app_config.dart';
+import '../utils/storage_service.dart';
 
 enum OrderSocketEvent {
   orderEdited,
@@ -23,7 +25,8 @@ class OrderSocketMessage {
 }
 
 class OrderSocketService {
-  final FlutterSecureStorage _storage;
+  final StorageService _storage;
+  final ApiClient _apiClient;
   final _controller = StreamController<OrderSocketMessage>.broadcast();
 
   sio.Socket? _socket;
@@ -33,7 +36,9 @@ class OrderSocketService {
   final Set<String> _joinedOrderIds = {};
   bool _joinMyOrders = false;
 
-  OrderSocketService(this._storage);
+  static const int _maxReconnectAttempts = 8;
+
+  OrderSocketService(this._storage, this._apiClient);
 
   Stream<OrderSocketMessage> get events => _controller.stream;
   bool get isConnected => _connected;
@@ -58,11 +63,14 @@ class OrderSocketService {
     _socket = null;
     _connected = false;
 
-    final token = await _storage.read(key: 'access_token');
-    if (token == null) return;
+    final token = await _storage.getAccessToken();
+    if (token == null) {
+      _scheduleReconnect();
+      return;
+    }
 
     _socket = sio.io(
-      '${AppConfig.apiBaseUrl}/orders',
+      '${AppConfig.socketBaseUrl}/orders',
       sio.OptionBuilder()
           // Polling fallback matches vendor app — some mobile networks block pure WebSocket.
           .setTransports(['websocket', 'polling'])
@@ -121,16 +129,21 @@ class OrderSocketService {
 
   Future<void> reconnect() async {
     if (_socket?.connected == true) return;
-    final token = await _storage.read(key: 'access_token');
-    if (token == null) return;
-    _socket?.auth = {'token': token};
-    _socket?.connect();
+    try {
+      await _apiClient.get(ApiEndpoints.getProfile);
+    } catch (_) {
+      // Best effort: interceptor may refresh token or clear session.
+    }
+    await connect();
   }
 
   void _scheduleReconnect() {
-    if (_reconnectTimer?.isActive == true) return;
-    final delaySeconds = (_reconnectAttempts + 1).clamp(1, 5);
-    _reconnectAttempts = (_reconnectAttempts + 1).clamp(0, 5);
+    if (_reconnectTimer?.isActive == true ||
+        _reconnectAttempts >= _maxReconnectAttempts) {
+      return;
+    }
+    _reconnectAttempts += 1;
+    final delaySeconds = _reconnectAttempts > 5 ? 5 : _reconnectAttempts;
     _reconnectTimer = Timer(Duration(seconds: delaySeconds), () {
       reconnect();
     });
@@ -165,8 +178,9 @@ class OrderSocketService {
 }
 
 final orderSocketServiceProvider = Provider<OrderSocketService>((ref) {
-  const storage = FlutterSecureStorage();
-  final service = OrderSocketService(storage);
+  final storage = StorageService.instance;
+  final apiClient = ApiClient.withDefaultInterceptors(storage);
+  final service = OrderSocketService(storage, apiClient);
   ref.onDispose(service.dispose);
   return service;
 });

@@ -9,7 +9,6 @@ import 'core/config/app_config.dart';
 import 'core/config/app_env_loader.dart';
 import 'core/theme/app_theme.dart';
 import 'core/services/notification_service.dart';
-import 'features/notifications/providers/push_bootstrap_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -66,7 +65,6 @@ class _BhojanAppState extends ConsumerState<BhojanApp> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(pushBootstrapProvider);
     final router = ref.watch(routerProvider);
 
     return MaterialApp.router(

@@ -84,7 +84,7 @@ class NotificationsNotifier extends StateNotifier<AsyncValue<List<BhojanNotifica
     if (state is AsyncLoading && state.hasValue) return; // Already loading
     state = const AsyncValue.loading();
     try {
-      final response = await _ref.read(notificationServiceProvider).list(limit: 50);
+      final response = await _ref.read(notificationsDataServiceProvider).list(limit: 50);
       final mapped = response.items.map(_mapToModel).toList();
       debugPrint('[Notifications] Loaded ${mapped.length} notifications. Unread=${response.unreadCount}');
       state = AsyncValue.data(mapped);
@@ -116,7 +116,7 @@ class NotificationsNotifier extends StateNotifier<AsyncValue<List<BhojanNotifica
       );
     }
     try {
-      await _ref.read(notificationServiceProvider).markRead(id);
+      await _ref.read(notificationsDataServiceProvider).markRead(id);
     } catch (_) {
       state = previous;
     }
@@ -136,7 +136,7 @@ class NotificationsNotifier extends StateNotifier<AsyncValue<List<BhojanNotifica
       );
     }
     try {
-      await _ref.read(notificationServiceProvider).markAllRead();
+      await _ref.read(notificationsDataServiceProvider).markAllRead();
     } catch (_) {
       state = previous;
     }
@@ -146,7 +146,7 @@ class NotificationsNotifier extends StateNotifier<AsyncValue<List<BhojanNotifica
     final previous = state;
     state = const AsyncValue.data([]);
     try {
-      await _ref.read(notificationServiceProvider).clearAll();
+      await _ref.read(notificationsDataServiceProvider).clearAll();
     } catch (_) {
       state = previous;
       rethrow;

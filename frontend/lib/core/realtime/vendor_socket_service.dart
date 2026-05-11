@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:socket_io_client/socket_io_client.dart' as sio;
+import '../api/api_client.dart';
+import '../api/api_endpoints.dart';
 import '../config/app_config.dart';
 import '../utils/storage_service.dart';
 
@@ -27,14 +29,16 @@ class VendorSocketMessage {
 /// Backend WsJwtGuard reads client.handshake.auth.token — no extra endpoint needed.
 class VendorSocketService {
   final StorageService _storage;
+  final ApiClient _apiClient;
   final _controller = StreamController<VendorSocketMessage>.broadcast();
 
   sio.Socket? _socket;
   bool _connected = false;
   Timer? _reconnectTimer;
   int _reconnectAttempts = 0;
+  static const int _maxReconnectAttempts = 8;
 
-  VendorSocketService(this._storage);
+  VendorSocketService(this._storage, this._apiClient);
 
   Stream<VendorSocketMessage> get events => _controller.stream;
   bool get isConnected => _connected;
@@ -52,10 +56,11 @@ class VendorSocketService {
     final token = await _storage.getAccessToken();
     if (token == null) {
       _emit(VendorSocketEvent.disconnected, {});
+      _scheduleReconnect();
       return;
     }
 
-    final baseUrl = AppConfig.apiBaseUrl;
+    final baseUrl = AppConfig.socketBaseUrl;
 
     _socket = sio.io(
       '$baseUrl/vendor',
@@ -110,23 +115,21 @@ class VendorSocketService {
 
   Future<void> reconnect() async {
     if (_socket?.connected == true) return;
-    final newToken = await _storage.getAccessToken();
-    if (newToken == null) {
-      // Token not yet available — retry once after 3 seconds
-      await Future.delayed(const Duration(seconds: 3));
-      final retryToken = await _storage.getAccessToken();
-      if (retryToken == null) return; // Still null — user likely logged out
-      _socket?.auth = {'token': retryToken};
-    } else {
-      _socket?.auth = {'token': newToken};
+    try {
+      await _apiClient.get(ApiEndpoints.getProfile);
+    } catch (_) {
+      // Best effort: interceptor may refresh token or clear session.
     }
-    _socket?.connect();
+    await connect();
   }
 
   void _scheduleReconnect() {
-    if (_reconnectTimer?.isActive == true) return;
-    final delaySeconds = (_reconnectAttempts + 1).clamp(1, 5);
-    _reconnectAttempts = (_reconnectAttempts + 1).clamp(0, 5);
+    if (_reconnectTimer?.isActive == true ||
+        _reconnectAttempts >= _maxReconnectAttempts) {
+      return;
+    }
+    _reconnectAttempts += 1;
+    final delaySeconds = _reconnectAttempts > 5 ? 5 : _reconnectAttempts;
     _reconnectTimer = Timer(Duration(seconds: delaySeconds), () {
       reconnect();
     });
@@ -162,7 +165,9 @@ class VendorSocketService {
 }
 
 final vendorSocketServiceProvider = Provider<VendorSocketService>((ref) {
-  final service = VendorSocketService(StorageService.instance);
+  final storage = StorageService.instance;
+  final apiClient = ApiClient.withDefaultInterceptors(storage);
+  final service = VendorSocketService(storage, apiClient);
   ref.onDispose(service.dispose);
   return service;
 });

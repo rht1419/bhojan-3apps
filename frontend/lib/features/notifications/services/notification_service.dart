@@ -4,7 +4,6 @@ import '../../../core/api/api_client.dart';
 import '../../../core/utils/api_datetime.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../auth/providers/auth_provider.dart';
-import '../../../vendor_app/auth/providers/vendor_auth_provider.dart';
 
 class NotificationPref {
   final bool pushOrderUpdates;
@@ -100,9 +99,8 @@ class NotificationListResponse {
 
 class NotificationService {
   final ApiClient _client;
-  final Ref _ref;
 
-  NotificationService(this._client, this._ref);
+  NotificationService(this._client);
 
   Future<NotificationListResponse> list({String? cursor, int limit = 30}) async {
     final res = await _client.get(
@@ -139,26 +137,6 @@ class NotificationService {
       items: items,
       nextCursor: nextCursor,
       unreadCount: (unreadCountRaw as num?)?.toInt() ?? 0,
-    );
-  }
-
-  Future<void> registerDevice({
-    required String fcmToken,
-    required String platform,
-  }) async {
-    final vendorState = _ref.read(vendorAuthNotifierProvider);
-    final isVendor = vendorState.status == VendorAuthStatus.authenticated;
-    final path = isVendor
-        ? ApiEndpoints.vendorNotificationsRegisterDevice
-        : ApiEndpoints.notificationsRegisterDevice;
-    final appType = isVendor ? 'VENDOR' : 'USER';
-    await _client.post(
-      path,
-      data: {
-        'fcm_token': fcmToken,
-        'platform': platform,
-        'app_type': appType,
-      },
     );
   }
 
@@ -206,6 +184,6 @@ class NotificationService {
   }
 }
 
-final notificationServiceProvider = Provider<NotificationService>((ref) {
-  return NotificationService(ref.read(apiClientProvider), ref);
+final notificationsDataServiceProvider = Provider<NotificationService>((ref) {
+  return NotificationService(ref.read(apiClientProvider));
 });

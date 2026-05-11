@@ -40,8 +40,12 @@ class ErrorInterceptor extends Interceptor {
       }
 
       // Final fallback: include HTTP status if we have it
+      final original = err.message?.trim();
       message ??= status != null ? 'Request failed ($status)' : 'Request failed';
-      err = err.copyWith(message: message);
+      final merged = (original == null || original.isEmpty || original == message)
+          ? message
+          : '$message | $original';
+      err = err.copyWith(message: merged);
     }
     super.onError(err, handler);
   }

@@ -1,9 +1,9 @@
 import 'package:dio/dio.dart';
 import '../constants/app_constants.dart';
 import '../config/app_config.dart';
-import 'api_endpoints.dart';
 import 'interceptors/auth_interceptor.dart';
 import 'interceptors/error_interceptor.dart';
+import '../utils/storage_service.dart';
 
 class ApiClient {
   late final Dio _dio;
@@ -17,6 +17,13 @@ class ApiClient {
         contentType: 'application/json',
       )
     );
+  }
+
+  factory ApiClient.withDefaultInterceptors(StorageService storage) {
+    final client = ApiClient();
+    client.dio.interceptors.add(AuthInterceptor(storage, client.dio));
+    client.dio.interceptors.add(ErrorInterceptor());
+    return client;
   }
 
   Dio get dio => _dio;

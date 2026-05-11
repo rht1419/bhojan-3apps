@@ -219,6 +219,7 @@ class NotificationService {
     final status = (data['status'] ?? '').toString().toUpperCase();
     final isTerminal = (data['is_terminal'] ?? '').toString() == 'true' ||
         status == 'COMPLETED' ||
+        status == 'DELIVERED' ||
         status == 'CANCELLED' ||
         status == 'REJECTED';
 

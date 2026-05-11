@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 import '../../utils/storage_service.dart';
 import '../../constants/error_codes.dart';
@@ -6,6 +7,7 @@ import '../api_endpoints.dart';
 class AuthInterceptor extends Interceptor {
   final StorageService _storageService;
   final Dio _dio;
+  Completer<bool>? _refreshCompleter;
 
   AuthInterceptor(this._storageService, this._dio);
 
@@ -31,7 +33,7 @@ class AuthInterceptor extends Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
-    if (_publicEndpoints.contains(options.path)) {
+    if (_isPublicEndpoint(options.path)) {
       return super.onRequest(options, handler);
     }
 
@@ -54,13 +56,13 @@ class AuthInterceptor extends Interceptor {
     final statusCode = err.response?.statusCode;
     final errorCode = _extractErrorCode(err);
 
-    // ── 401 — Token expired → try refresh ──────────────────────────
+    // ── 401 — Try refresh for all authenticated endpoints ──────────
     if (statusCode == 401 && err.requestOptions.path != ApiEndpoints.tokenRefresh) {
-      if (errorCode == ErrorCodes.tokenExpired) {
-        final success = await _refreshToken();
-        if (success) {
-          // Retry the original request with the new access token
-          final token = await _storageService.getAccessToken();
+      final success = await _refreshTokenSingleFlight();
+      if (success) {
+        // Retry the original request with the new access token
+        final token = await _storageService.getAccessToken();
+        if (token != null) {
           final opts = err.requestOptions;
           opts.headers['Authorization'] = 'Bearer $token';
           try {
@@ -72,11 +74,12 @@ class AuthInterceptor extends Interceptor {
         }
       }
 
-      // Refresh token invalid / reused → force logout
+      // Any failed refresh leaves us with an unusable session. Clear once to
+      // break repeat-401 loops and let auth state redirect to login.
       if (errorCode == ErrorCodes.refreshTokenInvalid ||
-          errorCode == ErrorCodes.refreshTokenReused) {
+          errorCode == ErrorCodes.refreshTokenReused ||
+          !success) {
         await _storageService.clearAuthSession();
-        // Navigation to login is driven reactively by AuthNotifier state.
       }
     }
 
@@ -103,6 +106,38 @@ class AuthInterceptor extends Interceptor {
     return null;
   }
 
+  bool _isPublicEndpoint(String rawPath) {
+    String normalize(String path) {
+      final parsedPath = Uri.tryParse(path)?.path ?? path;
+      return parsedPath.endsWith('/') && parsedPath.length > 1
+          ? parsedPath.substring(0, parsedPath.length - 1)
+          : parsedPath;
+    }
+
+    final path = normalize(rawPath);
+    for (final endpoint in _publicEndpoints) {
+      final normalizedEndpoint = normalize(endpoint);
+      if (path == normalizedEndpoint || path.startsWith('$normalizedEndpoint/')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<bool> _refreshTokenSingleFlight() async {
+    if (_refreshCompleter != null) return _refreshCompleter!.future;
+    final completer = Completer<bool>();
+    _refreshCompleter = completer;
+    try {
+      completer.complete(await _refreshToken());
+    } catch (_) {
+      completer.complete(false);
+    } finally {
+      _refreshCompleter = null;
+    }
+    return completer.future;
+  }
+
   Future<bool> _refreshToken() async {
     try {
       final refreshToken = await _storageService.getRefreshToken();
@@ -115,7 +150,7 @@ class AuthInterceptor extends Interceptor {
       );
 
       if (response.statusCode == 200 && response.data['success'] == true) {
-        final newAccess  = response.data['data']['access_token'] as String;
+        final newAccess = response.data['data']['access_token'] as String;
         final newRefresh = response.data['data']['refresh_token'] as String;
         await _storageService.saveTokens(newAccess, newRefresh);
         return true;

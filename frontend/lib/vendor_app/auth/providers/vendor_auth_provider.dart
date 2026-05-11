@@ -2,8 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/utils/storage_service.dart';
 import '../../../core/api/api_client.dart';
-import '../../../core/api/interceptors/auth_interceptor.dart';
-import '../../../core/api/interceptors/error_interceptor.dart';
 import '../models/vendor_auth_models.dart';
 import '../models/vendor_profile_model.dart';
 import '../services/vendor_auth_service.dart';
@@ -18,10 +16,7 @@ final vendorStorageProvider = Provider<StorageService>((ref) {
 
 final vendorApiClientProvider = Provider<ApiClient>((ref) {
   final storage = ref.watch(vendorStorageProvider);
-  final client = ApiClient();
-  client.dio.interceptors.add(AuthInterceptor(storage, client.dio));
-  client.dio.interceptors.add(ErrorInterceptor());
-  return client;
+  return ApiClient.withDefaultInterceptors(storage);
 });
 
 /// Switches between Mock and Real based on [AppConfig.useMockServices].

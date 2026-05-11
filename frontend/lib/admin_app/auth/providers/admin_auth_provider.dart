@@ -1,7 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/api/api_client.dart';
-import '../../../../core/api/interceptors/auth_interceptor.dart';
-import '../../../../core/api/interceptors/error_interceptor.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../models/admin_auth_models.dart';
@@ -52,9 +50,7 @@ final adminAuthServiceProvider = Provider<AdminAuthServiceInterface>((ref) {
     return MockAdminAuthService();
   } else {
     final storage = StorageService.instance;
-    final api = ApiClient();
-    api.dio.interceptors.add(AuthInterceptor(storage, api.dio));
-    api.dio.interceptors.add(ErrorInterceptor());
+    final api = ApiClient.withDefaultInterceptors(storage);
     return RealAdminAuthService(api, storage);
   }
 });

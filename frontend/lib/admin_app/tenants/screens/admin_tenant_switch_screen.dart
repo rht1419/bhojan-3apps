@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/api/api_client.dart';
-import '../../../../core/api/interceptors/auth_interceptor.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -30,9 +29,8 @@ class _AdminTenantSwitchScreenState extends State<AdminTenantSwitchScreen> {
   Future<void> _fetchTenants() async {
     setState(() => _loading = true);
     try {
-      final api = ApiClient();
-      final storage = StorageService.instance;
-      api.dio.interceptors.add(AuthInterceptor(storage, api.dio));
+      final api =
+          ApiClient.withDefaultInterceptors(StorageService.instance);
       
       final res = await api.get('/tenants');
       final list = (res.data['data']['tenants'] as List)

@@ -18,6 +18,17 @@ class AppConfig {
     return 'http://13.232.126.171:3000';
   }
 
+  /// Socket base URL — defaults to API base unless explicitly overridden.
+  static String get socketBaseUrl {
+    const fromDart = String.fromEnvironment('SOCKET_BASE_URL', defaultValue: '');
+    if (fromDart.isNotEmpty) return fromDart;
+    if (dotenv.isInitialized) {
+      final v = dotenv.maybeGet('SOCKET_BASE_URL')?.trim();
+      if (v != null && v.isNotEmpty) return v;
+    }
+    return apiBaseUrl;
+  }
+
   /// Supabase project URL — `--dart-define=SUPABASE_URL` wins, then [assets/app.env.example].
   static String get supabaseUrl {
     const fromDart = String.fromEnvironment('SUPABASE_URL', defaultValue: '');

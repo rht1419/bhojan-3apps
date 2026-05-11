@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/api/api_client.dart';
-import '../../../../core/api/interceptors/auth_interceptor.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -60,8 +59,8 @@ class _AdminTenantDiscoveryScreenState extends ConsumerState<AdminTenantDiscover
   Future<void> _fetchTenants() async {
     setState(() => _loadingTenants = true);
     try {
-      final api = ApiClient();
-      api.dio.interceptors.add(AuthInterceptor(StorageService.instance, api.dio));
+      final api =
+          ApiClient.withDefaultInterceptors(StorageService.instance);
       final res = await api.get('/tenants');
       final list = (res.data['data'] as List)
           .map((e) => TenantModel.fromJson(e))
@@ -137,7 +136,7 @@ class _AdminTenantDiscoveryScreenState extends ConsumerState<AdminTenantDiscover
         ),
         if (_switching)
           Container(
-            color: Colors.black.withOpacity(0.3),
+            color: Colors.black.withValues(alpha: 0.3),
             child: const Center(
               child: Card(
                 elevation: 4,
@@ -204,9 +203,6 @@ class _AdminTenantDiscoveryScreenState extends ConsumerState<AdminTenantDiscover
           if (id != null && id != _currentTenantId) {
             final t = displayItems.firstWhere((element) => element.id == id);
             setState(() => _switching = true);
-            
-            // Artificial delay to show the loading screen and ensure clean tab teardown
-            await Future.delayed(const Duration(milliseconds: 600));
             
             if (mounted) {
               setState(() {

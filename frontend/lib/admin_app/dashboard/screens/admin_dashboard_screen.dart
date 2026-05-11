@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/api/api_client.dart';
-import '../../../../core/api/interceptors/auth_interceptor.dart';
-import '../../../../core/api/interceptors/error_interceptor.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../auth/providers/admin_auth_provider.dart';
 import '../../audit/services/admin_audit_service.dart';
@@ -36,9 +34,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   void initState() {
     super.initState();
     final storage = StorageService.instance;
-    final api = ApiClient();
-    api.dio.interceptors.add(AuthInterceptor(storage, api.dio));
-    api.dio.interceptors.add(ErrorInterceptor());
+    final api = ApiClient.withDefaultInterceptors(storage);
     _vendorService = AdminVendorService(api);
     _sessionService = AdminSessionService(api);
     _auditService = AdminAuditService(api);

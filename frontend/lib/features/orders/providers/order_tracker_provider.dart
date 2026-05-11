@@ -5,13 +5,14 @@ import '../models/order_tracker_model.dart';
 import '../services/order_service.dart';
 import '../../../core/realtime/order_socket_service.dart';
 
-final orderTrackerProvider = AsyncNotifierProviderFamily<OrderTrackerNotifier,
+final orderTrackerProvider = AsyncNotifierProvider.autoDispose
+    .family<OrderTrackerNotifier,
     OrderTrackerState, String>(
   () => OrderTrackerNotifier(),
 );
 
 class OrderTrackerNotifier
-    extends FamilyAsyncNotifier<OrderTrackerState, String> {
+    extends AutoDisposeFamilyAsyncNotifier<OrderTrackerState, String> {
   late String _orderId;
   StreamSubscription<OrderSocketMessage>? _socketSub;
   Timer? _pollTimer;
@@ -72,7 +73,7 @@ class OrderTrackerNotifier
 
   void _startFallbackPoll() {
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+    _pollTimer = Timer.periodic(const Duration(seconds: 10), (_) async {
       if (!state.hasValue) return;
       try {
         final current = state.value!;
@@ -85,7 +86,8 @@ class OrderTrackerNotifier
           hasBeenEdited: current.hasBeenEdited || wasEdited,
         ));
         if (updated.currentStatus == OrderStatus.completed ||
-            updated.currentStatus == OrderStatus.cancelled) {
+            updated.currentStatus == OrderStatus.cancelled ||
+            updated.currentStatus == OrderStatus.rejected) {
           _pollTimer?.cancel();
         }
       } catch (e) {

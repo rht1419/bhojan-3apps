@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/api/interceptors/auth_interceptor.dart';
-import '../../../../core/api/interceptors/error_interceptor.dart';
 import '../../../../core/utils/storage_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -12,17 +10,13 @@ import '../services/admin_vendor_service.dart';
 
 final _vendorServiceProvider = Provider<AdminVendorService>((ref) {
   final storage = StorageService.instance;
-  final api = ApiClient();
-  api.dio.interceptors.add(AuthInterceptor(storage, api.dio));
-  api.dio.interceptors.add(ErrorInterceptor());
+  final api = ApiClient.withDefaultInterceptors(storage);
   return AdminVendorService(api);
 });
 
 final _vendorSlotsServiceProvider = Provider<AdminVendorSlotsService>((ref) {
   final storage = StorageService.instance;
-  final api = ApiClient();
-  api.dio.interceptors.add(AuthInterceptor(storage, api.dio));
-  api.dio.interceptors.add(ErrorInterceptor());
+  final api = ApiClient.withDefaultInterceptors(storage);
   return AdminVendorSlotsService(api);
 });
 

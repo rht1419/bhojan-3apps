@@ -1,8 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 import '../../../core/api/api_client.dart';
-import '../../../core/api/interceptors/auth_interceptor.dart';
-import '../../../core/api/interceptors/error_interceptor.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/constants/error_codes.dart';
 import '../../../core/utils/storage_service.dart';
@@ -20,10 +18,7 @@ final storageServiceProvider = Provider<StorageService>((ref) {
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   final storage = ref.watch(storageServiceProvider);
-  final client = ApiClient();
-  client.dio.interceptors.add(AuthInterceptor(storage, client.dio));
-  client.dio.interceptors.add(ErrorInterceptor());
-  return client;
+  return ApiClient.withDefaultInterceptors(storage);
 });
 
 /// Switches between Mock and Real based on [AppConfig.useMockServices].
@@ -324,7 +319,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
       state = state.copyWith(status: AuthStatus.authenticated, user: user);
     } catch (_) {
-      await _storage.clearAll();
+      await _storage.clearAuthSession();
       state = const AuthState(status: AuthStatus.unauthenticated);
     }
   }

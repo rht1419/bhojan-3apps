@@ -42,7 +42,7 @@ class NotificationPreferencesNotifier extends StateNotifier<NotificationPreferen
   Future<void> load() async {
     state = state.copyWith(isLoading: true, error: null);
     try {
-      final pref = await _ref.read(notificationServiceProvider).getPreferences();
+      final pref = await _ref.read(notificationsDataServiceProvider).getPreferences();
       state = state.copyWith(isLoading: false, pref: pref);
     } on DioException catch (e) {
       final code = e.response?.statusCode;
@@ -71,7 +71,7 @@ class NotificationPreferencesNotifier extends StateNotifier<NotificationPreferen
     if (pref == null) return false;
     state = state.copyWith(isSaving: true, error: null);
     try {
-      final saved = await _ref.read(notificationServiceProvider).updatePreferences(pref);
+      final saved = await _ref.read(notificationsDataServiceProvider).updatePreferences(pref);
       state = state.copyWith(isSaving: false, pref: saved);
       return true;
     } on DioException catch (e) {
