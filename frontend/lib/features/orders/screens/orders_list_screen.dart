@@ -13,6 +13,7 @@ import '../../cart/services/cart_service.dart';
 import '../models/order_model.dart';
 import '../providers/orders_provider.dart';
 import '../services/order_service.dart';
+import '../utils/order_display_utils.dart';
 
 class OrdersListScreen extends ConsumerStatefulWidget {
   const OrdersListScreen({super.key});
@@ -280,7 +281,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Order #${order.orderId}',
+                  'Order ${shortOrderDisplay(order.orderNumber, orderId: order.orderId)}',
                   style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500, fontSize: 12),
                 ),
                 Container(
