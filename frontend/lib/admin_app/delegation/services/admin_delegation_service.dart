@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../../../../core/api/api_client.dart';
+import '../../../../core/utils/api_datetime.dart';
 import '../../../../core/api/api_endpoints.dart';
 
 class AdminDelegation {
@@ -46,8 +47,8 @@ class AdminDelegation {
       delegatee: delegatee,
       module: json['module'] ?? '',
       isActive: json['is_active'] ?? true,
-      startsAt: json['starts_at'] != null ? DateTime.tryParse(json['starts_at']) : null,
-      expiresAt: json['expires_at'] != null ? DateTime.tryParse(json['expires_at']) : null,
+      startsAt: tryParseApiDateTimeToLocal(json['starts_at']?.toString()),
+      expiresAt: tryParseApiDateTimeToLocal(json['expires_at']?.toString()),
       reason: json['reason'],
     );
   }

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:bhojan_frontend/core/theme/app_colors.dart';
 import 'package:bhojan_frontend/core/theme/app_text_styles.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/providers/vendor_orders_provider.dart';

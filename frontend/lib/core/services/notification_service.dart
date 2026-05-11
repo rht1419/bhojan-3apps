@@ -1,12 +1,14 @@
-import 'dart:io';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import '../../core/api/api_client.dart';
-import '../../core/config/app_config.dart';
+import '../config/app_config.dart';
+import '../api/api_client.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/notifications/providers/notifications_provider.dart';
+import '../../features/orders/utils/order_display_utils.dart';
+import '../../vendor_app/auth/providers/vendor_auth_provider.dart';
 
 final notificationServiceProvider = Provider((ref) {
   final apiClient = ref.watch(apiClientProvider);
@@ -16,12 +18,20 @@ final notificationServiceProvider = Provider((ref) {
 class NotificationService {
   final ApiClient _apiClient;
   final Ref _ref;
-  
-  // Lazy access to avoid crashes if initialization failed
-  FirebaseMessaging get _messaging => FirebaseMessaging.instance;
   final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
 
   NotificationService(this._apiClient, this._ref);
+
+  /// FCM is unavailable when [Firebase.initializeApp] was not run (e.g. `flutter run -d chrome` without `firebase_options.dart`).
+  FirebaseMessaging? _messagingOrNull() {
+    if (!AppConfig.firebaseInitialized) return null;
+    try {
+      if (Firebase.apps.isEmpty) return null;
+      return FirebaseMessaging.instance;
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<void> initialize() async {
     if (kIsWeb || !AppConfig.firebaseInitialized) {
@@ -29,6 +39,16 @@ class NotificationService {
       return;
     }
     debugPrint('[NOTIF] Initializing NotificationService...');
+
+    final messaging = _messagingOrNull();
+    if (messaging == null) {
+      debugPrint(
+        '[NOTIF] Skipped FCM setup — Firebase not initialized. This is expected on web until '
+        'FlutterFire options are configured (`flutterfire configure` + `Firebase.initializeApp(options: …)`). '
+        'In-app notification list & preferences still work via the API.',
+      );
+      return;
+    }
 
     // 1. Setup Local Notifications (for Foreground Popups)
     const AndroidNotificationChannel channel = AndroidNotificationChannel(
@@ -51,7 +71,7 @@ class NotificationService {
     
     // 2. Request Permission
     try {
-      NotificationSettings settings = await _messaging.requestPermission(
+      NotificationSettings settings = await messaging.requestPermission(
         alert: true,
         badge: true,
         sound: true,
@@ -62,7 +82,7 @@ class NotificationService {
         debugPrint('[NOTIF] User granted permission. Getting token...');
         
         // 3. Initial registration check
-        final token = await _messaging.getToken();
+        final token = await messaging.getToken();
         if (token != null) {
           debugPrint('[NOTIF] Got Token: ${token.substring(0, 10)}...');
           _registerToken(token);
@@ -73,16 +93,25 @@ class NotificationService {
     }
 
     // 4. Listen for token refreshes
-    _messaging.onTokenRefresh.listen((token) {
+    messaging.onTokenRefresh.listen((token) {
       debugPrint('[NOTIF] Token Refreshed');
       _registerToken(token);
     });
 
-    // 5. Listen for Auth Changes
+    // 5. Listen for Auth Changes (consumer + vendor shells share one binary)
     _ref.listen<AuthState>(authNotifierProvider, (previous, next) {
       if (next.user != null && previous?.user == null) {
         debugPrint('[NOTIF] User just logged in. Registering...');
-        _messaging.getToken().then((token) {
+        messaging.getToken().then((token) {
+          if (token != null) _registerToken(token);
+        });
+      }
+    });
+    _ref.listen<VendorAuthState>(vendorAuthNotifierProvider, (previous, next) {
+      if (next.status == VendorAuthStatus.authenticated &&
+          previous?.status != VendorAuthStatus.authenticated) {
+        debugPrint('[NOTIF] Vendor just logged in. Registering FCM...');
+        messaging.getToken().then((token) {
           if (token != null) _registerToken(token);
         });
       }
@@ -101,8 +130,12 @@ class NotificationService {
       if (notification != null && android != null) {
         _localNotifications.show(
           notification.hashCode,
-          notification.title,
-          notification.body,
+          notification.title != null
+              ? sanitizeNotificationOrderIds(notification.title!)
+              : null,
+          notification.body != null
+              ? sanitizeNotificationOrderIds(notification.body!)
+              : null,
           NotificationDetails(
             android: AndroidNotificationDetails(
               channel.id,
@@ -119,18 +152,28 @@ class NotificationService {
   }
 
   Future<void> _registerToken(String token) async {
+    final vendorState = _ref.read(vendorAuthNotifierProvider);
     final authState = _ref.read(authNotifierProvider);
-    if (authState.user == null) {
-      debugPrint('[NOTIF] Registration skipped: User not logged in');
+    final isVendor = vendorState.status == VendorAuthStatus.authenticated;
+    final isConsumer = authState.user != null;
+
+    if (!isVendor && !isConsumer) {
+      debugPrint('[NOTIF] Registration skipped: no consumer or vendor session');
       return;
     }
 
-    debugPrint('[NOTIF] Sending token to backend...');
+    final platform = kIsWeb
+        ? 'WEB'
+        : (defaultTargetPlatform == TargetPlatform.android ? 'ANDROID' : 'IOS');
+    final path = isVendor ? '/vendor/notifications/register-device' : '/notifications/register-device';
+    final appType = isVendor ? 'VENDOR' : 'USER';
+
+    debugPrint('[NOTIF] Sending token to backend ($appType)...');
     try {
-      await _apiClient.post('/notifications/register-device', data: {
+      await _apiClient.post(path, data: {
         'fcm_token': token,
-        'platform': kIsWeb ? 'WEB' : (Platform.isAndroid ? 'ANDROID' : 'IOS'),
-        'app_type': 'USER',
+        'platform': platform,
+        'app_type': appType,
       });
       debugPrint('[NOTIF] SUCCESS: Token registered with backend');
     } catch (e) {

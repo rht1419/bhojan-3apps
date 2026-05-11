@@ -4,6 +4,7 @@ import { CartService } from './cart.service';
 describe('CartService', () => {
   const prisma = {
     vendorProfile: { findUnique: jest.fn() },
+    vendorHoliday: { findUnique: jest.fn() },
     menuItem: { findUnique: jest.fn() },
     itemVariant: { findUnique: jest.fn() },
     itemAddon: { findMany: jest.fn() },
@@ -51,6 +52,7 @@ describe('CartService', () => {
 
   const setAddItemHappyPath = () => {
     prisma.vendorProfile.findUnique.mockResolvedValue(baseVendor);
+    prisma.vendorHoliday.findUnique.mockResolvedValue(null);
     prisma.menuItem.findUnique.mockResolvedValue(baseItem);
     prisma.itemAddon.findMany.mockResolvedValue([]);
     prisma.cartAbandonmentJob.findUnique.mockResolvedValue(null);
@@ -67,6 +69,7 @@ describe('CartService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.vendorHoliday.findUnique.mockResolvedValue(null);
     service = new CartService(prisma as never, redis as never, queue as never);
   });
 
@@ -100,6 +103,7 @@ describe('CartService', () => {
 
     it('throws NotFoundException with code ITEM_NOT_FOUND when menuItem.findUnique returns null', async () => {
       prisma.vendorProfile.findUnique.mockResolvedValue(baseVendor);
+      prisma.vendorHoliday.findUnique.mockResolvedValue(null);
       prisma.menuItem.findUnique.mockResolvedValue(null);
 
       await expect(service.addItem('user-1', baseDto)).rejects.toBeInstanceOf(NotFoundException);
@@ -110,6 +114,7 @@ describe('CartService', () => {
 
     it('throws BadRequestException with code ITEM_UNAVAILABLE when item has is_available = false', async () => {
       prisma.vendorProfile.findUnique.mockResolvedValue(baseVendor);
+      prisma.vendorHoliday.findUnique.mockResolvedValue(null);
       prisma.menuItem.findUnique.mockResolvedValue({ ...baseItem, is_available: false });
 
       await expect(service.addItem('user-1', baseDto)).rejects.toBeInstanceOf(BadRequestException);
@@ -261,6 +266,7 @@ describe('CartService', () => {
     });
 
     it('updates quantity and subtotal correctly on happy path', async () => {
+      prisma.menuItem.findUnique.mockResolvedValue({ id: 'item-1', base_price: 100 });
       prisma.cartItem.findUnique.mockResolvedValue({
         id: 'ci-1',
         user_id: 'user-1',
@@ -270,6 +276,7 @@ describe('CartService', () => {
         unit_price: 100,
         cart_id: 'cart-1',
         vendor_id: 'vendor-1',
+        addons: null,
       });
       prisma.cartItem.update.mockResolvedValue({
         id: 'ci-1',
@@ -300,6 +307,7 @@ describe('CartService', () => {
         unit_price: 100,
         cart_id: 'cart-1',
         vendor_id: 'vendor-1',
+        addons: null,
       });
       prisma.menuItem.findUnique.mockResolvedValue({ id: 'item-1', base_price: 100 });
       prisma.itemVariant.findUnique.mockResolvedValue({
@@ -318,6 +326,41 @@ describe('CartService', () => {
       expect(prisma.cartItem.update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ unit_price: 140, subtotal: 140 }),
+        }),
+      );
+    });
+  });
+
+  describe('addItem with addons', () => {
+    it('includes addon prices in unit_price and subtotal', async () => {
+      setAddItemHappyPath();
+      prisma.itemAddon.findMany.mockResolvedValue([
+        { id: 'a1', name: 'Extra cheese', price: 30, item_id: 'item-1', is_active: true },
+        { id: 'a2', name: 'Dip', price: 15, item_id: 'item-1', is_active: true },
+      ]);
+      prisma.cartSession.findFirst.mockResolvedValue({ id: 'cart-1' });
+      prisma.cartItem.findFirst.mockResolvedValue(null);
+      prisma.cartItem.create.mockResolvedValue({
+        id: 'ci-1',
+        item_id: 'item-1',
+        variant_id: null,
+        quantity: 2,
+        unit_price: 145,
+        subtotal: 290,
+      });
+
+      await service.addItem('user-1', { ...baseDto, addon_ids: ['a1', 'a2'] });
+
+      expect(prisma.cartItem.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            unit_price: 145,
+            subtotal: 290,
+            addons: expect.arrayContaining([
+              expect.objectContaining({ id: 'a1', price: 30 }),
+              expect.objectContaining({ id: 'a2', price: 15 }),
+            ]),
+          }),
         }),
       );
     });
@@ -353,6 +396,7 @@ describe('CartService', () => {
 
       expect(prisma.cartSession.update).toHaveBeenCalledWith({ where: { id: 'cart-1' }, data: { status: 'EXPIRED' } });
       expect(prisma.cartAbandonmentJob.delete).toHaveBeenCalled();
+      expect(redis.del).toHaveBeenCalledWith('cart:v2:user-1:vendor-1');
     });
 
     it('calls refreshAbandonmentJob (queue.add) when cart still has items', async () => {
@@ -381,6 +425,7 @@ describe('CartService', () => {
       const result = await service.getCart('user-1', 'vendor-1', 'tenant-1');
 
       expect(result).toEqual({ cart_id: 'cart-1', items: [] });
+      expect(redis.get).toHaveBeenCalledWith('cart:v2:user-1:vendor-1');
       expect(prisma.cartSession.findFirst).not.toHaveBeenCalled();
     });
 
@@ -391,6 +436,7 @@ describe('CartService', () => {
       const result = await service.getCart('user-1', 'vendor-1', 'tenant-1');
 
       expect(result).toEqual({ cart_id: null, vendor_id: 'vendor-1', items: [], subtotal: 0, item_count: 0 });
+      expect(redis.get).toHaveBeenCalledWith('cart:v2:user-1:vendor-1');
     });
 
     it('queries DB, caches with TTL 60, and returns mapped cart on Redis miss with active session', async () => {
@@ -398,7 +444,9 @@ describe('CartService', () => {
       prisma.cartSession.findFirst.mockResolvedValue({
         id: 'cart-1',
         vendor_id: 'vendor-1',
+        tenant_id: 'tenant-1',
         status: 'ACTIVE',
+        vendor: { id: 'vendor-1', business_name: 'Test Kitchen' },
         items: [
           {
             id: 'ci-1',
@@ -408,6 +456,7 @@ describe('CartService', () => {
             unit_price: 120,
             subtotal: 240,
             addons: [],
+            notes: null,
             item: { id: 'item-1', name: 'Burger', image_url: 'img' },
             variant: null,
           },
@@ -418,7 +467,8 @@ describe('CartService', () => {
 
       expect(result.cart_id).toBe('cart-1');
       expect(result.subtotal).toBe(240);
-      expect(redis.set).toHaveBeenCalledWith('cart:user-1:vendor-1', JSON.stringify(result), 60);
+      expect((result as { vendor_name?: string }).vendor_name).toBe('Test Kitchen');
+      expect(redis.set).toHaveBeenCalledWith('cart:v2:user-1:vendor-1', JSON.stringify(result), 60);
     });
   });
 
@@ -470,7 +520,7 @@ describe('CartService', () => {
       expect(queue.getJob).toHaveBeenCalledWith('job-1');
       expect(remove.remove).toHaveBeenCalled();
       expect(prisma.cartAbandonmentJob.delete).toHaveBeenCalledWith({ where: { user_id: 'user-1' } });
-      expect(redis.del).toHaveBeenCalledWith('cart:user-1:vendor-1');
+      expect(redis.del).toHaveBeenCalledWith('cart:v2:user-1:vendor-1');
       expect(result).toEqual({ success: true });
     });
   });

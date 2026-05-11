@@ -8,6 +8,7 @@ import 'package:bhojan_frontend/vendor_app/core/widgets/realtime_connection_bann
 import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/models/vendor_order_model.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/providers/vendor_orders_provider.dart';
+import 'package:bhojan_frontend/features/orders/utils/order_display_utils.dart';
 import 'package:bhojan_frontend/vendor_app/features/kitchen/widgets/kitchen_ticket_card.dart';
 
 class VendorKitchenScreen extends ConsumerStatefulWidget {
@@ -19,17 +20,9 @@ class VendorKitchenScreen extends ConsumerStatefulWidget {
 }
 
 class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
-  final PageController _pageController = PageController(viewportFraction: 0.9);
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  void _advanceWithUndo(BuildContext context, String orderId) {
+  void _advanceWithUndo(BuildContext context, VendorOrderModel order) {
     final notifier = ref.read(vendorOrdersProvider.notifier);
-    final error = notifier.advanceOrder(orderId);
+    final error = notifier.advanceOrder(order.id);
     
     if (error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -45,7 +38,7 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Order #$orderId advanced'),
+        content: Text('Order ${shortOrderDisplay(order.orderNumber, orderId: order.id)} advanced'),
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 5),
         action: SnackBarAction(
@@ -105,17 +98,63 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
               ..sort((a, b) =>
                   a.isPriority == b.isPriority ? 0 : (a.isPriority ? -1 : 1));
 
+          final placed = state.orders
+              .where((o) => o.status == OpsOrderStatus.placed)
+              .length;
+
           return Column(
             children: [
               RealtimeConnectionBanner(status: state.connectionStatus),
-              Expanded(
-                child: PageView(
-                  controller: _pageController,
-                  padEnds: false,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    _buildColumn('Accepted', accepted, Colors.indigo.shade100, (id) => _advanceWithUndo(context, id), 'Start Preparing', Colors.indigo),
-                    _buildColumn('Preparing', preparing, Colors.orange.shade100, (id) => _advanceWithUndo(context, id), 'Mark Ready', Colors.orange.shade700),
-                    _buildColumn('Ready', ready, Colors.green.shade100, (id) => _advanceWithUndo(context, id), 'Complete', Colors.green.shade700),
+                    _kitchenStatChip('Placed', placed, Colors.blue.shade700, Colors.blue.shade50),
+                    _kitchenStatChip('Accepted', accepted.length, Colors.indigo.shade700, Colors.indigo.shade50),
+                    _kitchenStatChip('Preparing', preparing.length, Colors.orange.shade800, Colors.orange.shade50),
+                    _kitchenStatChip('Ready', ready.length, Colors.green.shade800, Colors.green.shade50),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _buildColumn(
+                        'Accepted',
+                        'Vendor accepted — start cooking',
+                        accepted,
+                        Colors.indigo.shade100,
+                        (order) => _advanceWithUndo(context, order),
+                        'Start Preparing',
+                        Colors.indigo,
+                      ),
+                    ),
+                    Expanded(
+                      child: _buildColumn(
+                        'Preparing',
+                        'In the kitchen now',
+                        preparing,
+                        Colors.orange.shade100,
+                        (order) => _advanceWithUndo(context, order),
+                        'Mark Ready',
+                        Colors.orange.shade700,
+                      ),
+                    ),
+                    Expanded(
+                      child: _buildColumn(
+                        'Ready',
+                        'Waiting for pickup / serve',
+                        ready,
+                        Colors.green.shade100,
+                        (order) => _advanceWithUndo(context, order),
+                        'Complete',
+                        Colors.green.shade700,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -128,9 +167,40 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
     );
   }
 
-  Widget _buildColumn(String title, List<VendorOrderModel> orders, Color headerColor, Function(String) onAction, String actionLabel, Color actionColor) {
+  Widget _kitchenStatChip(String label, int count, Color fg, Color bg) {
     return Container(
-      margin: const EdgeInsets.only(top: 16, bottom: 16, left: 16, right: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: fg.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: GoogleFonts.manrope(fontSize: 12, fontWeight: FontWeight.w700, color: fg)),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
+            child: Text('$count', style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w800, color: fg)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildColumn(
+    String title,
+    String subtitle,
+    List<VendorOrderModel> orders,
+    Color headerColor,
+    void Function(VendorOrderModel) onAction,
+    String actionLabel,
+    Color actionColor,
+  ) {
+    return Container(
+      margin: const EdgeInsets.only(top: 12, bottom: 16, left: 16, right: 8),
       decoration: BoxDecoration(
         color: Colors.grey.shade100,
         borderRadius: BorderRadius.circular(16),
@@ -146,9 +216,21 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
               borderRadius: const BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16)),
             ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800)),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        style: GoogleFonts.manrope(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.black.withValues(alpha: 0.55)),
+                      ),
+                    ],
+                  ),
+                ),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
@@ -163,24 +245,26 @@ class _VendorKitchenScreenState extends ConsumerState<VendorKitchenScreen> {
                 ? Center(
                     child: Text('No orders', style: GoogleFonts.manrope(color: Colors.grey.shade500)),
                   )
-                : ListView.builder(
+                : Padding(
                     padding: const EdgeInsets.all(12),
-                    itemCount: orders.length,
-                    itemBuilder: (context, index) {
-                      final order = orders[index];
-                      // Use ImplicitlyAnimatedList logic manually by keying if we wanted pure animation,
-                      // but standard ListView.builder rebuilds properly when items change.
-                      return KitchenTicketCard(
-                        key: ValueKey(order.id),
-                        order: order,
-                        primaryActionLabel: actionLabel,
-                        primaryActionColor: actionColor,
-                        onPrimaryAction: () => onAction(order.id),
-                        onTap: () => context.push('/vendor/orders/${order.id}'),
-                        onRushFlag: () =>
-                            ref.read(vendorOrdersProvider.notifier).setRushFlag(order.id),
-                      );
-                    },
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: orders
+                          .map(
+                            (order) => KitchenTicketCard(
+                              key: ValueKey(order.id),
+                              order: order,
+                              primaryActionLabel: actionLabel,
+                              primaryActionColor: actionColor,
+                              onPrimaryAction: () => onAction(order),
+                              onTap: () => context.push('/vendor/orders/${order.id}'),
+                              onRushFlag: () =>
+                                  ref.read(vendorOrdersProvider.notifier).setRushFlag(order.id),
+                            ),
+                          )
+                          .toList(),
+                    ),
                   ),
           )
         ],

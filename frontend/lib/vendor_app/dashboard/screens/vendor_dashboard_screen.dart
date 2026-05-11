@@ -6,9 +6,9 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../auth/providers/vendor_auth_provider.dart';
 import '../../menu/providers/vendor_menu_provider.dart';
 import '../../features/orders/providers/vendor_orders_provider.dart';
-import '../../features/orders/models/vendor_order_model.dart';
 import 'package:bhojan_frontend/vendor_app/core/widgets/status_chip.dart';
 import 'package:bhojan_frontend/vendor_app/features/orders/widgets/reject_order_modal.dart';
+import 'package:bhojan_frontend/features/orders/utils/order_display_utils.dart';
 
 class VendorDashboardScreen extends ConsumerWidget {
   const VendorDashboardScreen({super.key});
@@ -141,7 +141,8 @@ class VendorDashboardScreen extends ConsumerWidget {
                     padding: const EdgeInsets.only(bottom: 12.0),
                     child: _buildOrderCard(
                       context, 
-                      '#${o.id}', 
+                      o.id,
+                      shortOrderDisplay(o.orderNumber, orderId: o.id), 
                       '${o.itemsCount} items (${o.orderType})', 
                       '₹${o.amount.toStringAsFixed(0)}', 
                       o.status.name.toUpperCase(), 
@@ -282,8 +283,17 @@ class VendorDashboardScreen extends ConsumerWidget {
     }
   }
 
-  Widget _buildOrderCard(BuildContext context, String id, String items, String price, String status, Color statusColor, {VoidCallback? onAccept, VoidCallback? onReject}) {
-    final orderId = id.replaceAll('#', '');
+  Widget _buildOrderCard(
+    BuildContext context,
+    String orderId,
+    String displayId,
+    String items,
+    String price,
+    String status,
+    Color statusColor, {
+    VoidCallback? onAccept,
+    VoidCallback? onReject,
+  }) {
     return InkWell(
       onTap: () => context.push('/vendor/orders/$orderId'),
       borderRadius: BorderRadius.circular(16),
@@ -301,7 +311,7 @@ class VendorDashboardScreen extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(id, style: AppTextStyles.headlineSmall),
+              Text(displayId, style: AppTextStyles.headlineSmall),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
@@ -361,31 +371,6 @@ class VendorDashboardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildHealthStat(String label, String value, IconData? icon) {
-    return Expanded(
-      child: Column(
-        children: [
-          Text(label, style: AppTextStyles.labelMedium.copyWith(color: Colors.grey.shade600), textAlign: TextAlign.center),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(value, style: AppTextStyles.headlineMedium.copyWith(color: AppColors.primary)),
-              if (icon != null) ...[
-                const SizedBox(width: 4),
-                Icon(icon, color: AppColors.primary, size: 20),
-              ]
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDivider() {
-    return Container(width: 1, height: 40, color: Colors.grey.shade200);
-  }
-
   Widget _buildTopSeller(String name, String sold, IconData icon) {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -438,7 +423,7 @@ class _BusinessHealthBlockState extends ConsumerState<_BusinessHealthBlock> {
       _rating = (summary['avg_rating'] as num?)?.toDouble() ?? 0.0;
       
       final promos = await ref.read(vendorMenuApiProvider).getPromotions();
-      _activePromos = promos.where((p) => p['status'] == 'ACTIVE').length;
+      _activePromos = promos.counts['live'] ?? promos.live.length;
     } catch (e) {
       // Ignore errors for dashboard stats
     } finally {

@@ -17,4 +17,7 @@ class AppColors {
   static const Color textPrimary = Color(0xFF1B2B28);
   static const Color textSecondary = Color(0xFF52B788);
   static const Color textLight = Color(0xFFF9F6F0);
+
+  /// Plum accent for billing blocks (order detail) — pairs with primary green.
+  static const Color billingAccent = Color(0xFF5C4DB1);
 }

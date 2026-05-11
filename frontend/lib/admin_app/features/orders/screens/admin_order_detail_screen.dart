@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:bhojan_frontend/core/theme/app_colors.dart';
-import 'package:bhojan_frontend/core/theme/app_text_styles.dart';
+import 'package:bhojan_frontend/features/orders/utils/order_display_utils.dart';
 import 'package:bhojan_frontend/features/orders/models/order_tracker_model.dart';
 import 'package:bhojan_frontend/admin_app/features/orders/providers/admin_orders_provider.dart';
 import 'package:bhojan_frontend/admin_app/features/orders/models/admin_order_model.dart';
@@ -66,8 +65,17 @@ class _AdminOrderDetailScreenState extends ConsumerState<AdminOrderDetailScreen>
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(order.orderNumber, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            Text(
+              shortOrderDisplay(order.orderNumber, orderId: order.orderId),
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
             Text(order.orderType, style: const TextStyle(fontSize: 10, color: Colors.grey)),
+            Text(
+              order.orderId,
+              style: const TextStyle(fontSize: 10, color: Colors.grey, fontFamily: 'monospace'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ],
         ),
         backgroundColor: Colors.white,

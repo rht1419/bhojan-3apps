@@ -28,6 +28,8 @@ class OrderSocketService {
 
   sio.Socket? _socket;
   bool _connected = false;
+  Timer? _reconnectTimer;
+  int _reconnectAttempts = 0;
   final Set<String> _joinedOrderIds = {};
   bool _joinMyOrders = false;
 
@@ -36,15 +38,34 @@ class OrderSocketService {
   Stream<OrderSocketMessage> get events => _controller.stream;
   bool get isConnected => _connected;
 
+  void _replayRoomJoins() {
+    if (_socket == null || !_socket!.connected) return;
+    for (final id in _joinedOrderIds) {
+      _socket!.emit('join_order', {'order_id': id});
+    }
+    if (_joinMyOrders) {
+      _socket!.emit('join_my_orders', {});
+    }
+  }
+
   Future<void> connect() async {
-    if (_connected) return;
+    if (_socket?.connected == true) {
+      _replayRoomJoins();
+      return;
+    }
+
+    _socket?.dispose();
+    _socket = null;
+    _connected = false;
+
     final token = await _storage.read(key: 'access_token');
     if (token == null) return;
 
     _socket = sio.io(
       '${AppConfig.apiBaseUrl}/orders',
       sio.OptionBuilder()
-          .setTransports(['websocket'])
+          // Polling fallback matches vendor app — some mobile networks block pure WebSocket.
+          .setTransports(['websocket', 'polling'])
           .setAuth({'token': token})
           .disableAutoConnect()
           .build(),
@@ -52,20 +73,21 @@ class OrderSocketService {
 
     _socket!.onConnect((_) {
       _connected = true;
+      _reconnectAttempts = 0;
       _emit(OrderSocketEvent.connected, {});
-      for (final id in _joinedOrderIds) {
-        _socket?.emit('join_order', {'order_id': id});
-      }
-      if (_joinMyOrders) {
-        _socket?.emit('join_my_orders', {});
-      }
+      _replayRoomJoins();
+    });
+
+    _socket!.on('connect_error', (_) {
+      _connected = false;
+      _emit(OrderSocketEvent.disconnected, {});
+      _scheduleReconnect();
     });
 
     _socket!.onDisconnect((_) async {
       _connected = false;
       _emit(OrderSocketEvent.disconnected, {});
-      await Future.delayed(const Duration(seconds: 3));
-      await reconnect();
+      _scheduleReconnect();
     });
 
     _socket!.on('order_status_update', (data) =>
@@ -98,13 +120,24 @@ class OrderSocketService {
   }
 
   Future<void> reconnect() async {
+    if (_socket?.connected == true) return;
     final token = await _storage.read(key: 'access_token');
     if (token == null) return;
     _socket?.auth = {'token': token};
     _socket?.connect();
   }
 
+  void _scheduleReconnect() {
+    if (_reconnectTimer?.isActive == true) return;
+    final delaySeconds = (_reconnectAttempts + 1).clamp(1, 5);
+    _reconnectAttempts = (_reconnectAttempts + 1).clamp(0, 5);
+    _reconnectTimer = Timer(Duration(seconds: delaySeconds), () {
+      reconnect();
+    });
+  }
+
   void disconnect() {
+    _reconnectTimer?.cancel();
     _socket?.disconnect();
     _socket?.dispose();
     _socket = null;
@@ -113,6 +146,7 @@ class OrderSocketService {
 
   void dispose() {
     _joinedOrderIds.clear();
+    _joinMyOrders = false;
     disconnect();
     _controller.close();
   }
@@ -122,8 +156,10 @@ class OrderSocketService {
   }
 
   Map<String, dynamic> _toMap(dynamic raw) {
-    if (raw is Map<String, dynamic>) return raw;
-    if (raw is Map) return Map<String, dynamic>.from(raw);
+    var data = raw;
+    if (data is List && data.isNotEmpty) data = data.first;
+    if (data is Map<String, dynamic>) return data;
+    if (data is Map) return Map<String, dynamic>.from(data);
     return {};
   }
 }

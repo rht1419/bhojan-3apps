@@ -34,9 +34,8 @@ class OrderTrackerNotifier
 
   void _subscribeRealtime() {
     final socketService = ref.read(orderSocketServiceProvider);
-    socketService.connect().then((_) {
-      socketService.joinOrder(_orderId);
-    });
+    socketService.joinOrder(_orderId);
+    unawaited(socketService.connect());
 
     _socketSub?.cancel();
     _socketSub = socketService.events.listen((msg) {
@@ -52,20 +51,6 @@ class OrderTrackerNotifier
           ref.read(orderServiceProvider).trackOrder(_orderId).then((s) {
             state = AsyncData(s);
           }).catchError((_) {});
-          break;
-        case OrderSocketEvent.etaUpdated:
-          if (state.hasValue) {
-            final data = msg.data;
-            final etaMins = (data['eta_mins'] as num?)?.toInt();
-            final rawEta = data['estimated_ready_at'];
-            final estimatedReadyTime = rawEta != null
-                ? DateTime.parse(rawEta as String)
-                : state.value!.estimatedReadyTime;
-            state = AsyncData(state.value!.copyWith(
-              etaMins: etaMins,
-              estimatedReadyTime: estimatedReadyTime,
-            ));
-          }
           break;
         default:
           break;

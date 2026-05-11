@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../orders/utils/order_display_utils.dart';
 import '../providers/notifications_provider.dart';
 
 class NotificationHistoryScreen extends ConsumerStatefulWidget {
@@ -42,6 +43,11 @@ class _NotificationHistoryScreenState extends ConsumerState<NotificationHistoryS
           onPressed: () => context.pop(),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Notification preferences',
+            icon: const Icon(Icons.tune, color: AppColors.primary),
+            onPressed: () => context.push('/notification-preferences'),
+          ),
           TextButton(
             onPressed: () => ref.read(notificationsProvider.notifier).markAllAsRead(),
             child: Text(
@@ -231,7 +237,7 @@ class _NotificationHistoryScreenState extends ConsumerState<NotificationHistoryS
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        n.title,
+                        sanitizeNotificationOrderIds(n.title),
                         style: AppTextStyles.labelLarge.copyWith(
                           fontWeight: n.isRead ? FontWeight.w600 : FontWeight.w800,
                           fontSize: 15,
@@ -247,7 +253,7 @@ class _NotificationHistoryScreenState extends ConsumerState<NotificationHistoryS
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    n.body,
+                    sanitizeNotificationOrderIds(n.body),
                     style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600, fontSize: 13),
                   ),
                   const SizedBox(height: 8),

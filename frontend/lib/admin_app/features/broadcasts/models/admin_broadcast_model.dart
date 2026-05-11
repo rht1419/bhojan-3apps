@@ -1,3 +1,5 @@
+import 'package:bhojan_frontend/core/utils/api_datetime.dart';
+
 enum BroadcastStatus { queued, sent, failed, scheduled }
 
 class AdminBroadcastModel {
@@ -37,7 +39,9 @@ class AdminBroadcastModel {
       channels: ['PUSH'], // Default to PUSH for now as per backend
       segmentType: json['segment_type'] ?? 'ALL',
       sentBy: json['sent_by'] ?? 'System',
-      sentAt: json['sent_at'] != null ? DateTime.parse(json['sent_at']) : DateTime.now(),
+      sentAt: json['sent_at'] != null
+          ? parseApiDateTimeToLocal(json['sent_at'].toString())
+          : DateTime.now(),
       totalSent: json['total_sent'] ?? 0,
       deliveredCount: json['delivered_count'] ?? 0,
       openedCount: json['opened_count'] ?? 0,

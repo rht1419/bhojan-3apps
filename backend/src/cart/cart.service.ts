@@ -15,6 +15,11 @@ export class CartService {
     @InjectQueue('cart-abandonment') private readonly abandonmentQueue: Queue,
   ) {}
 
+  /** Bump version when cart JSON shape changes so stale Redis entries are not reused. */
+  private cartCacheKey(userId: string, vendorId: string): string {
+    return `cart:v2:${userId}:${vendorId}`;
+  }
+
   async addItem(userId: string, dto: AddCartItemDto) {
     // 1. Validate vendor
     const vendor = await this.prisma.vendorProfile.findUnique({ where: { id: dto.vendor_id } });
@@ -53,7 +58,7 @@ export class CartService {
       if (!variant.is_active) throw new BadRequestException({ code: 'VARIANT_UNAVAILABLE', message: 'This variant is currently unavailable.' });
     }
 
-    // 4. Validate and fetch addons
+    // 4. Validate and fetch addons (when client sends addon_ids)
     let addonsData: { id: string; name: string; price: number }[] = [];
     if (dto.addon_ids?.length) {
       const addons = await this.prisma.itemAddon.findMany({ where: { id: { in: dto.addon_ids }, item_id: dto.menu_item_id, is_active: true } });
@@ -61,11 +66,7 @@ export class CartService {
       addonsData = addons.map(a => ({ id: a.id, name: a.name, price: Number(a.price) }));
     }
 
-    // 5. Compute price
-    const unitPrice = Number(item.base_price) + Number(variant?.price_delta ?? 0);
-    const subtotal = unitPrice * dto.quantity;
-
-    // 6. Upsert CartSession
+    // 5. Upsert CartSession
     let session = await this.prisma.cartSession.findFirst({ where: { user_id: userId, vendor_id: dto.vendor_id, status: 'ACTIVE' } });
     if (!session) {
       session = await this.prisma.cartSession.create({
@@ -73,14 +74,38 @@ export class CartService {
       });
     }
 
-    // 7. Upsert CartItem (match on cart_id + item_id + variant_id)
+    // 6. Upsert CartItem (match on cart_id + item_id + variant_id)
     const existingItem = await this.prisma.cartItem.findFirst({ where: { cart_id: session.id, item_id: dto.menu_item_id, variant_id: dto.variant_id ?? null } });
+
+    // Effective addons: explicit addon_ids on this request, else keep existing row's addons when merging quantity
+    let effectiveAddons: { id: string; name: string; price: number }[];
+    if (dto.addon_ids !== undefined) {
+      effectiveAddons = dto.addon_ids.length === 0 ? [] : addonsData;
+    } else if (existingItem?.addons != null && Array.isArray(existingItem.addons)) {
+      effectiveAddons = (existingItem.addons as { id?: string; name?: string; price?: number }[]).map(a => ({
+        id: String(a.id ?? ''),
+        name: String(a.name ?? ''),
+        price: Number(a.price ?? 0),
+      }));
+    } else {
+      effectiveAddons = [];
+    }
+
+    const addonTotal = effectiveAddons.reduce((s, a) => s + a.price, 0);
+    const unitPrice = Number(item.base_price) + Number(variant?.price_delta ?? 0) + addonTotal;
+    const subtotal = unitPrice * dto.quantity;
+
     let cartItem;
     if (existingItem) {
       const newQty = existingItem.quantity + dto.quantity;
       cartItem = await this.prisma.cartItem.update({
         where: { id: existingItem.id },
-        data: { quantity: newQty, subtotal: unitPrice * newQty, addons: addonsData.length ? addonsData : undefined },
+        data: {
+          quantity: newQty,
+          unit_price: unitPrice,
+          subtotal: unitPrice * newQty,
+          addons: effectiveAddons.length ? effectiveAddons : undefined,
+        },
       });
     } else {
       cartItem = await this.prisma.cartItem.create({
@@ -88,13 +113,13 @@ export class CartService {
             cart_id: session.id, user_id: userId, vendor_id: dto.vendor_id, tenant_id: dto.tenant_id,
             item_id: dto.menu_item_id, variant_id: dto.variant_id ?? null,
             quantity: dto.quantity, unit_price: unitPrice, subtotal,
-            addons: addonsData.length ? addonsData : undefined,
+            addons: effectiveAddons.length ? effectiveAddons : undefined,
             notes: dto.notes ?? undefined,
           },
       });
     }
 
-    // 8. Refresh abandonment job + invalidate cache
+    // 7. Refresh abandonment job + invalidate cache
     await this.refreshAbandonmentJob(userId, session.id, dto.vendor_id);
 
     return {
@@ -115,37 +140,49 @@ export class CartService {
     // If quantity = 0, delegate to removeItem
     if (dto.quantity === 0) return this.removeItem(userId, cartItemId);
 
-    // Validate new variant if changed
-    let unitPrice = Number(cartItem.unit_price);
-    if (dto.variant_id && dto.variant_id !== cartItem.variant_id) {
-      const item = await this.prisma.menuItem.findUnique({ where: { id: cartItem.item_id } });
-      const variant = await this.prisma.itemVariant.findUnique({ where: { id: dto.variant_id } });
+    const menuItem = await this.prisma.menuItem.findUnique({ where: { id: cartItem.item_id } });
+    if (!menuItem) throw new NotFoundException({ code: 'ITEM_NOT_FOUND', message: 'Menu item not found.' });
+
+    const targetVariantId = dto.variant_id !== undefined ? dto.variant_id : cartItem.variant_id;
+    let variantDelta = 0;
+    if (targetVariantId) {
+      const variant = await this.prisma.itemVariant.findUnique({ where: { id: targetVariantId } });
       if (!variant || variant.item_id !== cartItem.item_id) throw new NotFoundException({ code: 'VARIANT_NOT_FOUND', message: 'Variant not found.' });
       if (!variant.is_active) throw new BadRequestException({ code: 'VARIANT_UNAVAILABLE', message: 'This variant is currently unavailable.' });
-      unitPrice = Number(item!.base_price) + Number(variant.price_delta);
+      variantDelta = Number(variant.price_delta);
     }
 
-    // Validate addons if changed
-    let addonsData: { id: string; name: string; price: number }[] | undefined;
+    let effectiveAddons: { id: string; name: string; price: number }[];
     if (dto.addon_ids !== undefined) {
       if (dto.addon_ids.length === 0) {
-        addonsData = [];
+        effectiveAddons = [];
       } else {
         const addons = await this.prisma.itemAddon.findMany({ where: { id: { in: dto.addon_ids }, item_id: cartItem.item_id, is_active: true } });
         if (addons.length !== dto.addon_ids.length) throw new BadRequestException({ code: 'INVALID_ADDONS', message: 'One or more addons are invalid or unavailable.' });
-        addonsData = addons.map(a => ({ id: a.id, name: a.name, price: Number(a.price) }));
+        effectiveAddons = addons.map(a => ({ id: a.id, name: a.name, price: Number(a.price) }));
       }
+    } else if (cartItem.addons != null && Array.isArray(cartItem.addons)) {
+      effectiveAddons = (cartItem.addons as { id?: string; name?: string; price?: number }[]).map(a => ({
+        id: String(a.id ?? ''),
+        name: String(a.name ?? ''),
+        price: Number(a.price ?? 0),
+      }));
+    } else {
+      effectiveAddons = [];
     }
 
+    const addonTotal = effectiveAddons.reduce((s, a) => s + a.price, 0);
+    const unitPrice = Number(menuItem.base_price) + variantDelta + addonTotal;
     const newQty = dto.quantity ?? cartItem.quantity;
+
     const updated = await this.prisma.cartItem.update({
       where: { id: cartItemId },
       data: {
         quantity: newQty,
-        variant_id: dto.variant_id ?? cartItem.variant_id,
+        variant_id: targetVariantId ?? null,
         unit_price: unitPrice,
         subtotal: unitPrice * newQty,
-        addons: addonsData !== undefined ? addonsData : undefined,
+        addons: effectiveAddons.length ? effectiveAddons : undefined,
       },
     });
 
@@ -166,7 +203,7 @@ export class CartService {
       // Expire the session and cancel abandonment job
       await this.prisma.cartSession.update({ where: { id: cartItem.cart_id }, data: { status: 'EXPIRED' } });
       await this.cancelAbandonmentJob(userId, cartItem.cart_id);
-      await this.redis.del(`cart:${userId}:${cartItem.vendor_id}`);
+      await this.redis.del(this.cartCacheKey(userId, cartItem.vendor_id));
     } else {
       await this.refreshAbandonmentJob(userId, cartItem.cart_id, cartItem.vendor_id);
     }
@@ -175,7 +212,7 @@ export class CartService {
   }
 
   async getCart(userId: string, vendorId: string, tenantId: string) {
-    const cacheKey = `cart:${userId}:${vendorId}`;
+    const cacheKey = this.cartCacheKey(userId, vendorId);
     const cached = await this.redis.get(cacheKey);
     if (cached) return JSON.parse(cached);
 
@@ -244,7 +281,7 @@ export class CartService {
 
     await this.prisma.cartSession.update({ where: { id: session.id }, data: { status: 'ABANDONED' } });
     await this.cancelAbandonmentJob(userId, session.id);
-    await this.redis.del(`cart:${userId}:${vendorId}`);
+    await this.redis.del(this.cartCacheKey(userId, vendorId));
 
     return { success: true };
   }
@@ -270,7 +307,7 @@ export class CartService {
     });
 
     // Invalidate Redis cache
-    await this.redis.del(`cart:${userId}:${vendorId}`);
+    await this.redis.del(this.cartCacheKey(userId, vendorId));
   }
 
   private async cancelAbandonmentJob(userId: string, cartId: string): Promise<void> {

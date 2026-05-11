@@ -15,7 +15,7 @@ class AppConfig {
       final v = dotenv.maybeGet('API_BASE_URL')?.trim();
       if (v != null && v.isNotEmpty) return v;
     }
-    return 'http://192.168.43.243:3000';
+    return 'http://13.232.126.171:3000';
   }
 
   /// Supabase project URL — `--dart-define=SUPABASE_URL` wins, then [assets/app.env.example].
@@ -47,4 +47,17 @@ class AppConfig {
       supabaseUrl.isNotEmpty &&
       supabaseAnonKey.isNotEmpty &&
       supabaseClientInitialized;
+
+  /// Vendor PLACED-order auto-reject window (minutes). Keep in sync with backend `ORDER_AUTO_REJECT_MINUTES`.
+  static int get orderAutoRejectMinutes {
+    const fromDart =
+        int.fromEnvironment('ORDER_AUTO_REJECT_MINUTES', defaultValue: 0);
+    if (fromDart > 0) return fromDart;
+    if (dotenv.isInitialized) {
+      final raw = dotenv.maybeGet('ORDER_AUTO_REJECT_MINUTES')?.trim();
+      final parsed = int.tryParse(raw ?? '');
+      if (parsed != null && parsed > 0) return parsed;
+    }
+    return 30;
+  }
 }

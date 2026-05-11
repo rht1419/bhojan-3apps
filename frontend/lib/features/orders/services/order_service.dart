@@ -6,6 +6,14 @@ import '../../auth/providers/auth_provider.dart';
 import '../models/order_model.dart';
 import '../models/order_tracker_model.dart';
 
+/// Result of [OrderService.placeOrder] — includes human-readable [orderNumber] for UI.
+class PlaceOrderResult {
+  final String orderId;
+  final String? orderNumber;
+
+  const PlaceOrderResult({required this.orderId, this.orderNumber});
+}
+
 class OrderService {
   final ApiClient _client;
 
@@ -18,7 +26,7 @@ class OrderService {
   }
 
   /// EP-108 POST /orders — place a new order from cart.
-  Future<String> placeOrder({
+  Future<PlaceOrderResult> placeOrder({
     required String cartSessionId,
     String orderType = 'INSTANT',
     String paymentMethod = 'CASH',
@@ -37,7 +45,16 @@ class OrderService {
       if (notes != null) 'notes': {'instructions': notes},
     });
     final body = res.data as Map<String, dynamic>;
-    return (body['data']?['id'] ?? body['data']?['order_id']) as String;
+    final data = body['data'];
+    final map = data is Map<String, dynamic> ? data : <String, dynamic>{};
+    final id = (map['id'] ?? map['order_id'] ?? map['orderId']) as String?;
+    if (id == null || id.isEmpty) {
+      throw StateError('placeOrder: missing order id in response');
+    }
+    final rawNum = map['order_number'] as String? ?? map['orderNumber'] as String?;
+    final orderNumber =
+        rawNum != null && rawNum.trim().isNotEmpty ? rawNum.trim() : null;
+    return PlaceOrderResult(orderId: id, orderNumber: orderNumber);
   }
 
   /// EP-109 GET /orders — list orders for the authenticated user.

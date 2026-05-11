@@ -1,7 +1,7 @@
 import { Processor, Process } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import type { Job } from 'bull';
-import { AppType } from '@prisma/client';
+import { AppType, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FcmService } from '../notifications/fcm.service.js';
 
@@ -11,8 +11,9 @@ export interface NotificationFanoutJob {
   channels: string[];
   title: string;
   body: string;
-  data?: Record<string, string>;
+  data?: Record<string, unknown>;
   segment_type: string;
+  deep_link?: string | null;
 }
 
 @Processor('notification-fanout')
@@ -26,9 +27,15 @@ export class NotificationFanoutProcessor {
 
   @Process('broadcast')
   async handle(job: Job<NotificationFanoutJob>): Promise<void> {
-    const { campaign_id, target, channels, title, body, data, segment_type } = job.data;
+    const { campaign_id, target, channels, title, body, data, segment_type, deep_link } = job.data;
 
     try {
+      const inboxPayload = {
+        ...(data ?? {}),
+        broadcast_id: campaign_id,
+        ...(deep_link ? { deep_link } : {}),
+      } as Prisma.InputJsonValue;
+
       // 1. Resolve target to users
       const where: any = {};
       if (segment_type === 'SPECIFIC_TENANT') {
@@ -57,6 +64,23 @@ export class NotificationFanoutProcessor {
         return;
       }
 
+      // In-app notification history: one row per targeted user (not tied to PUSH tokens).
+      // Previously logs were only inserted for the first channel's batch (e.g. PUSH recipients),
+      // so users without FCM tokens never saw admin broadcasts in the app.
+      const inboxBatchSize = 500;
+      for (let i = 0; i < users.length; i += inboxBatchSize) {
+        const slice = users.slice(i, i + inboxBatchSize);
+        await this.prisma.notificationLog.createMany({
+          data: slice.map((u) => ({
+            user_id: u.id,
+            title,
+            body,
+            type: 'BROADCAST',
+            data: inboxPayload,
+          })),
+        });
+      }
+
       const consumerIds = vendorAudience ? [] : users.map((u) => u.id);
       const prefMap = new Map<string, boolean>();
       if (consumerIds.length > 0) {
@@ -70,20 +94,6 @@ export class NotificationFanoutProcessor {
       }
 
       let totalSentOverall = 0;
-
-      // 2. Create inbox logs for all resolved users once (EP-144)
-      const inboxLogs = users.map(u => ({
-        user_id: u.id,
-        title,
-        body,
-        type: 'BROADCAST',
-        data: { ...(data || {}), broadcast_id: campaign_id },
-      }));
-      // Using batching for inbox logs if audience is large
-      for (let i = 0; i < inboxLogs.length; i += 500) {
-        const batch = inboxLogs.slice(i, i + 500);
-        await this.prisma.notificationLog.createMany({ data: batch });
-      }
 
       // 3. Process each channel
       for (const channel of channels) {
@@ -119,8 +129,15 @@ export class NotificationFanoutProcessor {
           
           if (channel === 'PUSH') {
             const fcmTokens = batch.map(t => (t as any).fcm_token).filter((t): t is string => !!t);
+            const pushData: Record<string, string> = {};
+            if (inboxPayload !== null && typeof inboxPayload === 'object' && !Array.isArray(inboxPayload)) {
+              for (const [k, v] of Object.entries(inboxPayload as Record<string, unknown>)) {
+                if (v === undefined || v === null) continue;
+                pushData[k] = typeof v === 'string' ? v : JSON.stringify(v);
+              }
+            }
             try {
-              await this.fcm.sendToTokens(fcmTokens, { title, body, data });
+              await this.fcm.sendToTokens(fcmTokens, { title, body, data: pushData });
             } catch (e: any) {
               this.logger.error(`FCM batch failed: ${e.message}`);
             }
@@ -139,7 +156,7 @@ export class NotificationFanoutProcessor {
           }));
 
           await this.prisma.notificationDeliveryLog.createMany({ data: deliveryLogs as any });
-          
+
           totalSentOverall += batch.length;
         }
       }

@@ -136,8 +136,8 @@ class CheckoutNotifier extends StateNotifier<CheckoutState> {
   void setDeliveryAddress(String address) =>
       state = state.copyWith(deliveryAddress: address);
 
-  /// EP-108 POST /orders — returns the real order UUID on success.
-  Future<String?> submitOrder() async {
+  /// EP-108 POST /orders — returns ids on success (UUID + optional display number).
+  Future<PlaceOrderResult?> submitOrder() async {
     if (!state.isValid) return null;
 
     final cart = _ref.read(cartProvider).value;
@@ -167,7 +167,7 @@ class CheckoutNotifier extends StateNotifier<CheckoutState> {
         scheduledFor = dt.toUtc().toIso8601String();
       }
 
-      final orderId = await _ref.read(orderServiceProvider).placeOrder(
+      final placed = await _ref.read(orderServiceProvider).placeOrder(
             cartSessionId: cart.cartSessionId,
             orderType: state.orderType == OrderType.instant ? 'INSTANT' : 'PRE_ORDER',
             paymentMethod: 'CASH',
@@ -186,7 +186,7 @@ class CheckoutNotifier extends StateNotifier<CheckoutState> {
       await _ref.read(cartProvider.notifier).clearCart();
 
       state = state.copyWith(isSubmitting: false);
-      return orderId;
+      return placed;
     } catch (e) {
       String errorMessage = 'Failed to place order. Please try again.';
       if (e is DioException) {

@@ -193,6 +193,9 @@ class ApiEndpoints {
       '/vendor/subscriptions/$id/resume'; // EP-140
   /// EP-148 POST — test push to registered vendor devices
   static const String vendorNotificationsTest = '/vendor/notifications/test';
+  /// EP-148 POST — register FCM token for vendor app (app_type VENDOR)
+  static const String vendorNotificationsRegisterDevice =
+      '/vendor/notifications/register-device';
 
   // ── Admin App — Orders (EP-151 → EP-156) ────────────────────────
   static const String adminOrders = '/admin/orders'; // EP-151 GET

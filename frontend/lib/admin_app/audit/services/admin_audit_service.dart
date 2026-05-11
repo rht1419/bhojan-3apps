@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../../../../core/api/api_client.dart';
+import '../../../../core/utils/api_datetime.dart';
 import '../../../../core/api/api_endpoints.dart';
 
 class AuditLog {
@@ -38,7 +39,8 @@ class AuditLog {
       ipAddress: json['ip_address'],
       device: json['device'],
       metadata: Map<String, dynamic>.from(json['metadata'] ?? {}),
-      createdAt: DateTime.tryParse(json['created_at'] ?? '') ?? DateTime.now(),
+      createdAt: tryParseApiDateTimeToLocal(json['created_at']?.toString()) ??
+          DateTime.now(),
     );
   }
 }

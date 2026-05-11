@@ -1,12 +1,8 @@
 import { Processor, Process } from '@nestjs/bull';
-import { InjectQueue } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import type { Job } from 'bull';
-import type { Queue } from 'bull';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { VendorGateway } from '../vendor/gateways/vendor.gateway.js';
 import { FcmService } from '../notifications/fcm.service.js';
-import { OrdersGateway } from '../orders/gateways/orders.gateway.js';
 
 export interface OrderDispatchJob {
   order_id: string;
@@ -19,10 +15,7 @@ export class OrderDispatchProcessor {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly vendorGateway: VendorGateway,
     private readonly fcmService: FcmService,
-    private readonly ordersGateway: OrdersGateway,
-    @InjectQueue('vendor-auto-status') private readonly autoStatusQueue: Queue,
   ) {}
 
   @Process('dispatch')
@@ -59,7 +52,8 @@ export class OrderDispatchProcessor {
         return;
       }
 
-      this.vendorGateway.emitNewOrder(vendor_profile_id, order);
+      // Socket.IO new_order + user my_orders_refresh are emitted synchronously from OrdersService.emitPlacedOrderRealtime
+      // so UIs update even when this Bull job is delayed or Redis is slow.
 
       const fcmTokens = vendorProfile.user.device_tokens
         .filter((t) => t.app_type === 'VENDOR')
@@ -83,16 +77,8 @@ export class OrderDispatchProcessor {
         },
       });
 
-      await this.autoStatusQueue.add(
-        'auto-status',
-        {
-          type: 'AUTO_REJECT',
-          order_id: order_id,
-        },
-        { delay: 30 * 60 * 1000, jobId: `auto-reject-${order_id}` },
-      );
-
-      this.ordersGateway.emitMyOrdersRefresh(order.user_id);
+      // Auto-reject is scheduled once in OrdersService (job id auto-reject:<orderId>).
+      // Do not enqueue here — duplicate jobs used a legacy id and were not cancelled on accept.
 
       this.logger.log(`Order ${order_id} dispatched to vendor ${vendor_profile_id}. Auto-reject scheduled.`);
     } catch (error) {

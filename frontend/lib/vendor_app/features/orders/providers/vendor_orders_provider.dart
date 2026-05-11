@@ -79,6 +79,7 @@ class VendorOrdersNotifier
       final capacity = await _safeGetCapacity();
       return VendorOrdersState(
         orders: _sortWithPriorityFirst(orders),
+        connectionStatus: RealtimeStatus.reconnecting,
         currentCapacity: capacity['current_active'] as int? ?? 0,
         maxCapacity: capacity['max_capacity'] as int? ?? 20,
         isAcceptingOrders: capacity['is_accepting_orders'] as bool? ?? true,
@@ -90,9 +91,8 @@ class VendorOrdersNotifier
 
   void _startAutoRefresh() {
     _autoRefreshTimer?.cancel();
-    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 8), (_) async {
+    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 10), (_) async {
       if (!state.hasValue) return;
-      // Only poll if socket is disconnected — avoid duplicate refreshes
       final status = state.value!.connectionStatus;
       if (status == RealtimeStatus.offline || status == RealtimeStatus.reconnecting) {
         try {
@@ -162,12 +162,34 @@ class VendorOrdersNotifier
 
   void _handleNewOrder(Map<String, dynamic> data) {
     if (!state.hasValue) return;
-    final newOrder = VendorOrderModel.fromJson(data);
-    final currentState = state.value!;
-    state = AsyncValue.data(currentState.copyWith(
-      orders: _sortWithPriorityFirst([newOrder, ...currentState.orders]),
-      hasNewOrder: true,
-    ));
+    final orderId = data['id'] as String? ?? data['order_id'] as String?;
+    try {
+      final newOrder = VendorOrderModel.fromJson(data);
+      final currentState = state.value!;
+      if (currentState.orders.any((o) => o.id == newOrder.id)) return;
+      state = AsyncValue.data(currentState.copyWith(
+        orders: _sortWithPriorityFirst([newOrder, ...currentState.orders]),
+        hasNewOrder: true,
+      ));
+    } catch (e) {
+      debugPrint('[VendorOrders] newOrder inline parse failed: $e');
+      if (orderId != null) _fetchAndAddNewOrder(orderId);
+    }
+  }
+
+  Future<void> _fetchAndAddNewOrder(String orderId) async {
+    try {
+      final order = await _ref.read(vendorOrderServiceProvider).getOrder(orderId);
+      if (!state.hasValue) return;
+      final currentState = state.value!;
+      if (currentState.orders.any((o) => o.id == orderId)) return;
+      state = AsyncValue.data(currentState.copyWith(
+        orders: _sortWithPriorityFirst([order, ...currentState.orders]),
+        hasNewOrder: true,
+      ));
+    } catch (e) {
+      debugPrint('[VendorOrders] newOrder REST fallback failed: $e');
+    }
   }
 
   void _handleOrderCancelled(Map<String, dynamic> data) {
@@ -195,7 +217,10 @@ class VendorOrdersNotifier
 
     final currentState = state.value!;
     final exists = currentState.orders.any((o) => o.id == id);
-    if (!exists) return; // order not in local list — let next poll pick it up
+    if (!exists) {
+      _fetchAndAddNewOrder(id);
+      return;
+    }
 
     final updated = currentState.orders
         .map((o) => o.id == id ? o.copyWith(status: newStatus) : o)

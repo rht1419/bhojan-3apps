@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:socket_io_client/socket_io_client.dart' as sio;
 import '../config/app_config.dart';
+import '../utils/storage_service.dart';
 
 enum VendorSocketEvent {
   newOrder,
@@ -23,14 +23,16 @@ class VendorSocketMessage {
 
 /// Socket.IO client for the backend /vendor namespace.
 ///
-/// Auth (Option A): JWT from secure storage sent in handshake `auth: {token}`.
+/// Auth (Option A): JWT from [StorageService] sent in handshake `auth: {token}`.
 /// Backend WsJwtGuard reads client.handshake.auth.token — no extra endpoint needed.
 class VendorSocketService {
-  final FlutterSecureStorage _storage;
+  final StorageService _storage;
   final _controller = StreamController<VendorSocketMessage>.broadcast();
 
   sio.Socket? _socket;
   bool _connected = false;
+  Timer? _reconnectTimer;
+  int _reconnectAttempts = 0;
 
   VendorSocketService(this._storage);
 
@@ -38,17 +40,28 @@ class VendorSocketService {
   bool get isConnected => _connected;
 
   Future<void> connect() async {
-    if (_connected) return;
+    if (_socket?.connected == true) {
+      _emit(VendorSocketEvent.connected, {});
+      return;
+    }
 
-    final token = await _storage.read(key: 'access_token');
-    if (token == null) return;
+    _socket?.dispose();
+    _socket = null;
+    _connected = false;
+
+    final token = await _storage.getAccessToken();
+    if (token == null) {
+      _emit(VendorSocketEvent.disconnected, {});
+      return;
+    }
 
     final baseUrl = AppConfig.apiBaseUrl;
 
     _socket = sio.io(
       '$baseUrl/vendor',
       sio.OptionBuilder()
-          .setTransports(['websocket'])
+          // Polling fallback helps reverse proxies / mobile networks where pure websocket fails.
+          .setTransports(['websocket', 'polling'])
           .setAuth({'token': token})
           .disableAutoConnect()
           .build(),
@@ -56,15 +69,20 @@ class VendorSocketService {
 
     _socket!.onConnect((_) {
       _connected = true;
+      _reconnectAttempts = 0;
       _emit(VendorSocketEvent.connected, {});
+    });
+
+    _socket!.on('connect_error', (_) {
+      _connected = false;
+      _emit(VendorSocketEvent.disconnected, {});
+      _scheduleReconnect();
     });
 
     _socket!.onDisconnect((_) async {
       _connected = false;
       _emit(VendorSocketEvent.disconnected, {});
-      // Wait briefly then reconnect with latest token (handles JWT expiry)
-      await Future.delayed(const Duration(seconds: 3));
-      await reconnect();
+      _scheduleReconnect();
     });
 
     _socket!.on('new_order', (data) {
@@ -91,11 +109,12 @@ class VendorSocketService {
   }
 
   Future<void> reconnect() async {
-    final newToken = await _storage.read(key: 'access_token');
+    if (_socket?.connected == true) return;
+    final newToken = await _storage.getAccessToken();
     if (newToken == null) {
       // Token not yet available — retry once after 3 seconds
       await Future.delayed(const Duration(seconds: 3));
-      final retryToken = await _storage.read(key: 'access_token');
+      final retryToken = await _storage.getAccessToken();
       if (retryToken == null) return; // Still null — user likely logged out
       _socket?.auth = {'token': retryToken};
     } else {
@@ -104,7 +123,17 @@ class VendorSocketService {
     _socket?.connect();
   }
 
+  void _scheduleReconnect() {
+    if (_reconnectTimer?.isActive == true) return;
+    final delaySeconds = (_reconnectAttempts + 1).clamp(1, 5);
+    _reconnectAttempts = (_reconnectAttempts + 1).clamp(0, 5);
+    _reconnectTimer = Timer(Duration(seconds: delaySeconds), () {
+      reconnect();
+    });
+  }
+
   void disconnect() {
+    _reconnectTimer?.cancel();
     _socket?.disconnect();
     _socket?.dispose();
     _socket = null;
@@ -133,8 +162,7 @@ class VendorSocketService {
 }
 
 final vendorSocketServiceProvider = Provider<VendorSocketService>((ref) {
-  const storage = FlutterSecureStorage();
-  final service = VendorSocketService(storage);
+  final service = VendorSocketService(StorageService.instance);
   ref.onDispose(service.dispose);
   return service;
 });

@@ -13,6 +13,7 @@ import '../../cart/services/cart_service.dart';
 import '../models/order_model.dart';
 import '../providers/orders_provider.dart';
 import '../services/order_service.dart';
+import '../utils/order_display_utils.dart';
 
 class OrdersListScreen extends ConsumerStatefulWidget {
   const OrdersListScreen({super.key});
@@ -72,13 +73,41 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
 
   void _connectOrdersSocket() {
     final sock = ref.read(orderSocketServiceProvider);
-    sock.connect().then((_) => sock.joinMyOrders());
+    // Register intent before connect so the first onConnect replay includes join_my_orders.
+    sock.joinMyOrders();
+    unawaited(sock.connect());
     _ordersSocketSub?.cancel();
     _ordersSocketSub = sock.events.listen((msg) {
-      if (msg.event == OrderSocketEvent.myOrdersRefresh) {
-        ref.read(ordersProvider.notifier).refresh(silent: true);
+      switch (msg.event) {
+        case OrderSocketEvent.orderAccepted:
+        case OrderSocketEvent.orderRejected:
+        case OrderSocketEvent.orderStatusUpdate:
+        case OrderSocketEvent.orderCancelledByAdmin:
+          _handleRealtimeOrderEvent(msg);
+          break;
+        case OrderSocketEvent.myOrdersRefresh:
+          // Keep list sync for out-of-band updates not covered by status events.
+          ref.read(ordersProvider.notifier).refresh(silent: true);
+          break;
+        default:
+          break;
       }
     });
+  }
+
+  void _handleRealtimeOrderEvent(OrderSocketMessage msg) {
+    final data = msg.data;
+    final orderId = (data['order_id'] ?? data['id']) as String?;
+    if (orderId == null || orderId.isEmpty) return;
+    final rawStatus = (data['status'] as String?)?.toUpperCase();
+    if (rawStatus == null || rawStatus.isEmpty) return;
+    final status = orderStatusFromString(rawStatus);
+    final rejectReason = data['reject_reason'] as String?;
+    ref.read(ordersProvider.notifier).applyRealtimeUpdate(
+      orderId: orderId,
+      status: status,
+      rejectionReason: rejectReason,
+    );
   }
 
   void _restartAutoRefresh() {
@@ -278,7 +307,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Order #${order.orderId}',
+                  'Order ${shortOrderDisplay(order.orderNumber, orderId: order.orderId)}',
                   style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade500, fontSize: 12),
                 ),
                 Container(

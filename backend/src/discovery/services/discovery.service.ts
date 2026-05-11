@@ -794,53 +794,116 @@ export class DiscoveryService {
         message: 'Vendor profile not found.',
       });
 
-    // Find items and categories belonging to this vendor to catch promotions targeting them
-    const [items, categories] = await Promise.all([
-      this.prisma.menuItem.findMany({
-        where: { vendor_id: vendor.id },
-        select: { id: true },
+    const mappings = await this.prisma.tenantVendorMapping.findMany({
+      where: { vendor_id: vendor.id },
+      select: { tenant_id: true },
+    });
+    const tenantIds = [...new Set(mappings.map((m) => m.tenant_id))];
+
+    // Align with customer discovery `getPromotions(tenantId)`: users see all active banners for
+    // their tenant (including tenant-wide / null-target promos and promos for other vendors).
+    // The old OR(target vendor | items | categories) hid everything except strictly
+    // "about this vendor", so mapped vendors often saw zero while guests saw many.
+    if (tenantIds.length === 0) {
+      return {
+        live: [],
+        upcoming: [],
+        past: [],
+        counts: { live: 0, upcoming: 0, past: 0, total: 0 },
+      };
+    }
+
+    const tenantFilter = { tenant_id: { in: tenantIds } };
+    const now = new Date();
+    const pastCutoff = new Date(now);
+    pastCutoff.setDate(pastCutoff.getDate() - 90);
+
+    const eventInclude = {
+      events: {
+        select: { event_type: true },
+      },
+    } as const;
+
+    const [live, upcoming, past] = await Promise.all([
+      this.prisma.promotion.findMany({
+        where: {
+          ...tenantFilter,
+          is_active: true,
+          start_at: { lte: now },
+          end_at: { gte: now },
+        },
+        include: eventInclude,
+        orderBy: [{ display_order: 'asc' }, { created_at: 'desc' }],
       }),
-      this.prisma.menuCategory.findMany({
-        where: { vendor_id: vendor.id },
-        select: { id: true },
+      this.prisma.promotion.findMany({
+        where: {
+          ...tenantFilter,
+          start_at: { gt: now },
+        },
+        include: eventInclude,
+        orderBy: [{ start_at: 'asc' }, { display_order: 'asc' }],
+      }),
+      this.prisma.promotion.findMany({
+        where: {
+          ...tenantFilter,
+          end_at: { lt: now, gte: pastCutoff },
+        },
+        include: eventInclude,
+        orderBy: [{ end_at: 'desc' }],
+        take: 50,
       }),
     ]);
 
-    const itemIds = items.map((i) => i.id);
-    const categoryIds = categories.map((c) => c.id);
-
-    const promotions = await this.prisma.promotion.findMany({
-      where: {
-        is_active: true,
-        OR: [
-          { target_id: vendor.id },
-          { target_id: { in: itemIds } },
-          { target_id: { in: categoryIds } },
-        ],
-      },
-      include: {
-        events: {
-          select: { event_type: true },
-        },
-      },
-      orderBy: { created_at: 'desc' },
-    });
-
-    return promotions.map((p) => {
+    const mapRow = (
+      p: (typeof live)[number],
+      phase: 'live' | 'upcoming' | 'past',
+    ) => {
       const clicks = p.events.filter((e) => e.event_type === PromotionEventType.CLICK).length;
-      const impressions = p.events.filter((e) => e.event_type === PromotionEventType.IMPRESSION).length;
-      
+      const impressions = p.events.filter(
+        (e) => e.event_type === PromotionEventType.IMPRESSION,
+      ).length;
+
+      let status: string;
+      if (phase === 'past') {
+        status = 'ENDED';
+      } else if (phase === 'upcoming') {
+        status = p.is_active ? 'SCHEDULED' : 'PAUSED';
+      } else {
+        status = p.is_active ? 'ACTIVE' : 'INACTIVE';
+      }
+
       return {
         id: p.id,
         title: p.title,
         image_url: p.image_url,
+        cta_text: p.cta_text,
+        target_type: p.target_type,
+        target_id: p.target_id,
+        // Alias for target_type (older mobile builds)
         type: p.target_type,
         start_date: p.start_at,
         end_date: p.end_at,
+        start_at: p.start_at,
+        end_at: p.end_at,
+        display_order: p.display_order,
+        is_active: p.is_active,
         impressions,
         clicks,
-        status: p.is_active ? 'ACTIVE' : 'INACTIVE',
+        status,
+        phase,
       };
-    });
+    };
+
+    return {
+      live: live.map((p) => mapRow(p, 'live')),
+      upcoming: upcoming.map((p) => mapRow(p, 'upcoming')),
+      past: past.map((p) => mapRow(p, 'past')),
+      counts: {
+        live: live.length,
+        upcoming: upcoming.length,
+        past: past.length,
+        total: live.length + upcoming.length + past.length,
+      },
+    };
   }
 }

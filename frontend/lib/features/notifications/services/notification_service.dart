@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/utils/api_datetime.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../../vendor_app/auth/providers/vendor_auth_provider.dart';
 
 class NotificationPref {
   final bool pushOrderUpdates;
@@ -76,7 +78,9 @@ class NotificationLogDto {
       body: (json['body'] ?? '') as String,
       type: json['type'] as String?,
       isRead: (json['is_read'] as bool?) ?? false,
-      sentAt: sentRaw != null ? DateTime.tryParse(sentRaw) ?? DateTime.now() : DateTime.now(),
+      sentAt: sentRaw != null
+          ? (tryParseApiDateTimeToLocal(sentRaw) ?? DateTime.now())
+          : DateTime.now(),
       data: (json['data'] as Map?)?.cast<String, dynamic>(),
     );
   }
@@ -96,8 +100,9 @@ class NotificationListResponse {
 
 class NotificationService {
   final ApiClient _client;
+  final Ref _ref;
 
-  NotificationService(this._client);
+  NotificationService(this._client, this._ref);
 
   Future<NotificationListResponse> list({String? cursor, int limit = 30}) async {
     final res = await _client.get(
@@ -140,10 +145,15 @@ class NotificationService {
   Future<void> registerDevice({
     required String fcmToken,
     required String platform,
-    String appType = 'USER',
   }) async {
+    final vendorState = _ref.read(vendorAuthNotifierProvider);
+    final isVendor = vendorState.status == VendorAuthStatus.authenticated;
+    final path = isVendor
+        ? ApiEndpoints.vendorNotificationsRegisterDevice
+        : ApiEndpoints.notificationsRegisterDevice;
+    final appType = isVendor ? 'VENDOR' : 'USER';
     await _client.post(
-      ApiEndpoints.notificationsRegisterDevice,
+      path,
       data: {
         'fcm_token': fcmToken,
         'platform': platform,
@@ -197,5 +207,5 @@ class NotificationService {
 }
 
 final notificationServiceProvider = Provider<NotificationService>((ref) {
-  return NotificationService(ref.read(apiClientProvider));
+  return NotificationService(ref.read(apiClientProvider), ref);
 });

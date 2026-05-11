@@ -251,6 +251,8 @@ class OrderDetail extends OrderSummary {
   final double tax;
   final double grandTotal;
   final String paymentMethod;
+  /// Server `payment_status` (PAID, PENDING, FAILED, …).
+  final String paymentStatus;
   final String? notes;
   final DateTime? scheduledFor;
   final List<OrderStatusHistoryEntry> statusHistory;
@@ -283,6 +285,7 @@ class OrderDetail extends OrderSummary {
     this.tax = 0.0,
     this.grandTotal = 0.0,
     this.paymentMethod = 'CASH',
+    this.paymentStatus = 'PENDING',
     this.notes,
     this.scheduledFor,
     this.statusHistory = const [],
@@ -309,6 +312,10 @@ class OrderDetail extends OrderSummary {
     final grandTotal =
         _asNum(json['grand_total'] ?? json['total_amount'])?.toDouble() ??
             (subtotal + tax);
+
+    final paymentStatus = (json['payment_status'] ?? json['paymentStatus'] ?? 'PENDING')
+        .toString()
+        .toUpperCase();
 
     String? rejectionReason = base.rejectionReason;
     if (rejectionReason == null || rejectionReason.isEmpty) {
@@ -359,6 +366,7 @@ class OrderDetail extends OrderSummary {
       tax: tax,
       grandTotal: grandTotal,
       paymentMethod: json['payment_method'] as String? ?? 'CASH',
+      paymentStatus: paymentStatus,
       notes: json['notes'] is String
           ? json['notes'] as String
           : (json['notes'] is Map<String, dynamic>

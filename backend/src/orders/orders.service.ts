@@ -17,9 +17,52 @@ import { CancelOrderDto } from './dto/cancel-order.dto.js';
 import { RateOrderDto } from './dto/rate-order.dto.js';
 import { Prisma } from '@prisma/client';
 import { VendorGateway } from '../vendor/gateways/vendor.gateway.js';
+import { autoRejectJobId, orderAutoRejectDelayMs } from '../common/order-auto-reject.js';
 
 @Injectable()
 export class OrdersService {
+  /** Push new order to vendor room + refresh user "My orders" — must not depend on Bull workers. */
+  private async emitPlacedOrderRealtime(orderId: string): Promise<void> {
+    const full = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        items: true,
+        user: { select: { full_name: true } },
+      },
+    });
+    if (!full) return;
+
+    this.vendorGateway.emitNewOrder(full.vendor_id, {
+      id: full.id,
+      order_id: full.id,
+      order_number: full.order_number,
+      status: full.status,
+      type: full.type,
+      delivery_type: full.delivery_type,
+      delivery_address: full.delivery_address,
+      is_priority: full.is_priority,
+      eta_minutes: full.eta_minutes,
+      eta_mins: full.eta_minutes,
+      scheduled_for: full.scheduled_for,
+      placed_at: full.placed_at,
+      total_amount: Number(full.total_amount),
+      notes: full.notes,
+      user: full.user ? { full_name: full.user.full_name } : null,
+      items: (full.items ?? []).map((item) => ({
+        id: item.id,
+        name: item.name,
+        quantity: item.quantity,
+        unit_price: Number(item.unit_price),
+        subtotal: Number(item.subtotal),
+        addons: Array.isArray(item.addons as unknown) ? (item.addons as unknown[]) : [],
+        notes: item.notes ?? null,
+        variant: null,
+      })),
+    });
+
+    this.ordersGateway.emitMyOrdersRefresh(full.user_id);
+  }
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly ordersGateway: OrdersGateway,
@@ -207,19 +250,25 @@ export class OrdersService {
       return newOrder;
     });
 
-    // 8. Enqueue order-dispatch + communication-email
-    await this.dispatchQueue.add('dispatch', {
-      order_id: order.id,
-      vendor_profile_id: order.vendor_id,
-    });
+    // 8. Enqueue order-dispatch (FCM + notification log). Realtime sockets run even if Redis enqueue fails.
+    try {
+      await this.dispatchQueue.add('dispatch', {
+        order_id: order.id,
+        vendor_profile_id: order.vendor_id,
+      });
+    } catch {
+      /* Redis/Bull unavailable — FCM skipped; sockets still notify below */
+    }
 
-    // Enqueue 30-min auto-reject if vendor doesn't respond
+    await this.emitPlacedOrderRealtime(order.id);
+
+    const rejectDelay = orderAutoRejectDelayMs();
     await this.autoStatusQueue.add(
       'auto-status',
       { type: 'AUTO_REJECT', order_id: order.id },
       {
-        delay: 30 * 60 * 1000,
-        jobId: `auto-reject:${order.id}`,
+        delay: rejectDelay,
+        jobId: autoRejectJobId(order.id),
         attempts: 1,
         removeOnComplete: true,
       },
@@ -315,19 +364,24 @@ export class OrdersService {
       include: { items: true, status_history: true }
     });
 
-    // Enqueue dispatch
-    await this.dispatchQueue.add('dispatch', {
-      order_id: order.id,
-      vendor_profile_id: order.vendor_id,
-    });
+    try {
+      await this.dispatchQueue.add('dispatch', {
+        order_id: order.id,
+        vendor_profile_id: order.vendor_id,
+      });
+    } catch {
+      /* Redis/Bull unavailable */
+    }
 
-    // Enqueue 30-min auto-reject if vendor doesn't respond
+    await this.emitPlacedOrderRealtime(order.id);
+
+    const rejectDelayRecurring = orderAutoRejectDelayMs();
     await this.autoStatusQueue.add(
       'auto-status',
       { type: 'AUTO_REJECT', order_id: order.id },
       {
-        delay: 30 * 60 * 1000,
-        jobId: `auto-reject:${order.id}`,
+        delay: rejectDelayRecurring,
+        jobId: autoRejectJobId(order.id),
         attempts: 1,
         removeOnComplete: true,
       },

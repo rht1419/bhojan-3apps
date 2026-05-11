@@ -248,7 +248,7 @@ class VendorProfileScreen extends ConsumerWidget {
                             color: AppColors.primary, size: 20),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Text('Active Promotions',
+                          child: Text('Promotional banners',
                               style: AppTextStyles.bodyLarge),
                         ),
                         const Icon(Icons.chevron_right, color: Colors.grey),

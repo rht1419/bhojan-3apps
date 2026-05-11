@@ -29,7 +29,7 @@ class _NotificationPreferencesScreenState extends ConsumerState<NotificationPref
 
     return Scaffold(
       backgroundColor: const Color(0xFFFAF9F6),
-      appBar: const BhojanAppBar(title: 'Preferences'),
+      appBar: const BhojanAppBar(title: 'Notification preferences'),
       body: Column(
         children: [
           Expanded(

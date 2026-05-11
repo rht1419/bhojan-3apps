@@ -1,3 +1,4 @@
+import 'package:bhojan_frontend/core/utils/api_datetime.dart';
 import 'package:bhojan_frontend/features/auth/providers/auth_provider.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -34,7 +35,7 @@ class BhojanNotification {
       id: json['id'],
       title: json['title'],
       body: json['body'],
-      timestamp: DateTime.parse(json['sent_at']),
+      timestamp: parseApiDateTimeToLocal(json['sent_at']?.toString() ?? ''),
       category: json['type'] == 'BROADCAST' ? NotificationCategory.offers : NotificationCategory.orders,
       isRead: json['is_read'] ?? false,
       deepLink: data['deep_link'],

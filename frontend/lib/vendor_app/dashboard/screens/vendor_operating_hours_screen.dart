@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/utils/api_datetime.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../menu/providers/vendor_menu_provider.dart';
@@ -165,7 +166,7 @@ class _VendorOperatingHoursScreenState
       if (mounted) {
         setState(() {
           _isAcceptingOrders = capacityData['is_accepting_orders'] as bool? ?? true;
-          _pauseUntil = pauseUntilStr != null ? DateTime.tryParse(pauseUntilStr) : null;
+          _pauseUntil = tryParseApiDateTimeToLocal(pauseUntilStr);
           _holidays = holidays;
           _closuresLoading = false;
           _holidaysLoading = false;
@@ -998,7 +999,6 @@ class _VendorOperatingHoursScreenState
 
   String _fmtDateTime(DateTime dt) {
     final d = '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
-    final h = dt.hour.toString().padLeft(2, '0');
     final m = dt.minute.toString().padLeft(2, '0');
     final suffix = dt.hour < 12 ? 'AM' : 'PM';
     final h12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
