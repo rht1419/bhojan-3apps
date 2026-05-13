@@ -312,9 +312,8 @@ export class OrdersService {
     }
 
     try {
-      await this.redis.keys(`vendor_orders:v3:${order.vendor_id}:*`).then(keys => {
-        if (keys.length) this.redis.del(...keys);
-      });
+      const keys = await this.redis.keys(`vendor_orders:v3:${order.vendor_id}:*`);
+      if (keys.length) await this.redis.del(...keys);
     } catch {
       /* Redis unavailable — vendor cache will expire naturally */
     }
@@ -444,9 +443,8 @@ export class OrdersService {
       this.logger.error(`[createOrder] realtime emit failed for ${order.id}: ${(err as Error).message}`);
     }
     try {
-      await this.redis.keys(`vendor_orders:v3:${order.vendor_id}:*`).then(keys => {
-        if (keys.length) this.redis.del(...keys);
-      });
+      const keys = await this.redis.keys(`vendor_orders:v3:${order.vendor_id}:*`);
+      if (keys.length) await this.redis.del(...keys);
     } catch { /* Redis unavailable */ }
 
     try {

@@ -152,7 +152,7 @@ export class VendorOrdersService {
     }));
 
     const result = { data, summary, total, page };
-    await this.redis.set(cacheKey, JSON.stringify(result), 30);
+    await this.redis.set(cacheKey, JSON.stringify(result), 3);
     return result;
   }
 
