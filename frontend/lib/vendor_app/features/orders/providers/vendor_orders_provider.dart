@@ -104,7 +104,7 @@ class VendorOrdersNotifier
     });
     // 30-second safety-net: catches orders missed during socket reconnect gaps
     _safetyRefreshTimer?.cancel();
-    _safetyRefreshTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
+    _safetyRefreshTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
       if (!state.hasValue) return;
       if (state.value!.connectionStatus == RealtimeStatus.connected) {
         _doRefreshOrders();

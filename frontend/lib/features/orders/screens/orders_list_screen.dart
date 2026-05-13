@@ -128,7 +128,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
     _safetyRefreshTimer?.cancel();
     // 30-second safety-net: catches status changes missed when socket is
     // connected but the my_orders_refresh event was not received.
-    _safetyRefreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+    _safetyRefreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (!mounted) return;
       ref.read(ordersProvider.notifier).refresh(silent: true);
     });

@@ -23,6 +23,9 @@ export class OrdersGateway implements OnGatewayConnection {
         secret: this.config.getOrThrow<string>('JWT_SECRET'),
       });
       client.data.userId = payload.sub;
+      // Auto-join the user's personal room so status updates arrive immediately
+      // without waiting for a separate join_my_orders message from the client.
+      client.join(`user_orders:${payload.sub}`);
     } catch {
       client.disconnect();
     }
