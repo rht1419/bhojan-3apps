@@ -69,6 +69,9 @@ class VendorSocketService {
           .setTransports(['websocket', 'polling'])
           .setAuth({'token': token})
           .disableAutoConnect()
+          // Disable Socket.IO's built-in reconnect — it reuses the original (possibly
+          // expired) token. Our reconnect() refreshes the token before reconnecting.
+          .disableReconnection()
           .build(),
     );
 

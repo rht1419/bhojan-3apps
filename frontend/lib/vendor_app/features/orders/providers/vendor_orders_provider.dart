@@ -61,6 +61,7 @@ class VendorOrdersNotifier
   final Ref _ref;
   Timer? _undoTimer;
   Timer? _autoRefreshTimer;
+  Timer? _safetyRefreshTimer;
   StreamSubscription<VendorSocketMessage>? _socketSub;
 
   String? _lastActionOrderId;
@@ -94,16 +95,31 @@ class VendorOrdersNotifier
     _autoRefreshTimer = Timer.periodic(const Duration(seconds: 10), (_) async {
       if (!state.hasValue) return;
       final status = state.value!.connectionStatus;
-      if (status == RealtimeStatus.offline || status == RealtimeStatus.reconnecting) {
-        try {
-          final orders = await _ref.read(vendorOrderServiceProvider).listOrders();
-          if (state.hasValue) {
-            state = AsyncValue.data(
-                state.value!.copyWith(orders: _sortWithPriorityFirst(orders)));
-          }
-        } catch (_) {}
+      // Fast poll when disconnected; slow safety-net poll even when connected
+      // so any order missed during a socket reconnect gap still appears.
+      final isConnected = status == RealtimeStatus.connected;
+      if (!isConnected) {
+        _doRefreshOrders();
       }
     });
+    // 30-second safety-net: catches orders missed during socket reconnect gaps
+    _safetyRefreshTimer?.cancel();
+    _safetyRefreshTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
+      if (!state.hasValue) return;
+      if (state.value!.connectionStatus == RealtimeStatus.connected) {
+        _doRefreshOrders();
+      }
+    });
+  }
+
+  Future<void> _doRefreshOrders() async {
+    try {
+      final orders = await _ref.read(vendorOrderServiceProvider).listOrders();
+      if (state.hasValue) {
+        state = AsyncValue.data(
+            state.value!.copyWith(orders: _sortWithPriorityFirst(orders)));
+      }
+    } catch (_) {}
   }
 
   Future<Map<String, dynamic>> _safeGetCapacity() async {
@@ -639,6 +655,7 @@ class VendorOrdersNotifier
   void dispose() {
     _undoTimer?.cancel();
     _autoRefreshTimer?.cancel();
+    _safetyRefreshTimer?.cancel();
     _socketSub?.cancel();
     super.dispose();
   }
