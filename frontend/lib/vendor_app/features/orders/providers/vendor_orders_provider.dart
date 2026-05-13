@@ -142,6 +142,7 @@ class VendorOrdersNotifier
               break;
             case VendorSocketEvent.connected:
               _setConnectionStatus(RealtimeStatus.connected);
+              _fetchLatestOnReconnect();
               break;
             case VendorSocketEvent.disconnected:
               _setConnectionStatus(RealtimeStatus.offline);
@@ -279,6 +280,18 @@ class VendorOrdersNotifier
   void _setConnectionStatus(RealtimeStatus status) {
     if (!state.hasValue) return;
     state = AsyncValue.data(state.value!.copyWith(connectionStatus: status));
+  }
+
+  Future<void> _fetchLatestOnReconnect() async {
+    try {
+      final orders = await _ref.read(vendorOrderServiceProvider).listOrders();
+      if (!state.hasValue) return;
+      state = AsyncValue.data(
+        state.value!.copyWith(orders: _sortWithPriorityFirst(orders)),
+      );
+    } catch (e) {
+      debugPrint('[VendorOrders] reconnect re-fetch failed: $e');
+    }
   }
 
   // ── Public helpers ────────────────────────────────────────────

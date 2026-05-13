@@ -1,4 +1,4 @@
-import { ValidationPipe, Logger } from '@nestjs/common';
+import { ValidationPipe, Logger, BadRequestException } from '@nestjs/common';
 
 const logger = new Logger('ValidationPipe');
 
@@ -19,12 +19,7 @@ export const globalValidationPipe = new ValidationPipe({
       }))
     }));
     
-    const errorMsg = `Validation failed: ${JSON.stringify(errorDetails, null, 2)}`;
-    logger.error(errorMsg);
-    console.log('DEBUG VALIDATION ERROR:', errorMsg);
-    
-    const error = new Error('Validation failed');
-    (error as any).details = errorDetails;
-    return error;
+    logger.error(`Validation failed: ${JSON.stringify(errorDetails, null, 2)}`);
+    return new BadRequestException({ message: 'Validation failed', details: errorDetails });
   },
 });

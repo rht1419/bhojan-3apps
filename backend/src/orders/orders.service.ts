@@ -305,36 +305,53 @@ export class OrdersService {
       /* Redis/Bull unavailable — FCM skipped; sockets still notify below */
     }
 
-    await this.emitPlacedOrderRealtime(order.id);
-    await this.redis.keys(`vendor_orders:v3:${order.vendor_id}:*`).then(keys => {
-      if (keys.length) this.redis.del(...keys);
-    });
-
-    const rejectDelay = orderAutoRejectDelayMs();
-    await this.autoStatusQueue.add(
-      'auto-status',
-      { type: 'AUTO_REJECT', order_id: order.id },
-      {
-        delay: rejectDelay,
-        jobId: autoRejectJobId(order.id),
-        attempts: 1,
-        removeOnComplete: true,
-      },
-    );
-
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (user?.email) {
-      await this.emailQueue.add('send-email', {
-        to: user.email,
-        template: 'ORDER_CONFIRMATION',
-        variables: {
-          order_number: order.order_number,
-          total_amount: order.total_amount.toString(),
-          user_name: user.full_name || 'Valued Customer',
-        },
-      });
+    try {
+      await this.emitPlacedOrderRealtime(order.id);
+    } catch (err) {
+      this.logger.error(`[placeOrder] realtime emit failed for ${order.id}: ${(err as Error).message}`);
     }
-    
+
+    try {
+      await this.redis.keys(`vendor_orders:v3:${order.vendor_id}:*`).then(keys => {
+        if (keys.length) this.redis.del(...keys);
+      });
+    } catch {
+      /* Redis unavailable — vendor cache will expire naturally */
+    }
+
+    try {
+      const rejectDelay = orderAutoRejectDelayMs();
+      await this.autoStatusQueue.add(
+        'auto-status',
+        { type: 'AUTO_REJECT', order_id: order.id },
+        {
+          delay: rejectDelay,
+          jobId: autoRejectJobId(order.id),
+          attempts: 1,
+          removeOnComplete: true,
+        },
+      );
+    } catch (err) {
+      this.logger.error(`[placeOrder] autoStatusQueue.add failed for ${order.id}: ${(err as Error).message}`);
+    }
+
+    try {
+      const user = await this.prisma.user.findUnique({ where: { id: userId } });
+      if (user?.email) {
+        await this.emailQueue.add('send-email', {
+          to: user.email,
+          template: 'ORDER_CONFIRMATION',
+          variables: {
+            order_number: order.order_number,
+            total_amount: order.total_amount.toString(),
+            user_name: user.full_name || 'Valued Customer',
+          },
+        });
+      }
+    } catch {
+      /* Email queue unavailable — confirmation email skipped */
+    }
+
     return order;
   }
 
@@ -421,22 +438,32 @@ export class OrdersService {
       /* Redis/Bull unavailable */
     }
 
-    await this.emitPlacedOrderRealtime(order.id);
-    await this.redis.keys(`vendor_orders:v3:${order.vendor_id}:*`).then(keys => {
-      if (keys.length) this.redis.del(...keys);
-    });
+    try {
+      await this.emitPlacedOrderRealtime(order.id);
+    } catch (err) {
+      this.logger.error(`[createOrder] realtime emit failed for ${order.id}: ${(err as Error).message}`);
+    }
+    try {
+      await this.redis.keys(`vendor_orders:v3:${order.vendor_id}:*`).then(keys => {
+        if (keys.length) this.redis.del(...keys);
+      });
+    } catch { /* Redis unavailable */ }
 
-    const rejectDelayRecurring = orderAutoRejectDelayMs();
-    await this.autoStatusQueue.add(
-      'auto-status',
-      { type: 'AUTO_REJECT', order_id: order.id },
-      {
-        delay: rejectDelayRecurring,
-        jobId: autoRejectJobId(order.id),
-        attempts: 1,
-        removeOnComplete: true,
-      },
-    );
+    try {
+      const rejectDelayRecurring = orderAutoRejectDelayMs();
+      await this.autoStatusQueue.add(
+        'auto-status',
+        { type: 'AUTO_REJECT', order_id: order.id },
+        {
+          delay: rejectDelayRecurring,
+          jobId: autoRejectJobId(order.id),
+          attempts: 1,
+          removeOnComplete: true,
+        },
+      );
+    } catch (err) {
+      this.logger.error(`[createOrder] autoStatusQueue.add failed for ${order.id}: ${(err as Error).message}`);
+    }
 
     return order;
   }
