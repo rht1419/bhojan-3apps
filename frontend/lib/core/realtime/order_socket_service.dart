@@ -76,6 +76,9 @@ class OrderSocketService {
           .setTransports(['websocket', 'polling'])
           .setAuth({'token': token})
           .disableAutoConnect()
+          // Disable Socket.IO built-in reconnect — it reuses the expired token.
+          // Our reconnect() refreshes the token first before reconnecting.
+          .disableReconnection()
           .build(),
     );
 

@@ -28,6 +28,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
   int _rating = 5;
   final TextEditingController _reviewController = TextEditingController();
   Timer? _autoRefreshTimer;
+  Timer? _safetyRefreshTimer;
   StreamSubscription<OrderSocketMessage>? _ordersSocketSub;
 
   @override
@@ -39,6 +40,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _connectOrdersSocket();
       _restartAutoRefresh();
+      _startSafetyRefresh();
     });
   }
 
@@ -47,6 +49,7 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
     WidgetsBinding.instance.removeObserver(this);
     _ordersSocketSub?.cancel();
     _autoRefreshTimer?.cancel();
+    _safetyRefreshTimer?.cancel();
     _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     _reviewController.dispose();
@@ -117,6 +120,16 @@ class _OrdersListScreenState extends ConsumerState<OrdersListScreen>
     _autoRefreshTimer = Timer.periodic(const Duration(seconds: 45), (_) {
       if (!mounted) return;
       if (ref.read(orderSocketServiceProvider).isConnected) return;
+      ref.read(ordersProvider.notifier).refresh(silent: true);
+    });
+  }
+
+  void _startSafetyRefresh() {
+    _safetyRefreshTimer?.cancel();
+    // 30-second safety-net: catches status changes missed when socket is
+    // connected but the my_orders_refresh event was not received.
+    _safetyRefreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!mounted) return;
       ref.read(ordersProvider.notifier).refresh(silent: true);
     });
   }

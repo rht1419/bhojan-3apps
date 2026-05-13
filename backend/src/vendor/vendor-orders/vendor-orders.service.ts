@@ -292,6 +292,8 @@ export class VendorOrdersService {
     } else {
       this.ordersGateway.emitOrderStatusUpdate(id, { order_id: id, status });
     }
+    // Notify the user's orders list so it refreshes without a manual pull-to-refresh.
+    this.ordersGateway.emitMyOrdersRefresh(order.user_id);
 
     // Broadcast status change to all vendor devices (kitchen display, other tablets)
     this.vendorGateway.emitOrderStatusChanged(vendor.id, {

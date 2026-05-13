@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 import '../../orders/services/order_service.dart';
+import '../../orders/providers/orders_provider.dart';
 import '../providers/cart_provider.dart';
 
 enum OrderType { instant, preOrder, bulk }
@@ -187,6 +188,9 @@ class CheckoutNotifier extends StateNotifier<CheckoutState> {
       // Important: prevent reuse of a stale cart session after placing an order.
       // This also keeps UI consistent (cart should be empty after checkout).
       await _ref.read(cartProvider.notifier).clearCart();
+
+      // Refresh orders list so "My Orders" shows the new order immediately.
+      _ref.invalidate(ordersProvider);
 
       state = state.copyWith(isSubmitting: false);
       return placed;
